@@ -1013,7 +1013,8 @@ const App: React.FC = () => {
       activeLine={activeLine}
       onOutlineNodeClick={handleOutlineNodeClick}
       voiceRecordingsBytes={voiceRecordingsStorage.totalBytes}
-      onListVoiceRecordings={voiceRecordingsStorage.listRecordings}
+      voiceRecordings={voiceRecordingsStorage.recordings}
+      onGetVoiceRecording={voiceRecordingsStorage.getRecording}
       onDeleteVoiceRecording={async (noteId) => {
         try {
           await voiceRecordingsStorage.deleteRecording(noteId);

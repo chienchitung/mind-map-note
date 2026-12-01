@@ -80,34 +80,48 @@ export const getVoiceRecording = async (noteId: string): Promise<StoredVoiceReco
     return runTransaction('readonly', store => store.get(noteId));
 };
 
-// Every stored recording's full record — including its segment Blobs, whose
-// bytes stay disk-backed until actually read (e.g. downloaded), so listing
-// them all doesn't pull the whole store into memory at once.
-export const getAllVoiceRecordings = async (): Promise<StoredVoiceRecording[]> => {
-    if (!isIndexedDbAvailable()) return [];
-    return (await runTransaction<StoredVoiceRecording[]>('readonly', store => store.getAll())) ?? [];
-};
+// What the recordings list shows for each recording. A full record holds the
+// whole transcript (tens of thousands of characters for a long recording)
+// twice over; putting every one of those on screen at once, even clamped to
+// three lines, made opening the list take a second or more with many
+// recordings. The full record is read only when it is downloaded.
+export interface VoiceRecordingSummary {
+    noteId: string;
+    createdAt: number;
+    totalBytes: number;
+    transcriptPreview: string;
+}
 
-export const getTotalVoiceRecordingsBytes = async (): Promise<number> => {
-    if (!isIndexedDbAvailable()) return 0;
+// About what three clamped lines of the narrow sidebar can show.
+const TRANSCRIPT_PREVIEW_CHARS = 150;
+
+// Every stored recording's summary, newest first, read in one pass.
+export const getVoiceRecordingSummaries = async (): Promise<VoiceRecordingSummary[]> => {
+    if (!isIndexedDbAvailable()) return [];
     const db = await openDb();
     try {
-        return await new Promise<number>((resolve, reject) => {
+        const summaries = await new Promise<VoiceRecordingSummary[]>((resolve, reject) => {
             const tx = db.transaction(STORE_NAME, 'readonly');
-            const store = tx.objectStore(STORE_NAME);
-            let total = 0;
-            const cursorRequest = store.openCursor();
+            const cursorRequest = tx.objectStore(STORE_NAME).openCursor();
+            const list: VoiceRecordingSummary[] = [];
             cursorRequest.onsuccess = () => {
                 const cursor = cursorRequest.result;
-                if (cursor) {
-                    total += (cursor.value as StoredVoiceRecording).totalBytes ?? 0;
-                    cursor.continue();
-                } else {
-                    resolve(total);
+                if (!cursor) {
+                    resolve(list);
+                    return;
                 }
+                const record = cursor.value as StoredVoiceRecording;
+                list.push({
+                    noteId: record.noteId,
+                    createdAt: record.createdAt,
+                    totalBytes: record.totalBytes ?? 0,
+                    transcriptPreview: (record.transcript ?? '').slice(0, TRANSCRIPT_PREVIEW_CHARS),
+                });
+                cursor.continue();
             };
             cursorRequest.onerror = () => reject(cursorRequest.error);
         });
+        return summaries.sort((a, b) => b.createdAt - a.createdAt);
     } finally {
         db.close();
     }

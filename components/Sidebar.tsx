@@ -7,7 +7,7 @@ import TrashPanel from './TrashPanel';
 import useLocalStorage from '../hooks/useLocalStorage';
 import { PlusIcon, FolderPlusIcon, MoreIcon, ChevronDoubleDownIcon, ChevronDoubleUpIcon, SortIcon, CheckIcon } from './icons';
 import { DEFAULT_FILE_SORT, defaultDirectionFor, type FileSort, type FileSortDirection, type FileSortKey } from '../utils/fileSort';
-import type { StoredVoiceRecording } from '../services/voiceRecordingStorage';
+import type { StoredVoiceRecording, VoiceRecordingSummary } from '../services/voiceRecordingStorage';
 import { useTranslation } from '../contexts/LanguageContext';
 
 interface SidebarProps {
@@ -27,7 +27,8 @@ interface SidebarProps {
   activeLine: number;
   onOutlineNodeClick: (lineNumber: number) => void;
   voiceRecordingsBytes: number | null;
-  onListVoiceRecordings: () => Promise<StoredVoiceRecording[]>;
+  voiceRecordings: VoiceRecordingSummary[] | null;
+  onGetVoiceRecording: (noteId: string) => Promise<StoredVoiceRecording | undefined>;
   onDeleteVoiceRecording: (noteId: string) => Promise<void>;
   onClearVoiceRecordings: () => void;
 }
@@ -55,7 +56,8 @@ const Sidebar: React.FC<SidebarProps> = ({
   activeLine,
   onOutlineNodeClick,
   voiceRecordingsBytes,
-  onListVoiceRecordings,
+  voiceRecordings,
+  onGetVoiceRecording,
   onDeleteVoiceRecording,
   onClearVoiceRecordings,
 }) => {
@@ -244,7 +246,8 @@ const Sidebar: React.FC<SidebarProps> = ({
         ) : activeTab === 'recordings' ? (
           <VoiceRecordingsPanel
             voiceRecordingsBytes={voiceRecordingsBytes}
-            onListVoiceRecordings={onListVoiceRecordings}
+            voiceRecordings={voiceRecordings}
+            onGetVoiceRecording={onGetVoiceRecording}
             onDeleteVoiceRecording={onDeleteVoiceRecording}
             onClearVoiceRecordings={onClearVoiceRecordings}
             getNoteTitle={(noteId) => tree[noteId]?.name}

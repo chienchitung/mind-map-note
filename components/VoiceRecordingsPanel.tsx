@@ -1,6 +1,6 @@
-import React, { useEffect, useState } from 'react';
+import React from 'react';
 import { ExportIcon, TrashIcon } from './icons';
-import type { StoredVoiceRecording } from '../services/voiceRecordingStorage';
+import type { StoredVoiceRecording, VoiceRecordingSummary } from '../services/voiceRecordingStorage';
 import { extensionForMimeType } from '../services/groqTranscriptionService';
 import { downloadBlob, sanitizeFilename } from '../utils/downloadBlob';
 import { useTranslation } from '../contexts/LanguageContext';
@@ -8,7 +8,10 @@ import { useTranslation } from '../contexts/LanguageContext';
 interface VoiceRecordingsPanelProps {
   // null while the initial storage read is still in flight.
   voiceRecordingsBytes: number | null;
-  onListVoiceRecordings: () => Promise<StoredVoiceRecording[]>;
+  // null while the initial storage read is still in flight.
+  voiceRecordings: VoiceRecordingSummary[] | null;
+  // The full record (audio and whole transcript), read only for a download.
+  onGetVoiceRecording: (noteId: string) => Promise<StoredVoiceRecording | undefined>;
   onDeleteVoiceRecording: (noteId: string) => Promise<void>;
   onClearVoiceRecordings: () => void;
   // A stored recording's note may since have been deleted or renamed —
@@ -48,37 +51,36 @@ const downloadTranscript = (recording: StoredVoiceRecording, noteTitle: string |
 // tab rather than being squeezed into a small centered dialog.
 const VoiceRecordingsPanel: React.FC<VoiceRecordingsPanelProps> = ({
   voiceRecordingsBytes,
-  onListVoiceRecordings,
+  voiceRecordings: recordings,
+  onGetVoiceRecording,
   onDeleteVoiceRecording,
   onClearVoiceRecordings,
   getNoteTitle,
   onSelectNote,
 }) => {
   const { t } = useTranslation();
-  // null while the initial list read is still in flight.
-  const [recordings, setRecordings] = useState<StoredVoiceRecording[] | null>(null);
-
-  const refreshRecordings = () => {
-    onListVoiceRecordings()
-      .then(list => setRecordings(list.sort((a, b) => b.createdAt - a.createdAt)))
-      .catch(error => console.error('Failed to list voice recordings:', error));
-  };
-
-  useEffect(() => {
-    refreshRecordings();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
 
   const handleDelete = async (noteId: string) => {
     if (!confirm(t('voiceRecordings.deleteConfirm'))) return;
     await onDeleteVoiceRecording(noteId);
-    refreshRecordings();
   };
 
   const handleClearAll = () => {
     if (!confirm(t('voiceRecordings.clearAllConfirm'))) return;
     onClearVoiceRecordings();
-    setRecordings([]);
+  };
+
+  const handleDownload = async (
+    noteId: string,
+    title: string | undefined,
+    download: (recording: StoredVoiceRecording, noteTitle: string | undefined) => void,
+  ) => {
+    try {
+      const recording = await onGetVoiceRecording(noteId);
+      if (recording) download(recording, title);
+    } catch (error) {
+      console.error('Failed to read voice recording:', error);
+    }
   };
 
   return (
@@ -102,7 +104,9 @@ const VoiceRecordingsPanel: React.FC<VoiceRecordingsPanelProps> = ({
             {recordings.map(rec => {
               const title = getNoteTitle(rec.noteId);
               return (
-                <div key={rec.noteId} className="p-3 bg-secondary rounded-xl">
+                // content-visibility skips laying out cards scrolled out of
+                // view, so a long list opens as fast as a short one.
+                <div key={rec.noteId} className="p-3 bg-secondary rounded-xl [content-visibility:auto] [contain-intrinsic-size:auto_120px]">
                   <div className="flex items-center justify-between gap-2 mb-1">
                     <button
                       type="button"
@@ -115,13 +119,13 @@ const VoiceRecordingsPanel: React.FC<VoiceRecordingsPanelProps> = ({
                     </button>
                     <span className="text-xs text-text-secondary flex-shrink-0 tabular-nums">{formatMB(rec.totalBytes)}</span>
                   </div>
-                  {rec.transcript && (
-                    <p className="text-xs text-text-secondary line-clamp-3 mb-2 leading-relaxed">{rec.transcript}</p>
+                  {rec.transcriptPreview && (
+                    <p className="text-xs text-text-secondary line-clamp-3 mb-2 leading-relaxed">{rec.transcriptPreview}</p>
                   )}
                   <div className="flex items-center gap-3">
                     <button
                       type="button"
-                      onClick={() => downloadStoredAudio(rec, title)}
+                      onClick={() => handleDownload(rec.noteId, title, downloadStoredAudio)}
                       className="inline-flex items-center gap-1 text-xs text-accent hover:underline"
                     >
                       <ExportIcon className="w-3.5 h-3.5" />
@@ -129,7 +133,7 @@ const VoiceRecordingsPanel: React.FC<VoiceRecordingsPanelProps> = ({
                     </button>
                     <button
                       type="button"
-                      onClick={() => downloadTranscript(rec, title)}
+                      onClick={() => handleDownload(rec.noteId, title, downloadTranscript)}
                       className="inline-flex items-center gap-1 text-xs text-accent hover:underline"
                     >
                       <ExportIcon className="w-3.5 h-3.5" />

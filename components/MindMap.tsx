@@ -1,4 +1,4 @@
-import React, { useRef, useMemo, useEffect, useLayoutEffect, useCallback, useState, forwardRef, useImperativeHandle } from 'react';
+import React, { useRef, useMemo, useEffect, useCallback, useState, forwardRef, useImperativeHandle } from 'react';
 import * as d3 from 'd3';
 import { MindMapNode, MindMapLayout, Images } from '../types';
 import { PlusIcon, MinusIcon, ResetZoomIcon, ImageIcon, XIcon } from './icons';
@@ -404,9 +404,10 @@ const MindMap = forwardRef<MindMapHandle, MindMapProps>(({ data, layout, onNodeU
 
         if (parentIsHidden || parentIsCollapsed) {
           (pointNode as any).isCollapsedChild = true;
-          // A hidden node that was never shown sits at its parent; one that was
-          // shown is drawn where it last was (see shownTransformsRef below).
-          // Since we traverse top-down, the parent's position is already set.
+          // A hidden node rests at its parent's position, tucked underneath
+          // it, so collapsing slides it in and expanding slides it out from
+          // there. Since we traverse top-down, the parent's position is
+          // already correctly set (its layout position or its own resting one).
           pointNode.x = parentNode.x;
           pointNode.y = parentNode.y;
         } else {
@@ -426,32 +427,19 @@ const MindMap = forwardRef<MindMapHandle, MindMapProps>(({ data, layout, onNodeU
     return { links: finalLinks, nodes: finalNodes };
   }, [data, collapsedNodes, nodeSizes, layout]);
 
-  // Expand/collapse motion: nodes that stay on screen slide to their new
-  // places, while nodes that leave or arrive only fade, where they are. They
-  // used to fly out of and back into their parent over half a second, a
-  // trail of overlapping half-transparent nodes. Leaving is quicker than
-  // arriving, and arrivals wait a moment for their neighbours to make room.
-  // To keep a leaving node where it was, the last place each node and link
-  // was shown is remembered from the previous commit, along with which
-  // nodes were hidden then (so a node that just reappeared can skip the
-  // slide and only fade in).
-  const shownTransformsRef = useRef(new Map<string, string>());
-  const shownLinkPathsRef = useRef(new Map<string, string>());
-  const hiddenIdsRef = useRef(new Set<string>());
-  const nextShownTransforms = new Map<string, string>();
-  const nextShownLinkPaths = new Map<string, string>();
-  const nextHiddenIds = new Set<string>();
-  useLayoutEffect(() => {
-    nextShownTransforms.forEach((value, id) => shownTransformsRef.current.set(id, value));
-    nextShownLinkPaths.forEach((value, id) => shownLinkPathsRef.current.set(id, value));
-    hiddenIdsRef.current = nextHiddenIds;
-  });
+  // Expand/collapse motion, as in XMind: a collapsing branch folds into
+  // its parent, its nodes sliding and shrinking until they disappear
+  // underneath it (parents are drawn above their children), and an
+  // expanding one unfolds back out of it. Nodes stay fully opaque while
+  // they move and vanish only once they arrive: fading them along the way,
+  // over half a second, is what left a trail of overlapping half-
+  // transparent nodes. Folding is a little quicker than unfolding.
   const reduceMotion = useMemo(() => typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches, []);
-  const motionFor = (id: string, hidden: boolean, moving: string): string => {
+  const motionFor = (hidden: boolean, moving: string): string => {
     if (reduceMotion) return 'none';
-    if (hidden) return 'opacity 75ms ease-out';
-    if (hiddenIdsRef.current.has(id)) return 'opacity 150ms ease-out 100ms';
-    return `${moving} 250ms var(--ease-apple), opacity 150ms var(--ease-apple)`;
+    return hidden
+        ? `${moving} 250ms cubic-bezier(0.4, 0, 1, 1), opacity 0ms linear 250ms`
+        : `${moving} 300ms cubic-bezier(0, 0, 0.2, 1), opacity 0ms`;
   };
 
   const nodeMap = useMemo(() => {
@@ -811,16 +799,11 @@ const MindMap = forwardRef<MindMapHandle, MindMapProps>(({ data, layout, onNodeU
                  const dx = endY - startY;
                  d = `M${startY},${sourceNode.x}C${startY + dx / 2},${sourceNode.x} ${startY + dx / 2},${targetNode.x} ${endY},${targetNode.x}`;
              }
-             const targetId = targetNode.data.id;
-             if (isTargetCollapsed) {
-                 nextHiddenIds.add(`link:${targetId}`);
-                 d = shownLinkPathsRef.current.get(targetId) ?? d;
-             } else {
-                 nextShownLinkPaths.set(targetId, d!);
-             }
-             return <path key={`link-${i}`} style={{ fill: 'none', stroke: 'var(--color-border-color)', strokeWidth: 1.5, opacity: isTargetCollapsed ? 0 : 1, transition: motionFor(`link:${targetId}`, isTargetCollapsed, 'd') }} d={d!} />;
+             return <path key={`link-${i}`} style={{ fill: 'none', stroke: 'var(--color-border-color)', strokeWidth: 1.5, opacity: isTargetCollapsed ? 0 : 1, transition: motionFor(isTargetCollapsed, 'd') }} d={d!} />;
           })}
-          {nodes.map((node) => {
+          {/* Deepest first, so each parent is drawn above its children and a
+              folding branch disappears underneath it. */}
+          {[...nodes].sort((a, b) => b.depth - a.depth).map((node) => {
             const isEditing = editingNodeId === node.data.id;
             const isRoot = node.depth === 0;
             const hasChildren = !!node.data.children?.length;
@@ -846,12 +829,9 @@ const MindMap = forwardRef<MindMapHandle, MindMapProps>(({ data, layout, onNodeU
             if (layout === MindMapLayout.Organizational) {
                 nodeTransform = `translate(${node.x},${node.y})`;
             }
-            if (isCollapsedChild) {
-                nextHiddenIds.add(node.data.id);
-                nodeTransform = shownTransformsRef.current.get(node.data.id) ?? nodeTransform;
-            } else {
-                nextShownTransforms.set(node.data.id, nodeTransform);
-            }
+            // Both states carry a scale() so the browser can interpolate the
+            // shrink and grow along with the move.
+            nodeTransform += isCollapsedChild ? ' scale(0.3)' : ' scale(1)';
 
             let toggleTransform = `translate(${rectWidth / 2}, 0)`;
             if (layout === MindMapLayout.Organizational) {
@@ -866,7 +846,7 @@ const MindMap = forwardRef<MindMapHandle, MindMapProps>(({ data, layout, onNodeU
                  style={{
                      opacity: isCollapsedChild ? 0 : 1,
                      pointerEvents: isCollapsedChild ? 'none' : 'auto',
-                     transition: motionFor(node.data.id, isCollapsedChild, 'transform'),
+                     transition: motionFor(isCollapsedChild, 'transform'),
                  }}
                  onClick={() => setSelectedNodeId(node.data.id)}>
 

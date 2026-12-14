@@ -603,6 +603,27 @@ const RichTextEditor = forwardRef<RichTextEditorHandle, RichTextEditorProps>(({ 
         }
         return false;
       },
+      // Copying normally puts Markdown on the clipboard as plain text (see
+      // Markdown's transformCopiedText), so a copied section keeps its
+      // headings and lists when pasted into the MD view or another editor.
+      // But text copied from within a single line, like a note's title
+      // pasted into its file name, should be that text as shown: not
+      // "# \[2026-12-14\] Title" with the heading mark and escapes. Only a
+      // selection of plain text within one block is copied that way;
+      // anything spanning blocks, or holding an image or formula, falls
+      // through (null) to the Markdown serializer.
+      clipboardTextSerializer: (slice) => {
+        let textblocks = 0;
+        let plainInline = true;
+        slice.content.descendants(node => {
+          if (node.isTextblock) textblocks += 1;
+          else if (node.isInline && !node.isText && node.type.name !== 'hardBreak') plainInline = false;
+          else if (node.isLeaf && !node.isText && !node.isInline) plainInline = false;
+          return true;
+        });
+        if (textblocks !== 1 || !plainInline) return null as unknown as string;
+        return slice.content.textBetween(0, slice.content.size, '\n', '\n');
+      },
       // A native OS copy (Cmd/Ctrl+C) serializes straight from the doc
       // model, where an image's src is still `image://<id>` (see
       // ResolvingImage's own comment) — left alone, whatever gets pasted

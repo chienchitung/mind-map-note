@@ -149,9 +149,13 @@ export const extractGeminiErrorMessage = (error: unknown): string => {
  *   this systemInstruction back on every call, not just rely on it being
  *   set once at creation time.
  */
-const CHAT_MODELS = ['gemini-3.6-flash', 'gemini-3.5-flash', 'gemini-3.5-flash-lite'] as const;
+// Every Gemini feature uses one model, with no backups: a busy model is
+// retried (see the hook's timed retry and proofreadNote's rounds) rather
+// than swapped for a different one. The lists keep the fallback loops below
+// working should a backup be added again.
+const CHAT_MODELS = ['gemini-3.8-flash'] as const;
 // Note generation and proofreading.
-const NOTE_MODELS = ['gemini-3.8-flash', 'gemini-3.6-flash'] as const;
+const NOTE_MODELS = ['gemini-3.8-flash'] as const;
 
 export interface ChatSession {
     ai: GoogleGenAI;
@@ -728,9 +732,9 @@ ${transcript}
         }, NOTE_IDLE_TIMEOUT_MS);
 
         // Capacity errors are model-specific, so an overloaded or
-        // rate-limited 3.8 falls back to 3.6. Nothing smaller: lighter
-        // models write noticeably less complete notes, so if both are busy
-        // the hook's timed retry waits for capacity instead.
+        // rate-limited model falls back to the next in NOTE_MODELS, if any.
+        // Once every model is busy, the hook's timed retry waits for
+        // capacity instead.
         const models = NOTE_MODELS;
         let overloadError: ApiError | GeminiNoReplyError | null = null;
         for (const model of models) {

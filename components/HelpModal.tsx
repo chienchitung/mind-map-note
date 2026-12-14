@@ -49,6 +49,8 @@ const HelpModal: React.FC<HelpModalProps> = ({ isOpen, onClose }) => {
             <Shortcut keys={['↑', '↓', '←', '→']} description={t('help.navigateNodes')} />
             <Shortcut keys={['Enter']} description={t('help.editSelectedNode')} />
             <Shortcut keys={['Space']} description={t('help.expandCollapseNode')} />
+            <Shortcut keys={[t('help.wheel')]} description={t('help.panMap')} />
+            <Shortcut keys={['⌘', t('help.wheel')]} description={t('help.zoomMap')} />
             <Shortcut keys={['⌘', '+']} description={t('help.zoomIn')} />
             <Shortcut keys={['⌘', '-']} description={t('help.zoomOut')} />
             <Shortcut keys={['⌘', '0']} description={t('help.resetView')} />

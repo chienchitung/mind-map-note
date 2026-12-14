@@ -14,21 +14,35 @@ const VERTICAL_GAP = 24;
 const IMAGE_HEIGHT = 120;
 
 
+// Zoom levels the +/- buttons and shortcuts step through, as in XMind.
+const ZOOM_STEPS = [0.1, 0.25, 0.5, 0.75, 1, 1.25, 1.5, 2, 3, 4];
+const MIN_ZOOM = ZOOM_STEPS[0];
+const MAX_ZOOM = ZOOM_STEPS[ZOOM_STEPS.length - 1];
+
+const zoomButtonClass = "p-2 rounded-full hover:bg-border-color/50 transition-all duration-150 ease-apple active:scale-90 text-text-secondary";
+
 const ZoomControls: React.FC<{
   onZoomIn: () => void;
   onZoomOut: () => void;
-  onReset: () => void;
-}> = ({ onZoomIn, onZoomOut, onReset }) => {
+  onActualSize: () => void;
+  onFit: () => void;
+  // The percentage is written straight into this button on every zoom
+  // frame, so zooming doesn't re-render the whole map.
+  zoomLabelRef: React.Ref<HTMLButtonElement>;
+}> = ({ onZoomIn, onZoomOut, onActualSize, onFit, zoomLabelRef }) => {
   const { t } = useTranslation();
   return (
-    <div className="glass-surface absolute bottom-4 right-4 shadow-apple-md rounded-full p-1 flex flex-col gap-1 border border-border-color/60 z-10">
-      <button onClick={onZoomIn} title={`${t('mindMap.zoomIn')} (Cmd/Ctrl +)`} aria-label={t('mindMap.zoomIn')} className="p-2 rounded-full hover:bg-border-color/50 transition-all duration-150 ease-apple active:scale-90 text-text-secondary">
-        <PlusIcon className="w-5 h-5" />
-      </button>
-      <button onClick={onZoomOut} title={`${t('mindMap.zoomOut')} (Cmd/Ctrl -)`} aria-label={t('mindMap.zoomOut')} className="p-2 rounded-full hover:bg-border-color/50 transition-all duration-150 ease-apple active:scale-90 text-text-secondary">
+    <div className="glass-surface absolute bottom-4 right-4 shadow-apple-md rounded-full p-1 flex items-center gap-0.5 border border-border-color/60 z-10">
+      <button onClick={onZoomOut} title={`${t('mindMap.zoomOut')} (Cmd/Ctrl -)`} aria-label={t('mindMap.zoomOut')} className={zoomButtonClass}>
         <MinusIcon className="w-5 h-5" />
       </button>
-      <button onClick={onReset} title={`${t('mindMap.resetView')} (Cmd/Ctrl 0)`} aria-label={t('mindMap.resetView')} className="p-2 rounded-full hover:bg-border-color/50 transition-all duration-150 ease-apple active:scale-90 text-text-secondary">
+      <button ref={zoomLabelRef} onClick={onActualSize} title={t('mindMap.actualSize')} aria-label={t('mindMap.actualSize')} className="min-w-[3.25rem] px-1 py-1.5 rounded-full hover:bg-border-color/50 transition-colors duration-150 ease-apple text-xs font-medium tabular-nums text-text-secondary">
+        100%
+      </button>
+      <button onClick={onZoomIn} title={`${t('mindMap.zoomIn')} (Cmd/Ctrl +)`} aria-label={t('mindMap.zoomIn')} className={zoomButtonClass}>
+        <PlusIcon className="w-5 h-5" />
+      </button>
+      <button onClick={onFit} title={`${t('mindMap.resetView')} (Cmd/Ctrl 0)`} aria-label={t('mindMap.resetView')} className={zoomButtonClass}>
         <ResetZoomIcon className="w-5 h-5" />
       </button>
     </div>
@@ -433,8 +447,24 @@ const MindMap = forwardRef<MindMapHandle, MindMapProps>(({ data, layout, onNodeU
     return () => { resizeObserver.unobserve(target); };
   }, []);
   
-  const handleZoomIn = useCallback(() => d3.select(svgRef.current).transition().duration(250).call(zoomRef.current!.scaleBy, 1.2), []);
-  const handleZoomOut = useCallback(() => d3.select(svgRef.current).transition().duration(250).call(zoomRef.current!.scaleBy, 0.8), []);
+  const zoomLabelRef = useRef<HTMLButtonElement>(null);
+
+  // Steps to the next zoom level up or down, around the center of the view.
+  const zoomToStep = useCallback((direction: 1 | -1) => {
+    const svgEl = svgRef.current;
+    if (!svgEl || !zoomRef.current) return;
+    const current = d3.zoomTransform(svgEl).k;
+    const next = direction > 0
+        ? ZOOM_STEPS.find(step => step > current * 1.001) ?? MAX_ZOOM
+        : [...ZOOM_STEPS].reverse().find(step => step < current / 1.001) ?? MIN_ZOOM;
+    d3.select(svgEl).transition().duration(250).call(zoomRef.current.scaleTo, next);
+  }, []);
+  const handleZoomIn = useCallback(() => zoomToStep(1), [zoomToStep]);
+  const handleZoomOut = useCallback(() => zoomToStep(-1), [zoomToStep]);
+  const handleActualSize = useCallback(() => {
+    if (!svgRef.current || !zoomRef.current) return;
+    d3.select(svgRef.current).transition().duration(250).call(zoomRef.current.scaleTo, 1);
+  }, []);
   
   // Fits the whole map into the viewport, between 50% (below that text is
   // unreadable, so a huge map or a phone screen shows the centered core
@@ -481,7 +511,7 @@ const MindMap = forwardRef<MindMapHandle, MindMapProps>(({ data, layout, onNodeU
     
     if (!zoomRef.current) {
         zoomRef.current = d3.zoom<SVGSVGElement, unknown>()
-          .scaleExtent([0.1, 3])
+          .scaleExtent([MIN_ZOOM, MAX_ZOOM])
           // Nodes are click-to-select/edit, not drag handles, so a mousedown
           // starting on one shouldn't pan the whole canvas out from under
           // it. Previously this was implicitly prevented by each node's own
@@ -493,10 +523,44 @@ const MindMap = forwardRef<MindMapHandle, MindMapProps>(({ data, layout, onNodeU
               if (event.type === 'mousedown' && (event.target as Element)?.closest?.('.node')) {
                   return false;
               }
-              return (!event.ctrlKey || event.type === 'wheel') && !event.button;
+              // As in XMind, only Ctrl/Cmd + wheel zooms (a trackpad pinch
+              // also arrives as Ctrl + wheel); a plain wheel or two-finger
+              // swipe moves the map instead, see handleWheel below.
+              if (event.type === 'wheel') return event.ctrlKey || event.metaKey;
+              return !event.ctrlKey && !event.button;
           })
-          .on('zoom', (event) => g.attr('transform', event.transform.toString()));
+          // d3's default multiplies a Ctrl + wheel tenfold, which made a light
+          // pinch jump a third of the way. A pinch sends many small deltas
+          // and a mouse wheel notch one large one (about 100), so only the
+          // small ones get a modest boost: about 15% per notch either way.
+          .wheelDelta((event) => {
+              const unit = event.deltaMode === 1 ? 0.05 : event.deltaMode ? 1 : 0.002;
+              const pinchBoost = event.deltaMode === 0 && Math.abs(event.deltaY) < 50 ? 4 : 1;
+              return -event.deltaY * unit * pinchBoost;
+          })
+          .on('zoom', (event) => {
+              g.attr('transform', event.transform.toString());
+              if (zoomLabelRef.current) zoomLabelRef.current.textContent = `${Math.round(event.transform.k * 100)}%`;
+          });
         svg.call(zoomRef.current);
+
+        const svgEl = svgRef.current;
+        const handleWheel = (event: WheelEvent) => {
+            if (event.ctrlKey || event.metaKey) return; // zooming, handled by d3
+            event.preventDefault();
+            const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? svgEl.clientHeight : 1;
+            let dx = event.deltaX * unit;
+            let dy = event.deltaY * unit;
+            // Shift + wheel scrolls sideways where the browser doesn't already
+            // turn it into a horizontal delta.
+            if (event.shiftKey && dx === 0) {
+                dx = dy;
+                dy = 0;
+            }
+            const k = d3.zoomTransform(svgEl).k;
+            svg.call(zoomRef.current!.translateBy, -dx / k, -dy / k);
+        };
+        svgEl.addEventListener('wheel', handleWheel, { passive: false });
         // Double-clicking a node is how you rename it (see handleTextClick),
         // not a "zoom in here" gesture — but d3-zoom binds its own
         // dblclick-to-zoom by default, natively, directly on the <svg>. That
@@ -846,7 +910,7 @@ const MindMap = forwardRef<MindMapHandle, MindMapProps>(({ data, layout, onNodeU
           })}
         </g>
       </svg>
-      <ZoomControls onZoomIn={handleZoomIn} onZoomOut={handleZoomOut} onReset={() => resetView()} />
+      <ZoomControls onZoomIn={handleZoomIn} onZoomOut={handleZoomOut} onActualSize={handleActualSize} onFit={() => resetView()} zoomLabelRef={zoomLabelRef} />
     </div>
   );
 });

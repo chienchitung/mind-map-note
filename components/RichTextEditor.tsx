@@ -1,7 +1,7 @@
 import React, { forwardRef, useContext, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import { useEditor, EditorContent, ReactNodeViewRenderer, NodeViewWrapper } from '@tiptap/react';
 import { Extension, Node, type NodeViewProps } from '@tiptap/core';
-import { Plugin, PluginKey, TextSelection } from '@tiptap/pm/state';
+import { EditorState, Plugin, PluginKey, TextSelection } from '@tiptap/pm/state';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import { findInText, type TextMatch } from '../utils/findMatches';
 import { Fragment, Slice, type Node as ProseMirrorNode } from '@tiptap/pm/model';
@@ -59,6 +59,9 @@ const FindHighlight = Extension.create({
 
 interface RichTextEditorProps {
   value: string;
+  // Which note is open. The editor's undo history starts afresh whenever it
+  // changes, so undo never reaches into the note open before.
+  noteId?: string | null;
   onChange: (value: string) => void;
   onImagePasted: (dataUrl: string) => string;
   images: Images;
@@ -532,7 +535,7 @@ const rewriteBase64ImagesInNode = (node: ProseMirrorNode, onImagePasted: (dataUr
   return node.copy(Fragment.from(mappedChildren));
 };
 
-const RichTextEditor = forwardRef<RichTextEditorHandle, RichTextEditorProps>(({ value, onChange, onImagePasted, images, toolbarExtras, scrollToBlockOrdinal, onScrollComplete }, ref) => {
+const RichTextEditor = forwardRef<RichTextEditorHandle, RichTextEditorProps>(({ value, noteId, onChange, onImagePasted, images, toolbarExtras, scrollToBlockOrdinal, onScrollComplete }, ref) => {
   const { t } = useTranslation();
   const fileInputRef = useRef<HTMLInputElement>(null);
   // editorProps below is fixed at construction (useEditor's deps are `[]`,
@@ -665,6 +668,13 @@ const RichTextEditor = forwardRef<RichTextEditorHandle, RichTextEditorProps>(({ 
   // notes) without fighting the user's own typing: only push `value` in
   // when it actually differs from what the editor would itself produce,
   // and skip re-emitting `onUpdate` for that programmatic write.
+  //
+  // Opening another note also starts the editor's undo history afresh.
+  // Left in it, the switch to this note was itself an undoable step, so
+  // Ctrl+Z brought back the previously open note's content, which was then
+  // saved over this note. Other outside changes to the same note (restoring
+  // a version, inserting an AI reply) stay undoable.
+  const historyNoteIdRef = useRef(noteId);
   useEffect(() => {
     const markdownStorage = getMarkdownStorage(editor);
     if (!editor || !markdownStorage) return;
@@ -672,8 +682,13 @@ const RichTextEditor = forwardRef<RichTextEditorHandle, RichTextEditorProps>(({ 
     if (value !== currentMarkdown) {
       editor.commands.setContent(value, { emitUpdate: false });
     }
+    if (noteId !== historyNoteIdRef.current) {
+      historyNoteIdRef.current = noteId;
+      const { state } = editor;
+      editor.view.updateState(EditorState.create({ schema: state.schema, doc: state.doc, plugins: state.plugins }));
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [value, editor]);
+  }, [value, noteId, editor]);
 
   // Jumps to the ordinal-th heading/list-item node in the document — see
   // findBlockOrdinal in utils/markdownParser.ts. ProseMirror's own

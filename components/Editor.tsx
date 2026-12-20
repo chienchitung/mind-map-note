@@ -19,6 +19,7 @@ const RichTextEditor = lazy(() => import('./RichTextEditor'));
 
 interface EditorProps {
   value: string;
+  noteId?: string | null;
   onChange: (value: string) => void;
   onImagePasted: (dataUrl: string) => string;
   images: Images;
@@ -41,6 +42,7 @@ type EditMode = 'plain' | 'rich';
 
 const Editor: React.FC<EditorProps> = ({
   value,
+  noteId,
   onChange,
   onImagePasted,
   images,
@@ -625,6 +627,7 @@ const Editor: React.FC<EditorProps> = ({
           <Suspense fallback={<div className="h-full flex items-center justify-center"><Spinner className="w-6 h-6 text-accent" /></div>}>
             <RichTextEditor
               value={value}
+              noteId={noteId}
               onChange={onChange}
               onImagePasted={onImagePasted}
               images={images}

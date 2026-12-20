@@ -190,10 +190,15 @@ const App: React.FC = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [externalChange]);
 
+  // Which note `markdown` holds. It catches up with activeNoteId one render
+  // later, together with the content, so the editor can tell a note switch
+  // (its undo history starts afresh) from an edit to the same note.
+  const [markdownNoteId, setMarkdownNoteId] = useState(activeNoteId);
   useEffect(() => {
     const noteId = activeNoteId;
     const content = noteId ? notes[noteId] ?? '' : '';
     setMarkdown(content);
+    setMarkdownNoteId(noteId);
     resetHistory(content);
 
     return () => {
@@ -491,11 +496,14 @@ const App: React.FC = () => {
               case '2': e.preventDefault(); setViewMode(ViewMode.Preview); break;
               case '3': e.preventDefault(); setViewMode(ViewMode.MindMap); break;
               case 'f': e.preventDefault(); searchInputRef.current?.focus(); break;
+              // The formatted editor undoes its own typing and marks the
+              // key handled; undoing here as well undid twice.
               case 'z':
+                  if (e.defaultPrevented) break;
                   e.preventDefault();
                   if (e.shiftKey) { if (canRedo) redo(); } else { if (canUndo) undo(); }
                   break;
-              case 'y': e.preventDefault(); if (canRedo) redo(); break;
+              case 'y': if (e.defaultPrevented) break; e.preventDefault(); if (canRedo) redo(); break;
           }
       }
 
@@ -1162,6 +1170,7 @@ const App: React.FC = () => {
                     <div className="p-4 md:p-6 lg:p-8 h-full">
                         <Editor
                             value={markdown}
+                            noteId={markdownNoteId}
                             onChange={setMarkdown}
                             onImagePasted={addImage}
                             images={images}

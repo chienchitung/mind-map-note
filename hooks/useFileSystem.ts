@@ -182,6 +182,30 @@ const getInitialFileSystem = () => {
     return { tree: initialTree, notes: initialNotes, images: {} };
 };
 
+// Several tabs can have the app open, each holding the whole tree and all
+// notes in memory and saving them as one value. Saving or adopting it whole
+// made one tab's stale copy of a note overwrite what another tab had just
+// saved to it. Instead, changes are merged per note (and per tree node):
+// starting from what is stored now, only the entries this tab has changed
+// since it last saved or adopted (`base`) are applied on top.
+const mergeChanges = <T,>(
+    stored: Record<string, T>,
+    ours: Record<string, T>,
+    base: Record<string, T>,
+    same: (a: T | undefined, b: T | undefined) => boolean,
+): Record<string, T> => {
+    const merged = { ...stored };
+    new Set([...Object.keys(ours), ...Object.keys(base)]).forEach(id => {
+        if (same(ours[id], base[id])) return;
+        if (id in ours) merged[id] = ours[id];
+        else delete merged[id];
+    });
+    return merged;
+};
+const sameNote = (a: string | undefined, b: string | undefined) => a === b;
+const sameNode = (a: FileSystemNode | undefined, b: FileSystemNode | undefined) =>
+    a === b || JSON.stringify(a) === JSON.stringify(b);
+
 export const useFileSystem = () => {
     const [{ tree, notes, images }, setState] = useState(getInitialFileSystem);
     // Surfaced to the UI so a full storage quota doesn't fail silently —
@@ -194,6 +218,15 @@ export const useFileSystem = () => {
     const latestStateRef = useRef({ tree, notes, images });
     useEffect(() => {
         latestStateRef.current = { tree, notes, images };
+    });
+
+    // What storage held when this tab last saved or adopted it: `base` is
+    // that tree and notes as this tab holds them, `raw` the stored strings,
+    // used to tell whether another tab has saved since.
+    const syncBaseRef = useRef<{ tree: FileSystemTree; notes: NotesContent }>({ tree, notes });
+    const syncRawRef = useRef<{ tree: string | null; notes: string | null }>({
+        tree: localStorage.getItem(TREE_STORAGE_KEY),
+        notes: localStorage.getItem(NOTES_STORAGE_KEY),
     });
 
     useEffect(() => {
@@ -257,9 +290,25 @@ export const useFileSystem = () => {
 
     const flushToStorage = useCallback(() => {
         try {
-            const { tree, notes, images } = latestStateRef.current;
-            localStorage.setItem(TREE_STORAGE_KEY, JSON.stringify(tree));
-            localStorage.setItem(NOTES_STORAGE_KEY, JSON.stringify(notes));
+            let { tree, notes } = latestStateRef.current;
+            const { images } = latestStateRef.current;
+            const storedTreeRaw = localStorage.getItem(TREE_STORAGE_KEY);
+            const storedNotesRaw = localStorage.getItem(NOTES_STORAGE_KEY);
+            // Another tab saved since: keep its entries, apply only ours.
+            if (storedTreeRaw && storedNotesRaw
+                && (storedTreeRaw !== syncRawRef.current.tree || storedNotesRaw !== syncRawRef.current.notes)) {
+                const base = syncBaseRef.current;
+                tree = mergeChanges(withTimestamps(JSON.parse(storedTreeRaw) as FileSystemTree), tree, base.tree, sameNode);
+                notes = mergeChanges(JSON.parse(storedNotesRaw) as NotesContent, notes, base.notes, sameNote);
+                latestStateRef.current = { ...latestStateRef.current, tree, notes };
+                setState(prev => ({ ...prev, tree, notes }));
+            }
+            const treeRaw = JSON.stringify(tree);
+            const notesRaw = JSON.stringify(notes);
+            localStorage.setItem(TREE_STORAGE_KEY, treeRaw);
+            localStorage.setItem(NOTES_STORAGE_KEY, notesRaw);
+            syncBaseRef.current = { tree, notes };
+            syncRawRef.current = { tree: treeRaw, notes: notesRaw };
             if (imagesInLocalStorageRef.current) {
                 localStorage.setItem(IMAGES_STORAGE_KEY, JSON.stringify(images));
             } else {
@@ -303,9 +352,16 @@ export const useFileSystem = () => {
                 const savedTree = localStorage.getItem(TREE_STORAGE_KEY);
                 const savedNotes = localStorage.getItem(NOTES_STORAGE_KEY);
                 if (!savedTree || !savedNotes) return;
-                const tree = withTimestamps(JSON.parse(savedTree) as FileSystemTree);
-                const notes = JSON.parse(savedNotes) as NotesContent;
+                const storedTree = withTimestamps(JSON.parse(savedTree) as FileSystemTree);
+                const storedNotes = JSON.parse(savedNotes) as NotesContent;
                 const previousNotes = latestStateRef.current.notes;
+                // Adopt the other tab's save, keeping this tab's own changes
+                // that haven't been saved yet; they go out with the next save.
+                const base = syncBaseRef.current;
+                const tree = mergeChanges(storedTree, latestStateRef.current.tree, base.tree, sameNode);
+                const notes = mergeChanges(storedNotes, latestStateRef.current.notes, base.notes, sameNote);
+                syncBaseRef.current = { tree: storedTree, notes: storedNotes };
+                syncRawRef.current = { tree: savedTree, notes: savedNotes };
                 latestStateRef.current = { ...latestStateRef.current, tree, notes };
                 setState(prev => ({ ...prev, tree, notes }));
                 setExternalChange(prev => ({ version: prev.version + 1, previousNotes }));
@@ -556,6 +612,15 @@ export const useFileSystem = () => {
     // Wholesale replace of the workspace, used to restore a backup. Callers
     // are responsible for confirming with the user first — this has no undo.
     const restoreFromBackup = useCallback((data: { tree: FileSystemTree; notes: NotesContent; images: Images }) => {
+        // Importing replaces every note at once; each note's current content
+        // is kept as a version first, so an import of the wrong file can be
+        // undone note by note from version history.
+        const current = latestStateRef.current.notes;
+        Object.keys(current).forEach(noteId => {
+            if (current[noteId].trim() && current[noteId] !== data.notes[noteId]) {
+                void saveNoteVersion(noteId, current[noteId]).catch(error => console.warn('Failed to save a note version:', error));
+            }
+        });
         setState({ ...data, tree: withTimestamps(data.tree) });
     }, []);
 

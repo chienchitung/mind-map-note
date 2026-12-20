@@ -90,6 +90,8 @@ export interface VoiceRecordingSummary {
     createdAt: number;
     totalBytes: number;
     transcriptPreview: string;
+    // A note regenerated from an earlier transcript keeps no audio of its own.
+    hasAudio: boolean;
 }
 
 // About what three clamped lines of the narrow sidebar can show.
@@ -116,6 +118,7 @@ export const getVoiceRecordingSummaries = async (): Promise<VoiceRecordingSummar
                     createdAt: record.createdAt,
                     totalBytes: record.totalBytes ?? 0,
                     transcriptPreview: (record.transcript ?? '').slice(0, TRANSCRIPT_PREVIEW_CHARS),
+                    hasAudio: (record.segments ?? []).some(segment => segment.size > 0),
                 });
                 cursor.continue();
             };

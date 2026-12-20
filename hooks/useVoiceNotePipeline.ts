@@ -1229,6 +1229,40 @@ export const useVoiceNotePipeline = ({ groqApiKey, geminiApiKey, onNoteGenerated
     setState(s => ({ ...s, inputMode: mode }));
   }, []);
 
+  // Writes a new note from the transcript saved with an earlier voice note
+  // (see the recordings list), skipping upload and transcription: only
+  // generation and proofreading run. The new note keeps the transcript but
+  // not the audio, which stays with the original note's recording, and has
+  // no screenshots, since no video is kept.
+  const regenerateFromTranscript = useCallback((transcript: string, timestampedTranscript: string) => {
+    if (!transcript.trim()) return;
+    cancelledRef.current = false;
+    finalizedRef.current = true;
+    transcriptPartsRef.current = [transcript];
+    timestampedTranscriptPartsRef.current = timestampedTranscript ? [timestampedTranscript] : [];
+    audioSegmentsRef.current = [];
+    rawRecordingBlobRef.current = null;
+    uploadedFileRef.current = null;
+    hasVideoRef.current = false;
+    revokePreviewUrl();
+    setState(s => ({
+      ...s,
+      stage: 'processing',
+      processingPhase: 'generating',
+      totalSegments: 0,
+      completedSegments: 0,
+      transcriptSoFar: '',
+      rateLimitRetrySeconds: null,
+      generationRetrySeconds: null,
+      backendWakingUp: false,
+      hasVideo: false,
+      canDownload: false,
+      awaitingVideoReview: false,
+      errorMessage: '',
+    }));
+    void finalizeAndGenerate();
+  }, [finalizeAndGenerate]);
+
   // Retrying from an error screen that still has a fully-transcribed
   // transcript in hand (e.g. automatic retries on a transient Gemini
   // overload were exhausted, but the overload was actually a longer-lived
@@ -1302,6 +1336,7 @@ export const useVoiceNotePipeline = ({ groqApiKey, geminiApiKey, onNoteGenerated
     microphoneDeviceId,
     actions: {
       startRecording, stopRecording, selectFile, cancel, retry, setInputMode, downloadRecording, confirmVideoReviewed,
+      regenerateFromTranscript,
       setMicrophoneDeviceId,
     },
   };

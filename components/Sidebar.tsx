@@ -30,6 +30,7 @@ interface SidebarProps {
   voiceRecordings: VoiceRecordingSummary[] | null;
   onGetVoiceRecording: (noteId: string) => Promise<StoredVoiceRecording | undefined>;
   onDeleteVoiceRecording: (noteId: string) => Promise<void>;
+  onRegenerateVoiceNote: (noteId: string) => void;
   onClearVoiceRecordings: () => void;
 }
 
@@ -59,6 +60,7 @@ const Sidebar: React.FC<SidebarProps> = ({
   voiceRecordings,
   onGetVoiceRecording,
   onDeleteVoiceRecording,
+  onRegenerateVoiceNote,
   onClearVoiceRecordings,
 }) => {
   const { t } = useTranslation();
@@ -249,6 +251,7 @@ const Sidebar: React.FC<SidebarProps> = ({
             voiceRecordings={voiceRecordings}
             onGetVoiceRecording={onGetVoiceRecording}
             onDeleteVoiceRecording={onDeleteVoiceRecording}
+            onRegenerateVoiceNote={onRegenerateVoiceNote}
             onClearVoiceRecordings={onClearVoiceRecordings}
             getNoteTitle={(noteId) => tree[noteId]?.name}
             onSelectNote={onSelectNote}

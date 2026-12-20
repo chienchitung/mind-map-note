@@ -13,6 +13,8 @@ import Editor from './components/Editor';
 import MindMap, { MindMapHandle } from './components/MindMap';
 import MarkdownPreview from './components/MarkdownPreview';
 import HelpModal from './components/HelpModal';
+import VersionHistoryModal from './components/VersionHistoryModal';
+import { saveNoteVersion } from './services/noteVersionStorage';
 import Sidebar from './components/Sidebar';
 import type { ChatMessage } from './components/AIPanel';
 import SettingsModal from './components/SettingsModal';
@@ -271,6 +273,7 @@ const App: React.FC = () => {
   const [scrollToBlockOrdinal, setScrollToBlockOrdinal] = useState<number | null>(null);
   const [activeLine, setActiveLine] = useState<number>(0);
   const [isHelpModalOpen, setIsHelpModalOpen] = useState(false);
+  const [isVersionHistoryOpen, setIsVersionHistoryOpen] = useState(false);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   // Notes exist only in this browser, so nudge toward a backup once there's
   // real content and none has been exported for a while.
@@ -817,6 +820,28 @@ const App: React.FC = () => {
   // but only for a *fresh* session; reopening onto one that's already
   // running (e.g. after minimizing) skips the check, since it was already
   // validated when that session started.
+  // From the recordings list: writes a new note from a recording's saved
+  // transcript, showing progress in the voice note window as usual.
+  const handleRegenerateVoiceNote = async (noteId: string) => {
+    if (voiceNotePipeline.state.stage !== 'idle') {
+      setIsVoiceNoteModalOpen(true);
+      setActionMessage({ text: t('app.regenerateBusy'), variant: 'warning' });
+      return;
+    }
+    if (!apiKey) {
+      setIsSettingsOpen(true);
+      setActionMessage({ text: t('app.aiMissingKey'), variant: 'warning' });
+      return;
+    }
+    const recording = await voiceRecordingsStorage.getRecording(noteId).catch(() => undefined);
+    if (!recording?.transcript?.trim()) {
+      setActionMessage({ text: t('app.regenerateNoTranscript'), variant: 'warning' });
+      return;
+    }
+    voiceNotePipeline.actions.regenerateFromTranscript(recording.transcript, recording.timestampedTranscript ?? '');
+    setIsVoiceNoteModalOpen(true);
+  };
+
   const handleOpenVoiceNote = () => {
     if (voiceNotePipeline.state.stage !== 'idle') {
       setIsVoiceNoteModalOpen(true);
@@ -991,6 +1016,16 @@ const App: React.FC = () => {
     setActionMessage({ text: t('aiPanel.insertedIntoNote'), variant: 'success' });
   }, [commitMarkdownNow, t]);
 
+  // Puts a saved version back as the open note's content, as one undoable
+  // step, after keeping the content it replaces as a version of its own.
+  const handleRestoreVersion = (content: string) => {
+    if (!activeNoteId) return;
+    void saveNoteVersion(activeNoteId, markdownRef.current).catch(error => console.warn('Failed to save a note version:', error));
+    commitMarkdownNow(content);
+    setIsVersionHistoryOpen(false);
+    setActionMessage({ text: t('app.versionRestored'), variant: 'success' });
+  };
+
   const handleStopChatGeneration = () => {
     chatAbortControllerRef.current?.abort();
   };
@@ -1015,6 +1050,7 @@ const App: React.FC = () => {
       voiceRecordingsBytes={voiceRecordingsStorage.totalBytes}
       voiceRecordings={voiceRecordingsStorage.recordings}
       onGetVoiceRecording={voiceRecordingsStorage.getRecording}
+      onRegenerateVoiceNote={handleRegenerateVoiceNote}
       onDeleteVoiceRecording={async (noteId) => {
         try {
           await voiceRecordingsStorage.deleteRecording(noteId);
@@ -1138,6 +1174,7 @@ const App: React.FC = () => {
                             onCursorActivity={setActiveLine}
                             createdAt={activeNoteId ? tree[activeNoteId]?.createdAt : undefined}
                             updatedAt={activeNoteId ? tree[activeNoteId]?.updatedAt : undefined}
+                            onShowVersionHistory={activeNoteId ? () => setIsVersionHistoryOpen(true) : undefined}
                         />
                     </div>
                 </div>
@@ -1208,6 +1245,15 @@ const App: React.FC = () => {
         )}
       </div>
       <HelpModal isOpen={isHelpModalOpen} onClose={() => setIsHelpModalOpen(false)} />
+      {isVersionHistoryOpen && activeNoteId && (
+        <VersionHistoryModal
+          noteId={activeNoteId}
+          noteName={tree[activeNoteId]?.name ?? ''}
+          images={images}
+          onRestore={handleRestoreVersion}
+          onClose={() => setIsVersionHistoryOpen(false)}
+        />
+      )}
       <SettingsModal
         isOpen={isSettingsOpen}
         onClose={() => setIsSettingsOpen(false)}

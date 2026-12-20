@@ -2,6 +2,7 @@
 import { useState, useCallback, useEffect, useRef } from 'react';
 import { FileSystemTree, NotesContent, FileSystemNode, Images } from '../types';
 import { deleteVoiceRecording } from '../services/voiceRecordingStorage';
+import { deleteNoteVersions, getVersionImageIds, loadVersionImageIds, saveNoteVersion } from '../services/noteVersionStorage';
 import { isImageStorageAvailable, loadAllImages, saveImageChanges } from '../services/imageStorage';
 // A plain (non-hook) translator is used throughout this file rather than
 // useTranslation() — getInitialFileSystem in particular runs inside a lazy
@@ -64,7 +65,12 @@ const extractReferencedImageIds = (content: string): string[] => {
 // reference when nothing changed, so callers can skip an update.
 const garbageCollectImages = (notes: NotesContent, images: Images): Images => {
     if (Object.keys(images).length === 0) return images;
-    const stillReferenced = new Set<string>();
+    // Images a saved note version still uses are kept, so restoring that
+    // version brings its pictures back too. Until the versions have been
+    // read, nothing is collected.
+    const versionImageIds = getVersionImageIds();
+    if (!versionImageIds) return images;
+    const stillReferenced = new Set<string>(versionImageIds);
     Object.keys(notes).forEach(id => {
         extractReferencedImageIds(notes[id]).forEach(imageId => stillReferenced.add(imageId));
     });
@@ -108,6 +114,7 @@ const purgeNodesFromState = (
     // Best-effort cleanup of any voice recording saved against a deleted
     // note — IndexedDB deletes on a missing key are silent no-ops.
     nodesToDelete.forEach(id => { void deleteVoiceRecording(id); });
+    void deleteNoteVersions([...nodesToDelete]).catch(error => console.warn('Failed to delete note versions:', error));
 
     rootIds.forEach(rootId => {
         const node = state.tree[rootId];
@@ -119,6 +126,26 @@ const purgeNodesFromState = (
 
     const newImages = garbageCollectImages(newNotes, state.images);
     return { tree: newTree, notes: newNotes, images: newImages };
+};
+
+// When to keep a note's previous content as a version before saving over
+// it: when most of it is replaced at once (pasting over the note, deleting
+// a large part) or when its last version is over ten minutes old. Small
+// edits in between are covered by the editor's own undo.
+const VERSION_INTERVAL_MS = 10 * 60 * 1000;
+const REPLACED_SHARE_FOR_VERSION = 0.4;
+const lastVersionAt = new Map<string, number>();
+
+const shouldKeepVersion = (noteId: string, previous: string, next: string): boolean => {
+    if (previous === next || previous.trim().length < 20) return false;
+    const shorter = Math.min(previous.length, next.length);
+    let start = 0;
+    while (start < shorter && previous[start] === next[start]) start++;
+    let end = 0;
+    while (end < shorter - start && previous[previous.length - 1 - end] === next[next.length - 1 - end]) end++;
+    const replaced = previous.length - start - end;
+    if (replaced >= previous.length * REPLACED_SHARE_FOR_VERSION) return true;
+    return Date.now() - (lastVersionAt.get(noteId) ?? 0) > VERSION_INTERVAL_MS;
 };
 
 const getInitialFileSystem = () => {
@@ -168,6 +195,10 @@ export const useFileSystem = () => {
     useEffect(() => {
         latestStateRef.current = { tree, notes, images };
     });
+
+    useEffect(() => {
+        loadVersionImageIds().catch(error => console.warn('Failed to read note versions:', error));
+    }, []);
 
     // Images go to IndexedDB (see services/imageStorage.ts), falling back to
     // localStorage only when IndexedDB is unavailable or fails to open.
@@ -367,6 +398,11 @@ export const useFileSystem = () => {
     // `collectGarbage: true` to still reclaim storage from images that are
     // genuinely no longer referenced anywhere.
     const updateNote = useCallback((noteId: string, content: string, options?: { collectGarbage?: boolean }) => {
+        const previous = latestStateRef.current.notes[noteId];
+        if (previous !== undefined && shouldKeepVersion(noteId, previous, content)) {
+            lastVersionAt.set(noteId, Date.now());
+            void saveNoteVersion(noteId, previous).catch(error => console.warn('Failed to save a note version:', error));
+        }
         setState(prevState => {
             // Guard against resurrecting a note that's been deleted since this
             // update was queued (e.g. a debounced flush racing a deletion) —

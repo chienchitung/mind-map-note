@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect, useLayoutEffect, useMemo, useCallback, Suspense, lazy } from 'react';
-import { CopyIcon, CheckIcon, ImageIcon, SearchIcon } from './icons';
+import { CopyIcon, CheckIcon, ImageIcon, SearchIcon, HistoryIcon } from './icons';
 import NoteTimeInfo from './NoteTimeInfo';
 import FindReplaceBar from './FindReplaceBar';
 import type { RichTextEditorHandle } from './RichTextEditor';
@@ -30,6 +30,8 @@ interface EditorProps {
   onBlockScrollComplete: () => void;
   onCursorActivity: (lineNumber: number) => void;
   createdAt?: number;
+  // Opens the note's saved earlier versions (see VersionHistoryModal).
+  onShowVersionHistory?: () => void;
   updatedAt?: number;
 }
 
@@ -48,6 +50,7 @@ const Editor: React.FC<EditorProps> = ({
   onBlockScrollComplete,
   onCursorActivity,
   createdAt,
+  onShowVersionHistory,
   updatedAt,
 }) => {
   const { t } = useTranslation();
@@ -464,6 +467,17 @@ const Editor: React.FC<EditorProps> = ({
 
   const timeInfo = <NoteTimeInfo createdAt={createdAt} updatedAt={updatedAt} />;
 
+  const historyButton = onShowVersionHistory && (
+    <button
+      onClick={onShowVersionHistory}
+      className="p-2 rounded-full bg-elevated shadow-apple-xs transition-all duration-150 ease-apple active:scale-90 text-text-secondary hover:bg-border-color/40"
+      title={t('versionHistory.title')}
+      aria-label={t('versionHistory.title')}
+    >
+      <HistoryIcon className="w-4 h-4" />
+    </button>
+  );
+
   const findButton = (
     <button
       onClick={() => (isFindOpen ? closeFind() : openFind())}
@@ -558,12 +572,14 @@ const Editor: React.FC<EditorProps> = ({
             {uploadButton}
             <div className="flex-grow" />
             {findButton}
+            {historyButton}
             {timeInfo}
             {statsBadge}
             {copyButton}
           </div>
           <div className="hidden md:flex absolute top-3 right-3 z-10 items-center gap-1.5">
             {findButton}
+            {historyButton}
             {timeInfo}
             {statsBadge}
             {modeToggle}
@@ -613,7 +629,7 @@ const Editor: React.FC<EditorProps> = ({
               onImagePasted={onImagePasted}
               images={images}
               ref={richRef}
-              toolbarExtras={<>{findButton}{timeInfo}{statsBadge}{modeToggle}{copyButton}</>}
+              toolbarExtras={<>{findButton}{historyButton}{timeInfo}{statsBadge}{modeToggle}{copyButton}</>}
               scrollToBlockOrdinal={scrollToBlockOrdinal}
               onScrollComplete={onBlockScrollComplete}
             />

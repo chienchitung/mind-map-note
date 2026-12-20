@@ -1,5 +1,5 @@
 import React from 'react';
-import { ExportIcon, TrashIcon } from './icons';
+import { ExportIcon, TrashIcon, ChatbotIcon } from './icons';
 import type { StoredVoiceRecording, VoiceRecordingSummary } from '../services/voiceRecordingStorage';
 import { extensionForMimeType } from '../services/groqTranscriptionService';
 import { downloadBlob, sanitizeFilename } from '../utils/downloadBlob';
@@ -13,6 +13,8 @@ interface VoiceRecordingsPanelProps {
   // The full record (audio and whole transcript), read only for a download.
   onGetVoiceRecording: (noteId: string) => Promise<StoredVoiceRecording | undefined>;
   onDeleteVoiceRecording: (noteId: string) => Promise<void>;
+  // Writes a new note from this recording's saved transcript.
+  onRegenerateVoiceNote: (noteId: string) => void;
   onClearVoiceRecordings: () => void;
   // A stored recording's note may since have been deleted or renamed —
   // undefined means "no longer exists".
@@ -54,6 +56,7 @@ const VoiceRecordingsPanel: React.FC<VoiceRecordingsPanelProps> = ({
   voiceRecordings: recordings,
   onGetVoiceRecording,
   onDeleteVoiceRecording,
+  onRegenerateVoiceNote,
   onClearVoiceRecordings,
   getNoteTitle,
   onSelectNote,
@@ -122,15 +125,26 @@ const VoiceRecordingsPanel: React.FC<VoiceRecordingsPanelProps> = ({
                   {rec.transcriptPreview && (
                     <p className="text-xs text-text-secondary line-clamp-3 mb-2 leading-relaxed">{rec.transcriptPreview}</p>
                   )}
-                  <div className="flex items-center gap-3">
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
                     <button
                       type="button"
-                      onClick={() => handleDownload(rec.noteId, title, downloadStoredAudio)}
+                      onClick={() => onRegenerateVoiceNote(rec.noteId)}
+                      title={t('voiceRecordings.regenerateTitle')}
                       className="inline-flex items-center gap-1 text-xs text-accent hover:underline"
                     >
-                      <ExportIcon className="w-3.5 h-3.5" />
-                      {t('voiceRecordings.downloadAudio')}
+                      <ChatbotIcon className="w-3.5 h-3.5" />
+                      {t('voiceRecordings.regenerate')}
                     </button>
+                    {rec.hasAudio && (
+                      <button
+                        type="button"
+                        onClick={() => handleDownload(rec.noteId, title, downloadStoredAudio)}
+                        className="inline-flex items-center gap-1 text-xs text-accent hover:underline"
+                      >
+                        <ExportIcon className="w-3.5 h-3.5" />
+                        {t('voiceRecordings.downloadAudio')}
+                      </button>
+                    )}
                     <button
                       type="button"
                       onClick={() => handleDownload(rec.noteId, title, downloadTranscript)}

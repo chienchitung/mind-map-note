@@ -634,6 +634,8 @@ const App: React.FC = () => {
     const node = noteId ? data.tree[noteId] : undefined;
     if (noteId && node?.type === 'file' && !node.deletedAt) {
       const content = data.notes[noteId] ?? '';
+      // A merge often leaves the open note as it is: keep its undo history.
+      if (content === markdownRef.current) return;
       markdownRef.current = content;
       setMarkdown(content);
       resetHistory(content);
@@ -1336,12 +1338,15 @@ const App: React.FC = () => {
           stackedAboveVoicePill={!isVoiceNoteModalOpen && voiceNotePipeline.state.stage !== 'idle'}
         />
       )}
-      {(actionMessage || storageError || (showBackupReminder && !cloudSync.user)) && (
+      {(actionMessage || storageError || cloudSync.mergedCopies > 0 || (showBackupReminder && !cloudSync.user)) && (
         <div className="fixed bottom-4 left-1/2 -translate-x-1/2 z-[60] w-[calc(100%-2rem)] max-w-md flex flex-col gap-2">
           {actionMessage && (
             <Toast message={actionMessage.text} variant={actionMessage.variant} onDismiss={() => setActionMessage(null)} />
           )}
           {storageError && <Toast message={storageError} onDismiss={dismissStorageError} />}
+          {cloudSync.mergedCopies > 0 && (
+            <Toast message={t('cloud.mergedCopies', { count: cloudSync.mergedCopies })} variant="warning" onDismiss={cloudSync.dismissMergedCopies} />
+          )}
           {showBackupReminder && !cloudSync.user && (
             <Toast
               message={t('app.backupReminder', { days: BACKUP_REMINDER_AFTER_DAYS })}

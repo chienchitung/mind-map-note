@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { FileSystemTree, NotesContent, Images } from '../types';
 import { parseBackup } from '../utils/backupValidation';
-import { translations } from '../i18n/translations';
+import { translate, translations } from '../i18n/translations';
+import { SyncBase, makeSyncBase, mergeWorkspaces } from '../utils/workspaceMerge';
 import {
     CloudConflictError, CloudMeta, CloudUser, WorkspaceData,
     deviceLabel, downloadHistoryEntry, downloadImages, downloadWorkspace, getCloudMeta, getCurrentUser,
@@ -12,7 +13,11 @@ import {
 // the cloud copy's timestamp when this device last saved or restored it.
 // A different timestamp in the cloud means another device saved since.
 const SYNC_STATE_KEY = 'mind-map-cloud-sync';
+const SYNC_BASE_KEY = 'mind-map-cloud-sync-base';
 const AUTO_BACKUP_DELAY_MS = 4000;
+// While the tab is open and visible: how often to look for changes saved
+// from another device.
+const REMOTE_CHECK_INTERVAL_MS = 30000;
 
 interface SyncState {
     userId: string;
@@ -34,6 +39,27 @@ const writeSyncState = (state: SyncState | null) => {
         else localStorage.removeItem(SYNC_STATE_KEY);
     } catch {
         // Storage full: the next start just asks again which copy to keep.
+    }
+};
+
+// What this device last saved to or loaded from the cloud (an outline of
+// it), the common ancestor for merging changes from two devices.
+const readSyncBase = (userId: string): SyncBase | null => {
+    try {
+        const raw = localStorage.getItem(SYNC_BASE_KEY);
+        const stored = raw ? (JSON.parse(raw) as { userId: string; base: SyncBase }) : null;
+        return stored?.userId === userId ? stored.base : null;
+    } catch {
+        return null;
+    }
+};
+
+const writeSyncBase = (userId: string, data: WorkspaceData | null) => {
+    try {
+        if (data) localStorage.setItem(SYNC_BASE_KEY, JSON.stringify({ userId, base: makeSyncBase(data) }));
+        else localStorage.removeItem(SYNC_BASE_KEY);
+    } catch {
+        // Storage full: changes from another device then ask before merging.
     }
 };
 
@@ -77,6 +103,8 @@ export const useCloudSync = ({ tree, notes, images, getSnapshot, onRestore }: Us
     const [conflict, setConflict] = useState<{ reason: CloudConflictReason; meta: CloudMeta } | null>(null);
     const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(null);
     const [errorMessage, setErrorMessage] = useState<string | null>(null);
+    // Notes changed on both devices in the last merge (kept twice).
+    const [mergedCopies, setMergedCopies] = useState(0);
 
     const userRef = useRef<CloudUser | null>(null);
     const statusRef = useRef(status);
@@ -89,6 +117,15 @@ export const useCloudSync = ({ tree, notes, images, getSnapshot, onRestore }: Us
     // Set right after a restore so the state change it causes isn't taken
     // for a local edit to upload.
     const skipNextChangeRef = useRef(false);
+    const mergeRef = useRef<() => Promise<boolean>>(async () => false);
+
+    // Records that this device and the cloud copy now match.
+    const recordSynced = useCallback((userId: string, updatedAt: string, data: WorkspaceData) => {
+        writeSyncState({ userId, cloudUpdatedAt: updatedAt });
+        writeSyncBase(userId, data);
+        lastUploadedJsonRef.current = JSON.stringify(data);
+        setLastSyncedAt(updatedAt);
+    }, []);
 
     const snapshotWorkspace = useCallback((): { workspace: WorkspaceData; images: Images; json: string } => {
         const snapshot = getSnapshot();
@@ -118,21 +155,24 @@ export const useCloudSync = ({ tree, notes, images, getSnapshot, onRestore }: Us
             return true;
         }
         uploadingRef.current = true;
+        let mergeAfter = false;
         setStatus('syncing');
         try {
             // Images first, so a saved workspace never refers to an image
             // the cloud doesn't have.
             await uploadMissingImages(currentUser.id, currentImages);
             const updatedAt = await uploadWorkspace(workspace, deviceLabel(), expected, force);
-            writeSyncState({ userId: currentUser.id, cloudUpdatedAt: updatedAt });
-            lastUploadedJsonRef.current = json;
-            setLastSyncedAt(updatedAt);
+            recordSynced(currentUser.id, updatedAt, workspace);
             setErrorMessage(null);
             setConflict(null);
             setStatus('synced');
             return true;
         } catch (error) {
-            if (error instanceof CloudConflictError) {
+            if (error instanceof CloudConflictError && expected !== null && readSyncBase(currentUser.id)) {
+                // Another device saved meanwhile: merge its changes in, then
+                // save the result.
+                mergeAfter = true;
+            } else if (error instanceof CloudConflictError) {
                 const meta = await getCloudMeta().catch(() => null);
                 if (meta) enterConflict(expected === null ? 'first-link' : 'newer', meta);
                 else setStatus('error');
@@ -144,12 +184,15 @@ export const useCloudSync = ({ tree, notes, images, getSnapshot, onRestore }: Us
             return false;
         } finally {
             uploadingRef.current = false;
-            if (uploadAgainRef.current) {
+            if (mergeAfter) {
+                uploadAgainRef.current = false;
+                void mergeRef.current();
+            } else if (uploadAgainRef.current) {
                 uploadAgainRef.current = false;
                 if (statusRef.current === 'synced') void upload();
             }
         }
-    }, [snapshotWorkspace, enterConflict]);
+    }, [snapshotWorkspace, enterConflict, recordSynced]);
 
     const applyRestore = useCallback(async (data: WorkspaceData) => {
         const ids = referencedImageIds(data.notes);
@@ -172,9 +215,7 @@ export const useCloudSync = ({ tree, notes, images, getSnapshot, onRestore }: Us
                 return false;
             }
             await applyRestore(cloud.data);
-            writeSyncState({ userId: currentUser.id, cloudUpdatedAt: cloud.updatedAt });
-            lastUploadedJsonRef.current = JSON.stringify(cloud.data);
-            setLastSyncedAt(cloud.updatedAt);
+            recordSynced(currentUser.id, cloud.updatedAt, cloud.data);
             setConflict(null);
             setErrorMessage(null);
             setStatus('synced');
@@ -185,7 +226,7 @@ export const useCloudSync = ({ tree, notes, images, getSnapshot, onRestore }: Us
             setStatus('error');
             return false;
         }
-    }, [applyRestore]);
+    }, [applyRestore, recordSynced]);
 
     // Restores one of the earlier cloud copies, then saves it as the
     // current cloud copy so other devices pick it up too.
@@ -198,9 +239,7 @@ export const useCloudSync = ({ tree, notes, images, getSnapshot, onRestore }: Us
             if (!data) throw new Error('That backup no longer exists');
             await applyRestore(data);
             const updatedAt = await uploadWorkspace(data, deviceLabel(), null, true);
-            writeSyncState({ userId: currentUser.id, cloudUpdatedAt: updatedAt });
-            lastUploadedJsonRef.current = JSON.stringify(data);
-            setLastSyncedAt(updatedAt);
+            recordSynced(currentUser.id, updatedAt, data);
             setConflict(null);
             setErrorMessage(null);
             setStatus('synced');
@@ -211,7 +250,61 @@ export const useCloudSync = ({ tree, notes, images, getSnapshot, onRestore }: Us
             setStatus('error');
             return false;
         }
-    }, [applyRestore]);
+    }, [applyRestore, recordSynced]);
+
+    // Brings in what another device saved since this one last synced,
+    // keeping this device's own changes: per note, whichever side changed
+    // it; changed on both, this device's version stays and the other's is
+    // added as a copy (utils/workspaceMerge.ts). Then saves the result.
+    const mergeWithCloud = useCallback(async (): Promise<boolean> => {
+        const currentUser = userRef.current;
+        if (!currentUser) return false;
+        const base = readSyncBase(currentUser.id);
+        if (!base) {
+            const meta = await getCloudMeta().catch(() => null);
+            if (meta) enterConflict('newer', meta);
+            return false;
+        }
+        setStatus('syncing');
+        try {
+            const cloud = await downloadWorkspace();
+            if (!cloud) return upload();
+            const localImages = getSnapshot().images;
+            const cloudImages = await downloadImages(referencedImageIds(cloud.data.notes).filter(id => !localImages[id]));
+            if (userRef.current?.id !== currentUser.id) return false;
+
+            // From here on synchronous, so typing can't slip in between
+            // reading this device's notes and replacing them.
+            const snapshot = getSnapshot();
+            const merged = mergeWorkspaces(
+                { tree: snapshot.tree, notes: snapshot.notes },
+                cloud.data,
+                base,
+                name => translate('cloud.mergedCopyName', { name }),
+            );
+            if (merged.changedLocally) {
+                const parsed = parseBackup({ tree: merged.tree, notes: merged.notes, images: { ...snapshot.images, ...cloudImages } });
+                if (!parsed) throw new Error('The cloud copy is damaged');
+                onRestore(parsed);
+            }
+            recordSynced(currentUser.id, cloud.updatedAt, cloud.data);
+            setConflict(null);
+            setErrorMessage(null);
+            if (merged.conflictCount > 0) setMergedCopies(merged.conflictCount);
+            setStatus('synced');
+            // What this device adds is saved next: by the auto-backup once
+            // the merged notes are in place, or right away if nothing here
+            // had to change.
+            if (!merged.changedLocally) return upload();
+            return true;
+        } catch (error) {
+            console.error('Cloud merge failed:', error);
+            setErrorMessage(error instanceof Error ? error.message : String(error));
+            setStatus('error');
+            return false;
+        }
+    }, [enterConflict, upload, getSnapshot, onRestore, recordSynced]);
+    mergeRef.current = mergeWithCloud;
 
     // After sign-in (or at startup with a session): decides whether this
     // device can just keep backing up, or whether the user has to pick
@@ -228,12 +321,20 @@ export const useCloudSync = ({ tree, notes, images, getSnapshot, onRestore }: Us
                 writeSyncState({ userId: signedInUser.id, cloudUpdatedAt: null });
                 await upload();
             } else if (linked && meta.updatedAt === state.cloudUpdatedAt) {
+                // Devices synced before merging existed have no record of
+                // what they last synced; the unchanged cloud copy is it.
+                if (!readSyncBase(signedInUser.id)) {
+                    const cloud = await downloadWorkspace();
+                    if (cloud) writeSyncBase(signedInUser.id, cloud.data);
+                }
                 setLastSyncedAt(meta.updatedAt);
                 setStatus('synced');
                 // Saves anything edited while signed in but offline.
                 void upload();
             } else if (!linked && isUntouchedStarter(getSnapshot())) {
                 await restoreFromCloud();
+            } else if (linked && readSyncBase(signedInUser.id)) {
+                await mergeWithCloud();
             } else {
                 enterConflict(linked ? 'newer' : 'first-link', meta);
             }
@@ -242,7 +343,7 @@ export const useCloudSync = ({ tree, notes, images, getSnapshot, onRestore }: Us
             setErrorMessage(error instanceof Error ? error.message : String(error));
             setStatus('error');
         }
-    }, [upload, enterConflict, getSnapshot, restoreFromCloud]);
+    }, [upload, enterConflict, getSnapshot, restoreFromCloud, mergeWithCloud]);
 
     useEffect(() => {
         if (!hasSignedInBefore()) return;
@@ -270,6 +371,7 @@ export const useCloudSync = ({ tree, notes, images, getSnapshot, onRestore }: Us
             setConflict(null);
             setLastSyncedAt(null);
             lastUploadedJsonRef.current = null;
+            setMergedCopies(0);
             setStatus('signed-out');
         }
     }, []);
@@ -303,14 +405,16 @@ export const useCloudSync = ({ tree, notes, images, getSnapshot, onRestore }: Us
             getCloudMeta()
                 .then(meta => {
                     if (meta && state?.cloudUpdatedAt && meta.updatedAt !== state.cloudUpdatedAt && statusRef.current === 'synced') {
-                        enterConflict('newer', meta);
+                        void mergeRef.current();
                     }
                 })
                 .catch(() => { /* offline: checked again next time */ });
         };
         document.addEventListener('visibilitychange', check);
         window.addEventListener('online', check);
+        const timer = window.setInterval(check, REMOTE_CHECK_INTERVAL_MS);
         return () => {
+            window.clearInterval(timer);
             document.removeEventListener('visibilitychange', check);
             window.removeEventListener('online', check);
         };
@@ -328,6 +432,8 @@ export const useCloudSync = ({ tree, notes, images, getSnapshot, onRestore }: Us
         keepThisDevice: () => upload(true),
         restoreFromCloud,
         restoreFromHistory,
+        mergedCopies,
+        dismissMergedCopies: () => setMergedCopies(0),
         dismissConflict: () => setConflict(null),
     };
 };

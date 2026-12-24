@@ -15,5 +15,3 @@ export const ArrowInputRules = Extension.create({
     ];
   },
 });
-
-export default ArrowInputRules;

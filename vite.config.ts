@@ -7,7 +7,7 @@ import { VitePWA } from 'vite-plugin-pwa';
 // Baking a key into `process.env.*` at build time means it ships inside the
 // compiled JS bundle and is readable by anyone who loads the deployed site.
 // Instead each user supplies their own key at runtime via the in-app
-// Settings modal, stored only in their own browser's localStorage.
+// Settings modal, stored in their browser and, if signed in, their account.
 // See services/geminiChatService.ts and hooks/useLocalStorage.ts.
 export default defineConfig(() => {
     return {

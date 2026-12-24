@@ -22,6 +22,7 @@ import AccountModal from './components/AccountModal';
 import CloudConflictModal from './components/CloudConflictModal';
 import { useCloudSync } from './hooks/useCloudSync';
 import { useTranscriptSync } from './hooks/useTranscriptSync';
+import { useSettingsSync, markSettingsChanged } from './hooks/useSettingsSync';
 import SearchPalette from './components/SearchPalette';
 import Toast from './components/Toast';
 import Spinner from './components/Spinner';
@@ -741,6 +742,17 @@ const App: React.FC = () => {
   };
 
   const voiceRecordingsStorage = useVoiceRecordingsStorage();
+  useSettingsSync({
+    user: cloudSync.user,
+    geminiApiKey: apiKey,
+    groqApiKey,
+    transcriptionLanguage,
+    apply: (settings) => {
+      setApiKey(settings.geminiApiKey);
+      setGroqApiKey(settings.groqApiKey);
+      setTranscriptionLanguage(settings.transcriptionLanguage);
+    },
+  });
   useTranscriptSync({
     user: cloudSync.user,
     recordings: voiceRecordingsStorage.recordings,
@@ -1289,11 +1301,11 @@ const App: React.FC = () => {
         isOpen={isSettingsOpen}
         onClose={() => setIsSettingsOpen(false)}
         apiKey={apiKey}
-        onSaveApiKey={setApiKey}
+        onSaveApiKey={(value) => { if (value !== apiKey) markSettingsChanged(); setApiKey(value); }}
         groqApiKey={groqApiKey}
-        onSaveGroqApiKey={setGroqApiKey}
+        onSaveGroqApiKey={(value) => { if (value !== groqApiKey) markSettingsChanged(); setGroqApiKey(value); }}
         transcriptionLanguage={transcriptionLanguage}
-        onSaveTranscriptionLanguage={setTranscriptionLanguage}
+        onSaveTranscriptionLanguage={(value) => { if (value !== transcriptionLanguage) markSettingsChanged(); setTranscriptionLanguage(value); }}
       />
       {isVoiceNoteModalOpen && (
         <VoiceNoteModal

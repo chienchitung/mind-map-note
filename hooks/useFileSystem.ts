@@ -1,4 +1,5 @@
 // hooks/useFileSystem.ts
+import { isSavingStopped } from '../services/localData';
 import { useState, useCallback, useEffect, useRef } from 'react';
 import { FileSystemTree, NotesContent, FileSystemNode, Images } from '../types';
 import { deleteVoiceRecording } from '../services/voiceRecordingStorage';
@@ -289,6 +290,7 @@ export const useFileSystem = () => {
     }, []);
 
     const flushToStorage = useCallback(() => {
+        if (isSavingStopped()) return;
         try {
             let { tree, notes } = latestStateRef.current;
             const { images } = latestStateRef.current;

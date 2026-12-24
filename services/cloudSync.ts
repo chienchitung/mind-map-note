@@ -14,9 +14,9 @@
 //                      language, so they follow it to every device; kept
 //                      apart from workspaces so no history copy holds keys
 //
-// The SDK is loaded on first use, so people who never sign in don't
-// download it.
+// The SDK is loaded on first use, so it doesn't delay opening the app.
 import type { FileSystemTree, NotesContent, Images } from '../types';
+import { writeDeviceUser } from './localData';
 
 // The public Neon database URL (not a connection string: it carries no
 // credentials). The SDK derives the Auth and Data API URLs from it.
@@ -97,11 +97,13 @@ const setSignedInFlag = (on: boolean) => {
 const toUser = (user: any): CloudUser | null =>
     user?.id ? { id: String(user.id), email: String(user.email ?? ''), name: String(user.name ?? ''), image: String(user.image ?? '') } : null;
 
+// Throws when the server can't be reached: that is not being signed out.
 export const getCurrentUser = async (): Promise<CloudUser | null> => {
     const client = await getClient();
     const result = await client.auth.getSession();
     const user = result?.data?.session ? toUser(result.data.user) : null;
     setSignedInFlag(Boolean(user));
+    if (!user) writeDeviceUser(null);
     return user;
 };
 
@@ -128,8 +130,8 @@ export const signInWithGoogle = async (): Promise<void> => {
 
 export const signOut = async (): Promise<void> => {
     const client = await getClient();
-    setSignedInFlag(false);
     await client.auth.signOut();
+    setSignedInFlag(false);
 };
 
 // Deletes the signed-in account for good: every note, earlier backup,

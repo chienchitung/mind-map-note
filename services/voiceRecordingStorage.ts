@@ -6,6 +6,8 @@
 // Blobs (no base64 inflation) and its quota is typically hundreds of MB to
 // low GB, tracking available disk space.
 
+import { isSavingStopped } from './localData';
+
 const DB_NAME = 'mind-map-voice-recordings';
 const STORE_NAME = 'recordings';
 const DB_VERSION = 1;
@@ -68,7 +70,7 @@ export const saveVoiceRecording = async (noteId: string, transcript: string, tim
 // Stores a recording as given, keeping its createdAt: used for a transcript
 // downloaded from the cloud backup, which comes without audio.
 export const putVoiceRecording = async (record: StoredVoiceRecording): Promise<void> => {
-    if (!isIndexedDbAvailable()) return;
+    if (!isIndexedDbAvailable() || isSavingStopped()) return;
     await runTransaction('readwrite', store => store.put(record));
 };
 

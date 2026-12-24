@@ -31,8 +31,8 @@ interface HeaderProps {
   onOpenSettings: () => void;
   onOpenAccount: () => void;
   cloudStatus: CloudStatus;
-  cloudUser: CloudUser | null;
-  onSignOut: () => Promise<void>;
+  cloudUser: CloudUser;
+  onSignOut: () => void;
   onToggleSidebar: () => void;
   onLogoClick: () => void;
 }
@@ -286,7 +286,7 @@ const Header: React.FC<HeaderProps> = ({
                 </div>
               )}
           </div>
-        <AccountButton user={cloudUser} status={cloudStatus} onOpenAccount={onOpenAccount} onSignOut={onSignOut} onOpenSettings={onOpenSettings} onShowHelp={onShowHelp} theme={theme} onToggleTheme={handleThemeToggle} compact={false} />
+        <AccountButton user={cloudUser} status={cloudStatus} onOpenAccount={onOpenAccount} onSignOut={onSignOut} onOpenSettings={onOpenSettings} onShowHelp={onShowHelp} theme={theme} onToggleTheme={handleThemeToggle} />
       </div>
     </header>
     </>

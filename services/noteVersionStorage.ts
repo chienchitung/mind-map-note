@@ -7,6 +7,8 @@
 // references, and the image garbage collector (see useFileSystem) keeps any
 // image a stored version still uses.
 
+import { isSavingStopped } from './localData';
+
 const DB_NAME = 'mind-map-note-versions';
 const STORE_NAME = 'versions';
 const DB_VERSION = 1;
@@ -108,7 +110,7 @@ export const listNoteVersions = async (noteId: string): Promise<NoteVersion[]> =
 // Saves `content` as a version of the note, unless it is the same as the
 // newest one, then drops the oldest beyond the limit.
 export const saveNoteVersion = async (noteId: string, content: string): Promise<void> => {
-    if (!isAvailable()) return;
+    if (!isAvailable() || isSavingStopped()) return;
     await withDb(async db => {
         const existing = await getVersionsForNote(db, noteId);
         if (existing[0]?.content === content) return;

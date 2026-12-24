@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { FileSystemTree, NotesContent, Images } from '../types';
 import { parseBackup } from '../utils/backupValidation';
+import { translations } from '../i18n/translations';
 import {
     CloudConflictError, CloudMeta, CloudUser, WorkspaceData,
     deviceLabel, downloadHistoryEntry, downloadImages, downloadWorkspace, getCloudMeta, getCurrentUser,
@@ -58,6 +59,17 @@ interface UseCloudSyncOptions {
     // Replaces the workspace (the caller keeps versions of what's replaced).
     onRestore: (data: { tree: FileSystemTree; notes: NotesContent; images: Images }) => void;
 }
+
+// A device that has only the untouched welcome note (a new browser or an
+// incognito window) has nothing worth keeping: signing in there loads the
+// account's copy straight away instead of asking which one to keep.
+const isUntouchedStarter = (snapshot: { tree: FileSystemTree; notes: NotesContent; images: Images }): boolean => {
+    const files = Object.values(snapshot.tree).filter(node => node.type === 'file' && !node.deletedAt);
+    if (files.length !== 1 || Object.keys(snapshot.images).length > 0) return false;
+    if (Object.values(snapshot.tree).some(node => node.type === 'folder' && node.parentId)) return false;
+    const content = (snapshot.notes[files[0].id] ?? '').trim();
+    return content === '' || Object.values(translations).some(language => language['app.welcomeNote'].trim() === content);
+};
 
 export const useCloudSync = ({ tree, notes, images, getSnapshot, onRestore }: UseCloudSyncOptions) => {
     const [user, setUser] = useState<CloudUser | null>(null);
@@ -220,6 +232,8 @@ export const useCloudSync = ({ tree, notes, images, getSnapshot, onRestore }: Us
                 setStatus('synced');
                 // Saves anything edited while signed in but offline.
                 void upload();
+            } else if (!linked && isUntouchedStarter(getSnapshot())) {
+                await restoreFromCloud();
             } else {
                 enterConflict(linked ? 'newer' : 'first-link', meta);
             }
@@ -228,7 +242,7 @@ export const useCloudSync = ({ tree, notes, images, getSnapshot, onRestore }: Us
             setErrorMessage(error instanceof Error ? error.message : String(error));
             setStatus('error');
         }
-    }, [upload, enterConflict]);
+    }, [upload, enterConflict, getSnapshot, restoreFromCloud]);
 
     useEffect(() => {
         if (!hasSignedInBefore()) return;

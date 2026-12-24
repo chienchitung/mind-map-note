@@ -1,6 +1,6 @@
-import React, { useEffect, useState } from 'react';
+import React, { Suspense, lazy, useEffect, useState } from 'react';
 import { XIcon } from './icons';
-import MarkdownPreview from './MarkdownPreview';
+const MarkdownPreview = lazy(() => import('./MarkdownPreview'));
 import { listNoteVersions, MAX_VERSIONS_PER_NOTE, NoteVersion } from '../services/noteVersionStorage';
 import { useTranslation } from '../contexts/LanguageContext';
 import { Images } from '../types';
@@ -95,7 +95,7 @@ const VersionHistoryModal: React.FC<VersionHistoryModalProps> = ({ noteId, noteN
               {selected && (
                 <div className="flex-1 min-w-0 flex flex-col gap-3">
                   <div className="border border-border-color rounded-xl p-4 md:max-h-[55vh] overflow-y-auto">
-                    <MarkdownPreview markdown={selected.content} images={images} />
+                    <Suspense fallback={null}><MarkdownPreview markdown={selected.content} images={images} /></Suspense>
                   </div>
                   <div className="flex items-center justify-between gap-3">
                     <p className="text-xs text-text-secondary">{t('versionHistory.restoreHint', { max: MAX_VERSIONS_PER_NOTE })}</p>

@@ -1,4 +1,4 @@
-import JSZip from 'jszip';
+import type JSZip from 'jszip';
 import { FileSystemTree, NotesContent } from '../types';
 import { sanitizeFilename } from './downloadBlob';
 
@@ -137,7 +137,9 @@ export const buildFolderExportZip = async (
 ): Promise<FolderExportArchive | null> => {
     const folder = tree[folderId];
     if (!folder || folder.type !== 'folder') return null;
-    const zip = new JSZip();
+    // Loaded on first use: only this export needs it.
+    const { default: JSZipClass } = await import('jszip');
+    const zip = new JSZipClass();
     const root = zip.folder(sanitizeFilename(folder.name)) ?? zip;
     addFolderToZip(root, tree, notes, folderId);
     const blob = await zip.generateAsync({ type: 'blob' });

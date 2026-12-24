@@ -870,3 +870,10 @@ body {
   #print-only-content .code-block-copy { display: none; }
   #print-only-content .markdown-preview pre [class^="hljs-"] { color: #1d1d1f !important; }
 }
+
+/* A formula shown as its source for the moment KaTeX takes to load. */
+.math-pending {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 0.9em;
+  color: var(--color-text-secondary);
+}

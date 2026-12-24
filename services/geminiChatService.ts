@@ -1,4 +1,19 @@
-import { GoogleGenAI, Chat, ApiError, ThinkingLevel, FinishReason, Type, type GenerateContentConfig } from "@google/genai";
+import type { GoogleGenAI, Chat, ApiError, FinishReason, GenerateContentConfig, ThinkingLevel as ThinkingLevelEnum } from "@google/genai";
+
+// The Gemini SDK is several hundred KB, so it's loaded the first time AI
+// is used rather than with the app. Its enums are plain strings, written
+// out below so nothing here needs the SDK at startup.
+const loadGenAI = () => import("@google/genai");
+const createClient = async (apiKey: string): Promise<GoogleGenAI> => {
+    const { GoogleGenAI } = await loadGenAI();
+    return new GoogleGenAI({ apiKey });
+};
+const Type = { OBJECT: 'OBJECT', ARRAY: 'ARRAY', STRING: 'STRING', NUMBER: 'NUMBER', INTEGER: 'INTEGER', BOOLEAN: 'BOOLEAN' } as const;
+const ThinkingLevel = { LOW: 'LOW', MEDIUM: 'MEDIUM', HIGH: 'HIGH' } as unknown as Record<'LOW' | 'MEDIUM' | 'HIGH', ThinkingLevelEnum>;
+const MAX_TOKENS_FINISH = 'MAX_TOKENS';
+// An HTTP error from the SDK (ApiError), recognized without importing it.
+const isApiError = (error: unknown): error is ApiError =>
+    error instanceof Error && error.name === 'ApiError' && typeof (error as { status?: unknown }).status === 'number';
 import { getCurrentLanguage, translate } from '../i18n/translations';
 import { repairCodeFences } from '../utils/codeFences';
 
@@ -24,7 +39,7 @@ export class MissingApiKeyError extends Error {
  * all of that away for something that usually clears up within seconds.
  */
 export const isRetryableGeminiError = (error: unknown): boolean =>
-    (error instanceof ApiError && (error.status === 503 || error.status === 429))
+    (isApiError(error) && (error.status === 503 || error.status === 429))
     || error instanceof GeminiNoReplyError;
 
 /**
@@ -83,7 +98,7 @@ const streamWithIdleTimeout = async (
         if (timedOut) throw new GeminiNoReplyError(params.model, 'silent');
         // An API error (bad request, key, quota, overload) is reported as is;
         // anything else failed while reading the stream itself.
-        if (error instanceof ApiError) throw error;
+        if (isApiError(error)) throw error;
         throw new GeminiNoReplyError(params.model, 'broken', error);
     } finally {
         clearTimeout(timer);
@@ -173,7 +188,7 @@ export const createChatSession = async (
     }
 
     try {
-        const ai = new GoogleGenAI({ apiKey });
+        const ai = await createClient(apiKey);
         const language = getCurrentLanguage();
         const roleInstruction = language === 'en'
             ? `You are an AI learning assistant. The user's note is attached below. Help them understand, organize or quiz themselves on it in a conversational way. Be helpful and encouraging, and always respond in English.
@@ -253,7 +268,7 @@ export async function* streamChatReply(
             return;
         } catch (error) {
             const nextModel = CHAT_MODELS[session.modelIndex + 1];
-            const overloaded = error instanceof ApiError && error.status === 503;
+            const overloaded = isApiError(error) && error.status === 503;
             if (!overloaded || text || !nextModel || abortSignal.aborted) throw error;
             console.warn(`Chat model ${CHAT_MODELS[session.modelIndex]} is overloaded; switching to ${nextModel}.`);
             session.chat = session.ai.chats.create({
@@ -475,7 +490,7 @@ const withProofreadFailedNotice = (note: string) =>
  */
 export const proofreadNote = async (note: string, transcript: string, apiKey: string): Promise<string> => {
     try {
-        const ai = new GoogleGenAI({ apiKey });
+        const ai = await createClient(apiKey);
         const language = getCurrentLanguage() === 'en' ? 'en' : 'zh';
         const contents = language === 'en'
             ? `Proofread the note below against the speech transcript it was written from. Do not rewrite the note; return only a list of corrections.
@@ -617,7 +632,7 @@ export const generateNoteFromTranscript = async (
     const withScreenshotAnchors = options?.withScreenshotAnchors ?? false;
 
     try {
-        const ai = new GoogleGenAI({ apiKey });
+        const ai = await createClient(apiKey);
         const language = getCurrentLanguage();
         // Only used when the recording also captured screen-share
         // screenshots (see useVoiceNotePipeline's appendScreenshotsSection
@@ -744,7 +759,7 @@ ${transcript}
                 if (!noteMarkdown) throw new Error(translate('gemini.noteGenerationFailed'));
                 // Hitting the output limit cuts the note off mid-sentence;
                 // say so in the note itself rather than let it look complete.
-                if (response.finishReason === FinishReason.MAX_TOKENS) {
+                if (response.finishReason === MAX_TOKENS_FINISH) {
                     console.warn(`Note generation with ${model} hit the output token limit.`);
                     return `${noteMarkdown}\n\n> ⚠️ ${translate('gemini.noteTruncated')}`;
                 }
@@ -758,14 +773,14 @@ ${transcript}
                     overloadError ??= error as ApiError | GeminiNoReplyError;
                     console.warn(error instanceof GeminiNoReplyError
                         ? `${error.message} Trying the next note model if available.`
-                        : error instanceof ApiError && error.status === 429
+                        : isApiError(error) && error.status === 429
                             ? `Model ${model} is rate-limited; trying the next note model if available.`
                             : `Model ${model} is overloaded; trying the next note model if available.`);
                     continue;
                 }
                 // A backup model may be unavailable to this API key. Keep
                 // trying the remaining models, then retry the original error.
-                if (overloadError && error instanceof ApiError && (error.status === 403 || error.status === 404)) {
+                if (overloadError && isApiError(error) && (error.status === 403 || error.status === 404)) {
                     continue;
                 }
                 throw error;

@@ -18,6 +18,9 @@ import { saveNoteVersion } from './services/noteVersionStorage';
 import Sidebar from './components/Sidebar';
 import type { ChatMessage } from './components/AIPanel';
 import SettingsModal from './components/SettingsModal';
+import AccountModal from './components/AccountModal';
+import CloudConflictModal from './components/CloudConflictModal';
+import { useCloudSync } from './hooks/useCloudSync';
 import Toast from './components/Toast';
 import Spinner from './components/Spinner';
 import VoiceNoteStatusPill from './components/VoiceNoteStatusPill';
@@ -674,6 +677,41 @@ const App: React.FC = () => {
     setActionMessage({ text: t('app.exportedBackup'), variant: 'success' });
   };
 
+  // Replaces the whole workspace (backup import, cloud restore). The open
+  // note's editor text is swapped too: otherwise it kept showing, and on
+  // the next keystroke saved back, the note's pre-restore content.
+  const restoreWorkspace = useCallback((data: { tree: FileSystemTree; notes: NotesContent; images: Images }) => {
+    restoreFromBackup(data);
+    const noteId = activeNoteIdRef.current;
+    const node = noteId ? data.tree[noteId] : undefined;
+    if (noteId && node?.type === 'file' && !node.deletedAt) {
+      const content = data.notes[noteId] ?? '';
+      markdownRef.current = content;
+      setMarkdown(content);
+      resetHistory(content);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [restoreFromBackup]);
+
+  // What cloud backups save: the open note's latest typing included, even
+  // before the typing-pause debounce has flushed it into `notes`.
+  const cloudSnapshotRef = useRef({ tree, notes, images, markdown, markdownNoteId });
+  cloudSnapshotRef.current = { tree, notes, images, markdown, markdownNoteId };
+  const getCloudSnapshot = useCallback(() => {
+    const snapshot = cloudSnapshotRef.current;
+    const noteId = snapshot.markdownNoteId;
+    const notesWithTyping = noteId && snapshot.notes[noteId] !== undefined && snapshot.notes[noteId] !== snapshot.markdown
+      ? { ...snapshot.notes, [noteId]: snapshot.markdown }
+      : snapshot.notes;
+    return { tree: snapshot.tree, notes: notesWithTyping, images: snapshot.images };
+  }, []);
+  const cloudSync = useCloudSync({ tree, notes, images, getSnapshot: getCloudSnapshot, onRestore: restoreWorkspace });
+  const [isAccountOpen, setIsAccountOpen] = useState(false);
+  const localNoteCount = useMemo(
+    () => Object.values(tree).filter(node => node.type === 'file' && !node.deletedAt).length,
+    [tree],
+  );
+
   const handleImportBackup = (file: File) => {
     const reader = new FileReader();
     reader.onload = () => {
@@ -696,7 +734,7 @@ const App: React.FC = () => {
         return;
       }
 
-      restoreFromBackup(backup);
+      restoreWorkspace(backup);
       setActionMessage({ text: t('app.importBackupSuccess'), variant: 'success' });
     };
     reader.onerror = () => {
@@ -1125,6 +1163,8 @@ const App: React.FC = () => {
         isAIPanelOpen={isAIPanelOpen}
         onOpenVoiceNote={handleOpenVoiceNote}
         onOpenSettings={() => setIsSettingsOpen(true)}
+        onOpenAccount={() => setIsAccountOpen(true)}
+        cloudStatus={cloudSync.status}
         onToggleSidebar={toggleSidebar}
         onLogoClick={handleLogoClick}
         isMobile={isMobile}
@@ -1261,6 +1301,38 @@ const App: React.FC = () => {
           images={images}
           onRestore={handleRestoreVersion}
           onClose={() => setIsVersionHistoryOpen(false)}
+        />
+      )}
+      <AccountModal
+        isOpen={isAccountOpen}
+        onClose={() => setIsAccountOpen(false)}
+        user={cloudSync.user}
+        status={cloudSync.status}
+        lastSyncedAt={cloudSync.lastSyncedAt}
+        errorMessage={cloudSync.errorMessage}
+        onSignedIn={(user) => { void cloudSync.connect(user); }}
+        onSignOut={cloudSync.signOut}
+        onBackupNow={cloudSync.backupNow}
+        onRestoreFromCloud={cloudSync.restoreFromCloud}
+        onRestoreFromHistory={cloudSync.restoreFromHistory}
+        onMessage={(text, variant) => setActionMessage({ text, variant })}
+      />
+      {cloudSync.conflict && (
+        <CloudConflictModal
+          reason={cloudSync.conflict.reason}
+          meta={cloudSync.conflict.meta}
+          localNoteCount={localNoteCount}
+          onUseCloud={async () => {
+            const ok = await cloudSync.restoreFromCloud();
+            if (ok) setActionMessage({ text: t('cloud.restoreDone'), variant: 'success' });
+            return ok;
+          }}
+          onUseLocal={async () => {
+            const ok = await cloudSync.keepThisDevice();
+            if (ok) setActionMessage({ text: t('cloud.backupDone'), variant: 'success' });
+            return ok;
+          }}
+          onLater={cloudSync.dismissConflict}
         />
       )}
       <SettingsModal

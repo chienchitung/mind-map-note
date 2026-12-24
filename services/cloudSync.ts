@@ -132,6 +132,19 @@ export const signOut = async (): Promise<void> => {
     await client.auth.signOut();
 };
 
+// Deletes the signed-in account for good: every note, earlier backup,
+// image, transcript and setting saved to the cloud, and the login itself
+// (database function public.delete_my_account, which only ever acts on
+// the caller's own account). Notes on this device are left alone.
+export const deleteAccount = async (): Promise<void> => {
+    const client = await getClient();
+    const { error } = await client.rpc('delete_my_account');
+    throwIfError(error);
+    setSignedInFlag(false);
+    // The account is gone, so this only clears the session on this device.
+    await client.auth.signOut().catch(() => {});
+};
+
 // Maps the SDK's normalized auth error codes to translation keys.
 export const authErrorKey = (error: unknown): string | null => {
     const code = (error as { code?: string } | null)?.code;

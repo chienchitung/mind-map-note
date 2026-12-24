@@ -44,5 +44,5 @@ export const useVoiceRecordingsStorage = () => {
     void refreshRecordings();
   }, [refreshRecordings]);
 
-  return { recordings, totalBytes, saveRecording, deleteRecording, clearAll, getRecording: getVoiceRecording };
+  return { recordings, totalBytes, saveRecording, deleteRecording, clearAll, getRecording: getVoiceRecording, refreshRecordings };
 };

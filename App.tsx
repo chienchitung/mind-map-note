@@ -21,6 +21,7 @@ import SettingsModal from './components/SettingsModal';
 import AccountModal from './components/AccountModal';
 import CloudConflictModal from './components/CloudConflictModal';
 import { useCloudSync } from './hooks/useCloudSync';
+import { useTranscriptSync } from './hooks/useTranscriptSync';
 import Toast from './components/Toast';
 import Spinner from './components/Spinner';
 import VoiceNoteStatusPill from './components/VoiceNoteStatusPill';
@@ -801,6 +802,12 @@ const App: React.FC = () => {
   };
 
   const voiceRecordingsStorage = useVoiceRecordingsStorage();
+  useTranscriptSync({
+    user: cloudSync.user,
+    recordings: voiceRecordingsStorage.recordings,
+    tree,
+    refreshRecordings: voiceRecordingsStorage.refreshRecordings,
+  });
 
   // Creates a new note from the AI-generated Markdown once the record →
   // transcribe → generate pipeline finishes, naming it after the note's own

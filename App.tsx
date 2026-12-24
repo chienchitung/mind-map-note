@@ -1,6 +1,6 @@
 import React, { useState, useMemo, useEffect, useRef, useCallback, Suspense, lazy } from 'react';
 import { flushSync } from 'react-dom';
-import { ViewMode, MindMapNode, MindMapLayout, FileSystemTree, NotesContent, Images } from './types';
+import { ViewMode, MindMapLayout, FileSystemTree, NotesContent, Images } from './types';
 import { useHistory } from './hooks/useHistory';
 import { useFileSystem } from './hooks/useFileSystem';
 import useLocalStorage from './hooks/useLocalStorage';
@@ -148,9 +148,20 @@ const App: React.FC = () => {
   // note's latest text the moment the page is hidden or unloading.
   const activeNoteIdRef = useRef(activeNoteId);
   useEffect(() => { activeNoteIdRef.current = activeNoteId; }, [activeNoteId]);
+  const notesRef = useRef(notes);
+  useEffect(() => { notesRef.current = notes; }, [notes]);
+
+  // Which note `markdown` holds. It catches up with activeNoteId one render
+  // later, together with the content, so a note switch can be told from an
+  // edit to the same note. Anything that saves `markdown` must save it to
+  // this note: in that one render activeNoteId is already the next one.
+  const [markdownNoteId, setMarkdownNoteId] = useState(activeNoteId);
+  const markdownNoteIdRef = useRef(markdownNoteId);
+  useEffect(() => { markdownNoteIdRef.current = markdownNoteId; }, [markdownNoteId]);
+
   useEffect(() => {
     const saveNow = () => {
-      if (activeNoteIdRef.current) saveNoteImmediately(activeNoteIdRef.current, markdownRef.current);
+      if (markdownNoteIdRef.current) saveNoteImmediately(markdownNoteIdRef.current, markdownRef.current);
     };
     const handleVisibilityChange = () => { if (document.visibilityState === 'hidden') saveNow(); };
     window.addEventListener('pagehide', saveNow);
@@ -173,7 +184,9 @@ const App: React.FC = () => {
     reset: resetHistory,
   } = useHistory<string>(activeNoteContent);
 
-  const debouncedMarkdown = useDebounce(markdown, 500);
+  const typedText = useMemo(() => ({ noteId: markdownNoteId, text: markdown }), [markdownNoteId, markdown]);
+  const settledText = useDebounce(typedText, 500);
+  const debouncedMarkdown = settledText.text;
 
   // Another tab changed the note open here: show its version, unless this
   // tab has its own unsaved edits to it (then the latest writer wins).
@@ -189,10 +202,6 @@ const App: React.FC = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [externalChange]);
 
-  // Which note `markdown` holds. It catches up with activeNoteId one render
-  // later, together with the content, so the editor can tell a note switch
-  // (its undo history starts afresh) from an edit to the same note.
-  const [markdownNoteId, setMarkdownNoteId] = useState(activeNoteId);
   useEffect(() => {
     const noteId = activeNoteId;
     const content = noteId ? notes[noteId] ?? '' : '';
@@ -207,19 +216,22 @@ const App: React.FC = () => {
       // below): resetHistory() above already wipes this note's undo stack
       // the moment we leave it, so there's no more recoverability to protect
       // — see updateNote's own comment in useFileSystem.ts.
-      if (noteId && markdownRef.current !== (notes[noteId] ?? '')) {
-        updateNote(noteId, markdownRef.current, { collectGarbage: true });
+      const text = markdownRef.current;
+      const editedSinceOpened = text !== (notes[noteId ?? ''] ?? '');
+      const unsaved = text !== (notesRef.current[noteId ?? ''] ?? '');
+      if (noteId && (editedSinceOpened || unsaved)) {
+        updateNote(noteId, text, { collectGarbage: true });
       }
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeNoteId]);
 
   // Commit a history snapshot and persist to storage once typing settles.
-  // Deliberately depends only on `debouncedMarkdown` (not `activeNoteId`) so a
-  // note switch can never fire this with a stale, not-yet-updated debounce value.
+  // The pause can end just as another note is opened. The text then still
+  // belongs to the note being left, which the effect above saves.
   useEffect(() => {
     const noteId = activeNoteId;
-    if (!noteId) return;
+    if (!noteId || settledText.noteId !== noteId) return;
     if (debouncedMarkdown !== committedMarkdown) {
       commitMarkdown(debouncedMarkdown);
     }
@@ -227,11 +239,12 @@ const App: React.FC = () => {
       updateNote(noteId, debouncedMarkdown);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [debouncedMarkdown]);
+  }, [settledText]);
 
   // Undo/redo moves the committed snapshot; mirror it back into the live editor text.
+  // Not while another note is being opened: the snapshot is the last note's.
   useEffect(() => {
-    setMarkdown(committedMarkdown);
+    if (activeNoteIdRef.current === markdownNoteIdRef.current) setMarkdown(committedMarkdown);
   }, [committedMarkdown]);
 
   // Discrete, already-atomic edits (renaming a node, dragging to reparent in the
@@ -564,7 +577,7 @@ const App: React.FC = () => {
   // the typing-pause debounce, so its latest keystrokes are patched in
   // explicitly — same reasoning as handleExportBackup below.
   const getNotesForExport = (): NotesContent =>
-    activeNoteId ? { ...notes, [activeNoteId]: markdown } : notes;
+    markdownNoteId ? { ...notes, [markdownNoteId]: markdown } : notes;
 
   // Same as getNotesForExport, but with every image://<id> reference
   // resolved to real image data first — for exports that leave the app
@@ -648,9 +661,7 @@ const App: React.FC = () => {
     setShowBackupReminder(false);
     // Include the active note's latest keystrokes even if the typing-pause
     // debounce hasn't flushed them into `notes` yet.
-    const notesToExport: NotesContent = activeNoteId
-      ? { ...notes, [activeNoteId]: markdown }
-      : notes;
+    const notesToExport = getNotesForExport();
 
     const backup = {
       app: BACKUP_APP_ID,

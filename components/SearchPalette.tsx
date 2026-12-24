@@ -1,6 +1,7 @@
 import React, { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { SearchIcon, XIcon, FileIcon } from './icons';
 import { escapeRegExp } from '../utils/escapeRegExp';
+import { markdownToPlainText } from '../utils/markdownToPlainText';
 import type { FileSystemTree, NotesContent } from '../types';
 import { useTranslation } from '../contexts/LanguageContext';
 
@@ -43,18 +44,8 @@ const getFolderPath = (tree: FileSystemTree, nodeId: string): string => {
   return segments.join(' / ');
 };
 
-// Markdown as plain text for a preview: no images, link targets, heading
-// marks, emphasis or list bullets.
-const plainText = (markdown: string): string => markdown
-  .replace(/!\[[^\]]*\]\([^)]*\)/g, '')
-  .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
-  .replace(/^\s{0,3}(#{1,6}|>|[-*+]|\d+\.)\s+/gm, '')
-  .replace(/(\*\*|__|~~|`)/g, '')
-  .replace(/\s+/g, ' ')
-  .trim();
-
 // The first lines of a note, for a note found by its title.
-const leadText = (content: string): string => plainText(content.slice(0, 600)).slice(0, SNIPPET_BEFORE + SNIPPET_AFTER);
+const leadText = (content: string): string => markdownToPlainText(content.slice(0, 600)).slice(0, SNIPPET_BEFORE + SNIPPET_AFTER);
 
 const dateGroup = (timestamp: number, now: Date): DateGroup => {
   const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
@@ -125,7 +116,7 @@ const SearchPalette: React.FC<SearchPaletteProps> = ({ isOpen, onClose, tree, no
       if (index >= 0) {
         const start = Math.max(0, index - SNIPPET_BEFORE);
         const end = Math.min(content.length, index + needle.length + SNIPPET_AFTER);
-        snippet = (start > 0 ? '… ' : '') + plainText(content.slice(start, end)) + (end < content.length ? ' …' : '');
+        snippet = (start > 0 ? '… ' : '') + markdownToPlainText(content.slice(start, end)) + (end < content.length ? ' …' : '');
       } else {
         snippet = leadText(content);
       }

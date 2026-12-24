@@ -32,8 +32,8 @@
   --color-accent: #0a84ff;        /* iOS dark-mode system blue */
   --color-accent-contrast: #ffffff;
   --color-text-main: #f5f5f7;
-  --color-text-secondary: #98989d;
-  --color-border-color: #38383a;
+  --color-text-secondary: #a8a8ad; /* a touch lighter than iOS's #98989d: secondary text sits on #1c1c1e-#2c2c2e, not black */
+  --color-border-color: #3d3d40;
   --shadow-color: 0, 0, 0;
   --glass-bg: rgba(28, 28, 30, 0.72);
   --glass-bg-solid: rgba(28, 28, 30, 0.95);
@@ -766,7 +766,6 @@ body {
 .code-block {
   margin-bottom: 1em;
   border-radius: 12px;
-  overflow: hidden;
   border: 1px solid #2c313a;
   background-color: #1e2127;
 }
@@ -774,7 +773,7 @@ body {
 .markdown-preview .code-block pre {
   margin: 0;
   border: 0;
-  border-radius: 0;
+  border-radius: 0 0 11px 11px;
   padding-top: 0.75em;
 }
 .code-block-header {
@@ -785,6 +784,7 @@ body {
   padding: 0.35em 0.6em 0.35em 1em;
   background-color: #282c34;
   border-bottom: 1px solid #2c313a;
+  border-radius: 11px 11px 0 0;
   font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", Inter, Arial, sans-serif;
   font-size: 12px;
   color: #9da5b4;
@@ -801,7 +801,45 @@ body {
   outline: none;
 }
 .code-block-language:hover { color: #d7dae0; }
-.code-block-language option { background: #282c34; color: #d7dae0; }
+
+.code-language-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: -0.4em;
+  z-index: 30;
+  width: 220px;
+  padding: 6px;
+  border-radius: 12px;
+  background: #282c34;
+  border: 1px solid #3a3f4b;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
+  user-select: none;
+}
+.code-language-search {
+  width: 100%;
+  padding: 6px 8px;
+  margin-bottom: 4px;
+  border-radius: 8px;
+  border: 1px solid #3a3f4b;
+  background: #1e2127;
+  color: #d7dae0;
+  font: inherit;
+  font-size: 13px;
+  outline: none;
+}
+.code-language-search:focus { border-color: #61afef; }
+.code-block .code-language-list, .code-language-list { max-height: 240px; overflow-y: auto; margin: 0; padding: 0; list-style: none; }
+.code-block .code-language-option, .code-language-option {
+  margin: 0;
+  padding: 5px 8px;
+  border-radius: 7px;
+  color: #c3c8d2;
+  font-size: 13px;
+  cursor: pointer;
+}
+.code-language-option.is-active { background: #3a3f4b; color: #fff; }
+.code-language-option.is-current { color: #61afef; font-weight: 600; }
+.code-language-empty { padding: 8px; color: #7f848e; font-size: 13px; }
 .code-block-language:disabled { cursor: default; background-image: none; padding-right: 0; }
 .code-block-copy {
   color: #9da5b4;

@@ -1,0 +1,315 @@
+// Account sign-in and cloud backup, on Neon: Managed Better Auth for the
+// account, and the Neon Data API (PostgREST over Postgres) for the data.
+// Every table is protected by row-level security keyed on the signed-in
+// user's id, so each account only ever reads and writes its own rows:
+//
+//   workspaces         one row per user: { tree, notes } as JSON
+//   workspace_history  earlier copies of that row, kept by a database
+//                      trigger (at most one an hour, the latest 30)
+//   workspace_images   note images, one row per image, never deleted, so
+//                      any restored copy still finds its pictures
+//
+// The SDK is loaded on first use, so people who never sign in don't
+// download it.
+import type { FileSystemTree, NotesContent, Images } from '../types';
+
+// The public Neon database URL (not a connection string: it carries no
+// credentials). The SDK derives the Auth and Data API URLs from it.
+const NEON_URL = (import.meta.env.VITE_NEON_URL as string | undefined)
+    || 'https://ep-still-violet-bimz7c8u.c-5.ap-southeast-1.aws.neon.tech/neondb';
+
+// Set while this browser has (or is about to have, mid Google redirect) a
+// signed-in session, so the SDK is only loaded at startup when it's needed.
+const SIGNED_IN_FLAG_KEY = 'mind-map-cloud-signed-in';
+
+export interface CloudUser {
+    id: string;
+    email: string;
+    name: string;
+}
+
+export interface CloudMeta {
+    updatedAt: string;
+    noteCount: number;
+    device: string | null;
+}
+
+export interface CloudHistoryEntry {
+    id: number;
+    savedAt: string;
+    noteCount: number;
+    device: string | null;
+}
+
+export interface WorkspaceData {
+    tree: FileSystemTree;
+    notes: NotesContent;
+}
+
+export class CloudConflictError extends Error {
+    constructor() {
+        super('The cloud copy changed since this device last synced');
+        this.name = 'CloudConflictError';
+    }
+}
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type NeonClient = any;
+let clientPromise: Promise<NeonClient> | null = null;
+
+const getClient = (): Promise<NeonClient> => {
+    if (!clientPromise) {
+        clientPromise = import('@neon/neon-js')
+            .then(({ createClient }) => createClient(NEON_URL))
+            .catch(error => {
+                clientPromise = null;
+                throw error;
+            });
+    }
+    return clientPromise;
+};
+
+export const hasSignedInBefore = (): boolean => {
+    try {
+        return localStorage.getItem(SIGNED_IN_FLAG_KEY) === '1';
+    } catch {
+        return false;
+    }
+};
+
+const setSignedInFlag = (on: boolean) => {
+    try {
+        if (on) localStorage.setItem(SIGNED_IN_FLAG_KEY, '1');
+        else localStorage.removeItem(SIGNED_IN_FLAG_KEY);
+    } catch {
+        // Storage full or blocked: only costs a skipped session check.
+    }
+};
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const toUser = (user: any): CloudUser | null =>
+    user?.id ? { id: String(user.id), email: String(user.email ?? ''), name: String(user.name ?? '') } : null;
+
+export const getCurrentUser = async (): Promise<CloudUser | null> => {
+    const client = await getClient();
+    const result = await client.auth.getSession();
+    const user = result?.data?.session ? toUser(result.data.user) : null;
+    setSignedInFlag(Boolean(user));
+    return user;
+};
+
+export const signInWithEmail = async (email: string, password: string): Promise<CloudUser | null> => {
+    const client = await getClient();
+    await client.auth.signIn.email({ email, password });
+    return getCurrentUser();
+};
+
+export const signUpWithEmail = async (email: string, password: string, name: string): Promise<CloudUser | null> => {
+    const client = await getClient();
+    await client.auth.signUp.email({ email, password, name });
+    return getCurrentUser();
+};
+
+// Leaves the page for Google's consent screen; the session is picked up by
+// getCurrentUser once Google sends the browser back here.
+export const signInWithGoogle = async (): Promise<void> => {
+    const client = await getClient();
+    setSignedInFlag(true);
+    const callbackURL = window.location.origin + window.location.pathname;
+    await client.auth.signIn.social({ provider: 'google', callbackURL, errorCallbackURL: callbackURL });
+};
+
+export const signOut = async (): Promise<void> => {
+    const client = await getClient();
+    setSignedInFlag(false);
+    await client.auth.signOut();
+};
+
+// Maps the SDK's normalized auth error codes to translation keys.
+export const authErrorKey = (error: unknown): string | null => {
+    const code = (error as { code?: string } | null)?.code;
+    switch (code) {
+        case 'invalid_credentials':
+        case 'user_not_found':
+            return 'cloud.errorInvalidCredentials';
+        case 'user_already_exists':
+        case 'email_exists':
+            return 'cloud.errorEmailExists';
+        case 'weak_password':
+            return 'cloud.errorWeakPassword';
+        case 'email_address_invalid':
+            return 'cloud.errorEmailInvalid';
+        case 'over_request_rate_limit':
+            return 'cloud.errorRateLimit';
+        default:
+            return null;
+    }
+};
+
+const throwIfError = (error: { message?: string } | null) => {
+    if (error) throw new Error(error.message || 'Cloud request failed');
+};
+
+export const getCloudMeta = async (): Promise<CloudMeta | null> => {
+    const client = await getClient();
+    const { data, error } = await client.from('workspaces').select('updated_at, note_count, device').maybeSingle();
+    throwIfError(error);
+    return data ? { updatedAt: data.updated_at, noteCount: data.note_count, device: data.device } : null;
+};
+
+export const downloadWorkspace = async (): Promise<{ data: WorkspaceData; updatedAt: string } | null> => {
+    const client = await getClient();
+    const { data, error } = await client.from('workspaces').select('data, updated_at').maybeSingle();
+    throwIfError(error);
+    return data ? { data: data.data as WorkspaceData, updatedAt: data.updated_at } : null;
+};
+
+const countNotes = (workspace: WorkspaceData) =>
+    Object.values(workspace.tree).filter(node => node.type === 'file' && !node.deletedAt).length;
+
+// Saves the workspace. `expectedUpdatedAt` is the cloud copy's timestamp
+// this device last saw: the write only applies if the cloud copy still has
+// that timestamp, so a change saved meanwhile from another device is never
+// overwritten silently (CloudConflictError instead). null means this device
+// has no cloud copy on record (first backup); `force` overwrites whatever
+// is there. Returns the new cloud timestamp.
+export const uploadWorkspace = async (
+    workspace: WorkspaceData,
+    device: string,
+    expectedUpdatedAt: string | null,
+    force = false,
+): Promise<string> => {
+    const client = await getClient();
+    const row = { data: workspace, note_count: countNotes(workspace), device };
+
+    if (force) {
+        const { data, error } = await client.from('workspaces').upsert(row, { onConflict: 'user_id' }).select('updated_at').single();
+        throwIfError(error);
+        return data.updated_at;
+    }
+
+    if (expectedUpdatedAt === null) {
+        const { data, error } = await client.from('workspaces').insert(row).select('updated_at').single();
+        // 23505: a row already exists, i.e. another device backed up first.
+        if (error?.code === '23505') throw new CloudConflictError();
+        throwIfError(error);
+        return data.updated_at;
+    }
+
+    const { data, error } = await client
+        .from('workspaces')
+        .update(row)
+        .eq('updated_at', expectedUpdatedAt)
+        .select('updated_at');
+    throwIfError(error);
+    if (!data || data.length === 0) throw new CloudConflictError();
+    return data[0].updated_at;
+};
+
+// Image ids already in the cloud, cached per user for the session.
+let knownImageIds: { userId: string; ids: Set<string> } | null = null;
+
+const listCloudImageIds = async (userId: string): Promise<Set<string>> => {
+    if (knownImageIds?.userId === userId) return knownImageIds.ids;
+    const client = await getClient();
+    const ids = new Set<string>();
+    const pageSize = 1000;
+    for (let from = 0; ; from += pageSize) {
+        const { data, error } = await client.from('workspace_images').select('image_id').range(from, from + pageSize - 1);
+        throwIfError(error);
+        (data ?? []).forEach((row: { image_id: string }) => ids.add(row.image_id));
+        if (!data || data.length < pageSize) break;
+    }
+    knownImageIds = { userId, ids };
+    return ids;
+};
+
+// Uploads the images the cloud doesn't have yet, a few MB per request.
+export const uploadMissingImages = async (userId: string, images: Images): Promise<void> => {
+    const cloudIds = await listCloudImageIds(userId);
+    const missing = Object.entries(images).filter(([id]) => !cloudIds.has(id));
+    if (missing.length === 0) return;
+    const client = await getClient();
+    const maxBatchChars = 3 * 1024 * 1024;
+    let batch: { image_id: string; data_url: string }[] = [];
+    let batchChars = 0;
+    const flush = async () => {
+        if (batch.length === 0) return;
+        const { error } = await client
+            .from('workspace_images')
+            .upsert(batch, { onConflict: 'user_id,image_id', ignoreDuplicates: true });
+        throwIfError(error);
+        batch.forEach(row => cloudIds.add(row.image_id));
+        batch = [];
+        batchChars = 0;
+    };
+    for (const [id, dataUrl] of missing) {
+        if (batchChars + dataUrl.length > maxBatchChars) await flush();
+        batch.push({ image_id: id, data_url: dataUrl });
+        batchChars += dataUrl.length;
+    }
+    await flush();
+};
+
+// Downloads the given images (those a restored workspace refers to).
+export const downloadImages = async (ids: string[]): Promise<Images> => {
+    const images: Images = {};
+    if (ids.length === 0) return images;
+    const client = await getClient();
+    const pageSize = 20;
+    for (let i = 0; i < ids.length; i += pageSize) {
+        const { data, error } = await client
+            .from('workspace_images')
+            .select('image_id, data_url')
+            .in('image_id', ids.slice(i, i + pageSize));
+        throwIfError(error);
+        (data ?? []).forEach((row: { image_id: string; data_url: string }) => { images[row.image_id] = row.data_url; });
+    }
+    return images;
+};
+
+export const listCloudHistory = async (): Promise<CloudHistoryEntry[]> => {
+    const client = await getClient();
+    const { data, error } = await client
+        .from('workspace_history')
+        .select('id, saved_at, note_count, device')
+        .order('saved_at', { ascending: false });
+    throwIfError(error);
+    return (data ?? []).map((row: { id: number; saved_at: string; note_count: number; device: string | null }) => ({
+        id: row.id, savedAt: row.saved_at, noteCount: row.note_count, device: row.device,
+    }));
+};
+
+export const downloadHistoryEntry = async (id: number): Promise<WorkspaceData | null> => {
+    const client = await getClient();
+    const { data, error } = await client.from('workspace_history').select('data').eq('id', id).maybeSingle();
+    throwIfError(error);
+    return data ? (data.data as WorkspaceData) : null;
+};
+
+// Image ids a workspace's notes refer to (`image://<id>`).
+export const referencedImageIds = (notes: NotesContent): string[] => {
+    const ids = new Set<string>();
+    Object.values(notes).forEach(content => {
+        for (const match of content.matchAll(/image:\/\/([\w-]+)/g)) ids.add(match[1]);
+    });
+    return [...ids];
+};
+
+// A short label for where a backup came from, e.g. "Mac · Chrome".
+export const deviceLabel = (): string => {
+    const ua = navigator.userAgent;
+    const os = /iPhone/.test(ua) ? 'iPhone'
+        : /iPad/.test(ua) ? 'iPad'
+        : /Android/.test(ua) ? 'Android'
+        : /Mac OS X/.test(ua) ? 'Mac'
+        : /Windows/.test(ua) ? 'Windows'
+        : /Linux/.test(ua) ? 'Linux'
+        : '';
+    const browser = /Edg\//.test(ua) ? 'Edge'
+        : /Firefox\//.test(ua) ? 'Firefox'
+        : /Chrome\//.test(ua) ? 'Chrome'
+        : /Safari\//.test(ua) ? 'Safari'
+        : '';
+    return [os, browser].filter(Boolean).join(' · ') || 'Browser';
+};

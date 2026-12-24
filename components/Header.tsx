@@ -1,6 +1,7 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { ViewMode, MindMapLayout, SearchResultItem } from '../types';
-import { LogoIcon, EditorIcon, MindMapIcon, ExportIcon, DocumentIcon, UndoIcon, RedoIcon, PreviewIcon, HelpIcon, MindMapLayoutIcon, LogicDiagramIcon, OrganizationalChartIcon, ChevronDownIcon, SunIcon, MoonIcon, ChatbotIcon, SettingsIcon, MenuIcon, MoreIcon, SearchIcon, MicIcon } from './icons';
+import { LogoIcon, EditorIcon, MindMapIcon, ExportIcon, DocumentIcon, UndoIcon, RedoIcon, PreviewIcon, HelpIcon, MindMapLayoutIcon, LogicDiagramIcon, OrganizationalChartIcon, ChevronDownIcon, SunIcon, MoonIcon, ChatbotIcon, SettingsIcon, MenuIcon, MoreIcon, SearchIcon, MicIcon, CloudIcon } from './icons';
+import type { CloudStatus } from '../hooks/useCloudSync';
 import SearchBar from './SearchBar';
 import MobileSearchOverlay from './MobileSearchOverlay';
 import Spinner from './Spinner';
@@ -33,6 +34,8 @@ interface HeaderProps {
   isAIPanelOpen: boolean;
   onOpenVoiceNote: () => void;
   onOpenSettings: () => void;
+  onOpenAccount: () => void;
+  cloudStatus: CloudStatus;
   onToggleSidebar: () => void;
   onLogoClick: () => void;
   isMobile: boolean;
@@ -65,6 +68,8 @@ const Header: React.FC<HeaderProps> = ({
   isAIPanelOpen,
   onOpenVoiceNote,
   onOpenSettings,
+  onOpenAccount,
+  cloudStatus,
   onToggleSidebar,
   onLogoClick,
   isMobile,
@@ -152,6 +157,7 @@ const Header: React.FC<HeaderProps> = ({
     { key: 'redo', onClick: onRedo, disabled: !canRedo, icon: RedoIcon, label: t('header.redo') },
     ...exportMenuItems.map(item => ({ ...item, disabled: !activeNoteId })),
     { key: 'voice-note', onClick: onOpenVoiceNote, disabled: false, icon: MicIcon, label: t('header.voiceNote') },
+    { key: 'account', onClick: onOpenAccount, disabled: false, icon: CloudIcon, label: t('header.account') },
     { key: 'settings', onClick: onOpenSettings, disabled: false, icon: SettingsIcon, label: t('header.settings') },
     { key: 'help', onClick: onShowHelp, disabled: false, icon: HelpIcon, label: t('header.help') },
   ];
@@ -372,6 +378,19 @@ const Header: React.FC<HeaderProps> = ({
                   )}
                 </div>
               )}
+              <button onClick={onOpenAccount} className={`${iconButtonClass} ${enabledClass} relative`} title={t('header.account')} aria-label={t('header.account')}>
+                  <CloudIcon className="w-5 h-5" />
+                  {cloudStatus !== 'signed-out' && (
+                    <span
+                      aria-hidden="true"
+                      className={`absolute top-1.5 right-1.5 w-2 h-2 rounded-full ring-2 ring-primary ${
+                        cloudStatus === 'synced' ? 'bg-green-500'
+                        : cloudStatus === 'error' || cloudStatus === 'conflict' ? 'bg-amber-500'
+                        : 'bg-accent animate-pulse'
+                      }`}
+                    />
+                  )}
+              </button>
               <button onClick={onOpenSettings} className={`${iconButtonClass} ${enabledClass}`} title={t('header.settings')} aria-label={t('header.settings')}>
                   <SettingsIcon className="w-5 h-5" />
               </button>

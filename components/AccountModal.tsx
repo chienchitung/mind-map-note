@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { CloudIcon, GoogleIcon, HistoryIcon, XIcon } from './icons';
 import Spinner from './Spinner';
+import BackupSection from './BackupSection';
 import { useTranslation } from '../contexts/LanguageContext';
 import {
     CloudHistoryEntry, CloudUser, authErrorKey, listCloudHistory, signInWithEmail, signInWithGoogle, signUpWithEmail,
@@ -20,6 +21,8 @@ interface AccountModalProps {
     onRestoreFromCloud: () => Promise<boolean>;
     onRestoreFromHistory: (id: number) => Promise<boolean>;
     onMessage: (text: string, variant: 'success' | 'warning') => void;
+    onExportBackup: () => void;
+    onImportBackup: (file: File) => void;
 }
 
 const inputClass = 'w-full px-3.5 py-2.5 text-sm rounded-xl bg-secondary border border-border-color/70 text-text-main placeholder:text-text-secondary/70 focus:outline-none focus:ring-2 focus:ring-accent/40';
@@ -34,7 +37,7 @@ export const useCloudTimeFormatter = () => {
 
 const AccountModal: React.FC<AccountModalProps> = ({
     isOpen, onClose, user, status, lastSyncedAt, errorMessage,
-    onSignedIn, onSignOut, onBackupNow, onRestoreFromCloud, onRestoreFromHistory, onMessage,
+    onSignedIn, onSignOut, onBackupNow, onRestoreFromCloud, onRestoreFromHistory, onMessage, onExportBackup, onImportBackup,
 }) => {
     const { t } = useTranslation();
     const formatTime = useCloudTimeFormatter();
@@ -266,12 +269,14 @@ const AccountModal: React.FC<AccountModalProps> = ({
                                 )}
                             </div>
 
-                            <div className="h-px bg-border-color" />
                             <button type="button" onClick={() => { void onSignOut(); }} className="self-start text-sm font-medium text-text-secondary hover:text-red-500">
                                 {t('cloud.signOut')}
                             </button>
                         </>
                     )}
+
+                    <div className="h-px bg-border-color" />
+                    <BackupSection onExportBackup={onExportBackup} onImportBackup={onImportBackup} />
                 </div>
             </div>
         </div>

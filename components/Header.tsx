@@ -1,6 +1,6 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { ViewMode, MindMapLayout, SearchResultItem } from '../types';
-import { LogoIcon, EditorIcon, MindMapIcon, ExportIcon, DocumentIcon, UndoIcon, RedoIcon, PreviewIcon, HelpIcon, MindMapLayoutIcon, LogicDiagramIcon, OrganizationalChartIcon, ChevronDownIcon, SunIcon, MoonIcon, ChatbotIcon, SettingsIcon, MenuIcon, MoreIcon, SearchIcon, MicIcon } from './icons';
+import { LogoIcon, EditorIcon, MindMapIcon, ExportIcon, DocumentIcon, UndoIcon, RedoIcon, PreviewIcon, MindMapLayoutIcon, LogicDiagramIcon, OrganizationalChartIcon, ChevronDownIcon, ChatbotIcon, MenuIcon, MoreIcon, SearchIcon, MicIcon } from './icons';
 import type { CloudStatus } from '../hooks/useCloudSync';
 import type { CloudUser } from '../services/cloudSync';
 import AccountButton from './AccountButton';
@@ -158,13 +158,10 @@ const Header: React.FC<HeaderProps> = ({
       ];
 
   const moreMenuItems = [
-    { key: 'theme', onClick: handleThemeToggle, disabled: false, icon: theme === 'dark' ? SunIcon : MoonIcon, label: t('header.toggleTheme') },
     { key: 'undo', onClick: onUndo, disabled: !canUndo, icon: UndoIcon, label: t('header.undo') },
     { key: 'redo', onClick: onRedo, disabled: !canRedo, icon: RedoIcon, label: t('header.redo') },
     ...exportMenuItems.map(item => ({ ...item, disabled: !activeNoteId })),
     { key: 'voice-note', onClick: onOpenVoiceNote, disabled: false, icon: MicIcon, label: t('header.voiceNote') },
-    { key: 'settings', onClick: onOpenSettings, disabled: false, icon: SettingsIcon, label: t('header.settings') },
-    { key: 'help', onClick: onShowHelp, disabled: false, icon: HelpIcon, label: t('header.help') },
   ];
 
   return (
@@ -339,10 +336,6 @@ const Header: React.FC<HeaderProps> = ({
           </div>
         ) : (
           <div className="flex items-center gap-1">
-              <button onClick={handleThemeToggle} className={`${iconButtonClass} ${enabledClass}`} title={t('header.toggleTheme')} aria-label={t('header.toggleTheme')}>
-                {theme === 'dark' ? <SunIcon className="w-5 h-5" /> : <MoonIcon className="w-5 h-5" />}
-              </button>
-              <div className="w-px h-5 bg-border-color mx-1"></div>
                <button onClick={onUndo} disabled={!canUndo} className={`${iconButtonClass} ${canUndo ? enabledClass : disabledClass}`} title={`${t('header.undo')} (⌘Z)`} aria-label={t('header.undo')}>
                   <UndoIcon className="w-5 h-5" />
               </button>
@@ -383,15 +376,9 @@ const Header: React.FC<HeaderProps> = ({
                   )}
                 </div>
               )}
-              <button onClick={onOpenSettings} className={`${iconButtonClass} ${enabledClass}`} title={t('header.settings')} aria-label={t('header.settings')}>
-                  <SettingsIcon className="w-5 h-5" />
-              </button>
-               <button onClick={onShowHelp} className={`${iconButtonClass} ${enabledClass}`} title={`${t('header.help')} (?)`} aria-label={t('header.help')}>
-                  <HelpIcon className="w-5 h-5" />
-              </button>
           </div>
         )}
-        <AccountButton user={cloudUser} status={cloudStatus} onOpenAccount={onOpenAccount} onSignOut={onSignOut} compact={isMobile} />
+        <AccountButton user={cloudUser} status={cloudStatus} onOpenAccount={onOpenAccount} onSignOut={onSignOut} onOpenSettings={onOpenSettings} onShowHelp={onShowHelp} theme={theme} onToggleTheme={handleThemeToggle} compact={isMobile} />
       </div>
     </header>
     {isMobile && isMobileSearchOpen && (

@@ -4,6 +4,8 @@ import DOMPurify from 'dompurify';
 import 'katex/dist/katex.min.css';
 import { renderMathToHtml } from '../utils/renderMathToHtml';
 import { Images } from '../types';
+import { highlightCodeToHtml, languageLabel } from '../utils/codeHighlight';
+import { useTranslation } from '../contexts/LanguageContext';
 
 // marked's CommonMark-compliant `**bold**` parsing mis-pairs multiple bold
 // spans on the same line when they abut CJK text/punctuation with no
@@ -78,6 +80,9 @@ interface MarkdownPreviewProps {
 
 const MarkdownPreview: React.FC<MarkdownPreviewProps> = ({ markdown, images, scrollToBlockOrdinal, onScrollComplete }) => {
     const containerRef = useRef<HTMLDivElement>(null);
+    const { t } = useTranslation();
+    const copyLabel = t('code.copy');
+    const plainTextLabel = t('code.plainText');
     const html = useMemo(() => {
         // Resolve the custom "image://" protocol to its base64 data URL only inside
         // the renderer callback, never by substituting it into the markdown string
@@ -98,6 +103,16 @@ const MarkdownPreview: React.FC<MarkdownPreviewProps> = ({ markdown, images, scr
             return out;
         };
 
+        // Code blocks: highlighted by language, under a bar naming the
+        // language with a copy button (wired up by the click handler below).
+        renderer.code = ({ text, lang }) => {
+            const language = (lang ?? '').split(/\s/)[0];
+            const label = languageLabel(language) || plainTextLabel;
+            return `<div class="code-block"><div class="code-block-header"><span>${label.replace(/[<>&"]/g, '')}</span>`
+                + `<button type="button" class="code-block-copy" data-copy-code>${copyLabel}</button></div>`
+                + `<pre><code class="hljs">${highlightCodeToHtml(text, language)}</code></pre></div>`;
+        };
+
         const { text: mathExtractedMarkdown, mathHtml } = extractMath(markdown);
         const parsedHtml = marked.parse(convertBoldMarkersToHtml(mathExtractedMarkdown), { renderer });
         let rawHtml = typeof parsedHtml === 'string' ? parsedHtml : '';
@@ -116,7 +131,7 @@ const MarkdownPreview: React.FC<MarkdownPreviewProps> = ({ markdown, images, scr
         } finally {
             DOMPurify.removeHook('afterSanitizeAttributes', openLinksInNewTab);
         }
-    }, [markdown, images]);
+    }, [markdown, images, copyLabel, plainTextLabel]);
 
     // Jumps to the ordinal-th heading/list-item in the rendered HTML — see
     // findBlockOrdinal in utils/markdownParser.ts. Runs after `html` has
@@ -131,9 +146,20 @@ const MarkdownPreview: React.FC<MarkdownPreviewProps> = ({ markdown, images, scr
         onScrollComplete?.();
     }, [scrollToBlockOrdinal, html, onScrollComplete]);
 
+    const handleClick = (event: React.MouseEvent) => {
+        const button = (event.target as HTMLElement).closest<HTMLButtonElement>('[data-copy-code]');
+        if (!button) return;
+        const code = button.closest('.code-block')?.querySelector('code')?.textContent ?? '';
+        void navigator.clipboard?.writeText(code).then(() => {
+            button.textContent = t('code.copied');
+            setTimeout(() => { button.textContent = copyLabel; }, 1500);
+        }).catch(() => {});
+    };
+
     return (
         <div
             ref={containerRef}
+            onClick={handleClick}
             className="markdown-preview"
             dangerouslySetInnerHTML={{ __html: html }}
         />

@@ -8,21 +8,43 @@ const COMPOUND_SURNAMES = new Set([
   '欧阳', '诸葛', '尉迟', '公孙', '长孙', '轩辕', '张简',
 ]);
 const CJK = /[\u3400-\u9fff\uf900-\ufaff]/;
+// Alphabets whose initials read naturally as two letters (Latin, incl.
+// Vietnamese; Greek; Cyrillic).
+const INITIALS_SCRIPT = /^[\p{Script=Latin}\p{Script=Greek}\p{Script=Cyrillic}\p{M}\p{N}'’.-]+$/u;
+// Thai vowels written before the consonant they follow in speech.
+const THAI_LEADING_VOWELS = /^[\u0e40-\u0e44]/;
 
-// What an avatar without a photo shows: for a Chinese name its surname
-// (王小明 → 王, 歐陽娜娜 → 歐陽), for any other name the first letters of
-// its first and last words (Jackie Tung → JT), and without a name the
-// first letter of the email address.
+const firstGrapheme = (text: string): string => {
+  const Segmenter = (Intl as unknown as { Segmenter?: new (locale?: string, options?: { granularity: string }) => { segment: (s: string) => Iterable<{ segment: string }> } }).Segmenter;
+  if (Segmenter) {
+    for (const { segment } of new Segmenter(undefined, { granularity: 'grapheme' }).segment(text)) return segment;
+  }
+  return Array.from(text)[0] ?? '';
+};
+
+// What an avatar without a photo shows:
+//   Chinese              the surname        王小明 → 王, 歐陽娜娜 → 歐陽
+//   Latin/Greek/Cyrillic first letters of the first and last words
+//                                           Jackie Tung → JT, Иван Петров → ИП
+//   anything else        the first character 김민수 → 김, 山田太郎 → 山,
+//                        (Korean, Japanese, やまだ → や, สมชาย → ส
+//                        Thai, Arabic, …)
+//   no name              the email's first letter
 export const avatarInitials = (name: string, email: string): string => {
   const trimmed = name.trim();
-  if (trimmed && CJK.test(trimmed[0])) {
+  if (!trimmed) return (email.trim()[0] ?? '?').toUpperCase();
+  if (CJK.test(trimmed[0])) {
     const compact = trimmed.replace(/\s+/g, '');
     return compact.length >= 3 && COMPOUND_SURNAMES.has(compact.slice(0, 2)) ? compact.slice(0, 2) : compact[0];
   }
   const words = trimmed.split(/\s+/).filter(word => /[\p{L}\p{N}]/u.test(word));
-  if (words.length >= 2) return (Array.from(words[0])[0] + Array.from(words[words.length - 1])[0]).toUpperCase();
-  if (words.length === 1) return Array.from(words[0])[0].toUpperCase();
-  return (email.trim()[0] ?? '?').toUpperCase();
+  if (words.length === 0) return (email.trim()[0] ?? '?').toUpperCase();
+  if (words.every(word => INITIALS_SCRIPT.test(word))) {
+    const letters = words.map(word => Array.from(word.replace(/^[^\p{L}\p{N}]+/u, ''))[0] ?? '');
+    return (words.length >= 2 ? letters[0] + letters[letters.length - 1] : letters[0]).toUpperCase();
+  }
+  const first = words[0].replace(THAI_LEADING_VOWELS, '');
+  return firstGrapheme(first || words[0]).toUpperCase();
 };
 
 interface UserAvatarProps {

@@ -1165,6 +1165,8 @@ const App: React.FC = () => {
         onOpenSettings={() => setIsSettingsOpen(true)}
         onOpenAccount={() => setIsAccountOpen(true)}
         cloudStatus={cloudSync.status}
+        cloudUser={cloudSync.user}
+        onSignOut={cloudSync.signOut}
         onToggleSidebar={toggleSidebar}
         onLogoClick={handleLogoClick}
         isMobile={isMobile}

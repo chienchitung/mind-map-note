@@ -84,7 +84,7 @@ const NoteTimeInfo: React.FC<NoteTimeInfoProps> = ({ createdAt, updatedAt }) => 
       <button
         type="button"
         onClick={() => setIsPinned(pinned => !pinned)}
-        className={`p-2 rounded-full bg-elevated shadow-apple-xs transition-all duration-150 ease-apple active:scale-90 ${isOpen ? 'text-accent ring-2 ring-accent/60' : 'text-text-secondary hover:bg-border-color/40'}`}
+        className={`p-2 rounded-full transition-all duration-150 ease-apple active:scale-90 ${isOpen ? 'text-accent bg-accent/10' : 'text-text-secondary hover:bg-secondary'}`}
         aria-label={t('noteTime.label')}
         aria-expanded={isOpen}
       >

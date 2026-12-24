@@ -1,4 +1,38 @@
-import katex from 'katex';
+import { useEffect, useState } from 'react';
+import type KatexModule from 'katex';
+
+// KaTeX is several hundred KB and most notes have no formulas, so it's
+// loaded the first time a formula is shown rather than with the app.
+// Until then a formula shows as its source; components showing formulas
+// call useKatexReady() so they render again once it has arrived.
+let katex: typeof KatexModule | null = null;
+let katexLoading: Promise<void> | null = null;
+const listeners = new Set<() => void>();
+
+const loadKatex = (): Promise<void> => {
+    katexLoading ??= import('katex').then(module => {
+        katex = module.default;
+        listeners.forEach(listener => listener());
+    }).catch(error => {
+        katexLoading = null;
+        console.error('Failed to load KaTeX:', error);
+    });
+    return katexLoading;
+};
+
+// true once KaTeX is loaded; starts loading it when `needed`.
+export const useKatexReady = (needed = true): boolean => {
+    const [ready, setReady] = useState(katex !== null);
+    useEffect(() => {
+        if (katex) { setReady(true); return; }
+        if (!needed) return;
+        const listener = () => setReady(true);
+        listeners.add(listener);
+        void loadKatex();
+        return () => { listeners.delete(listener); };
+    }, [needed]);
+    return ready;
+};
 
 // AI-generated math occasionally comes back with a doubled backslash before
 // a command name (`\\rightarrow` instead of `\rightarrow`) — plausibly the
@@ -24,6 +58,11 @@ const escapeBarePercents = (expr: string): string => expr.replace(/(?<!\\)%/g, '
 // LaTeX-quirk handling so a note renders identically in either view.
 export const renderMathToHtml = (rawExpr: string, displayMode: boolean): string => {
     const expr = escapeBarePercents(normalizeDoubledBackslashes(rawExpr));
+    if (!katex) {
+        void loadKatex();
+        const source = expr.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+        return `<span class="math-pending">${displayMode ? `$$${source}$$` : `$${source}$`}</span>`;
+    }
     try {
         // 'html' only, not the default 'htmlAndMathml' — the MathML branch is
         // meant to be visually hidden (screen-reader-only) via KaTeX's own

@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef } from 'react';
 import { marked } from 'marked';
 import DOMPurify from 'dompurify';
 import 'katex/dist/katex.min.css';
-import { renderMathToHtml } from '../utils/renderMathToHtml';
+import { renderMathToHtml, useKatexReady } from '../utils/renderMathToHtml';
 import { Images } from '../types';
 import { highlightCodeToHtml, languageLabel } from '../utils/codeHighlight';
 import { useTranslation } from '../contexts/LanguageContext';
@@ -81,6 +81,7 @@ interface MarkdownPreviewProps {
 const MarkdownPreview: React.FC<MarkdownPreviewProps> = ({ markdown, images, scrollToBlockOrdinal, onScrollComplete }) => {
     const containerRef = useRef<HTMLDivElement>(null);
     const { t } = useTranslation();
+    const katexReady = useKatexReady(markdown.includes('$'));
     const copyLabel = t('code.copy');
     const plainTextLabel = t('code.plainText');
     const html = useMemo(() => {
@@ -131,7 +132,8 @@ const MarkdownPreview: React.FC<MarkdownPreviewProps> = ({ markdown, images, scr
         } finally {
             DOMPurify.removeHook('afterSanitizeAttributes', openLinksInNewTab);
         }
-    }, [markdown, images, copyLabel, plainTextLabel]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [markdown, images, copyLabel, plainTextLabel, katexReady]);
 
     // Jumps to the ordinal-th heading/list-item in the rendered HTML — see
     // findBlockOrdinal in utils/markdownParser.ts. Runs after `html` has

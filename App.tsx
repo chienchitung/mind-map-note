@@ -10,8 +10,7 @@ import { useVoiceRecordingsStorage } from './hooks/useVoiceRecordingsStorage';
 import { usePwaUpdate } from './hooks/usePwaUpdate';
 import Header from './components/Header';
 import Editor from './components/Editor';
-import MindMap, { MindMapHandle } from './components/MindMap';
-import MarkdownPreview from './components/MarkdownPreview';
+import type { MindMapHandle } from './components/MindMap';
 import HelpModal from './components/HelpModal';
 import VersionHistoryModal from './components/VersionHistoryModal';
 import { saveNoteVersion } from './services/noteVersionStorage';
@@ -49,6 +48,12 @@ import { createChatSession, streamChatReply, MissingApiKeyError, extractGeminiEr
 // needed once a user with an API key opens it, so it's loaded on demand
 // instead of padding out everyone's initial bundle.
 const AIPanel = lazy(() => import('./components/AIPanel'));
+// The preview renderer brings Markdown parsing, KaTeX (math) and code
+// highlighting, several hundred KB together, so it loads just after the app
+// starts instead of holding up its first paint.
+const MarkdownPreview = lazy(() => import('./components/MarkdownPreview'));
+// The mind map view (and d3) loads the first time it's opened.
+const MindMap = lazy(() => import('./components/MindMap'));
 
 const AI_PANEL_WIDTH_KEY = 'mindmap-ai-panel-width';
 const AI_PANEL_DEFAULT_WIDTH = 480;
@@ -1183,18 +1188,21 @@ const App: React.FC = () => {
               )}
               {viewMode === ViewMode.Preview && (
                   <div className={`flex-grow h-full p-4 md:p-6 lg:p-8 overflow-y-auto ${!isMobile ? 'w-1/2 border-l border-border-color/60' : 'w-full'}`}>
-                    <MarkdownPreview
-                      markdown={markdown}
-                      images={images}
-                      scrollToBlockOrdinal={scrollToBlockOrdinal}
-                      onScrollComplete={() => setScrollToBlockOrdinal(null)}
-                    />
+                    <Suspense fallback={<div className="h-full flex items-center justify-center"><Spinner className="w-6 h-6 text-accent" /></div>}>
+                      <MarkdownPreview
+                        markdown={markdown}
+                        images={images}
+                        scrollToBlockOrdinal={scrollToBlockOrdinal}
+                        onScrollComplete={() => setScrollToBlockOrdinal(null)}
+                      />
+                    </Suspense>
                   </div>
               )}
             </div>
           ) : (
             <div className="p-4 md:p-6 lg:p-8 h-full w-full">
               {mindMapData ? (
+                <Suspense fallback={<div className="h-full flex items-center justify-center"><Spinner className="w-6 h-6 text-accent" /></div>}>
                   <MindMap
                       ref={mindMapRef}
                       data={mindMapData}
@@ -1207,6 +1215,7 @@ const App: React.FC = () => {
                       theme={theme}
                       noteId={activeNoteId}
                   />
+                </Suspense>
               ) : <div className="text-center text-text-secondary text-sm">{t('mindMap.emptyState')}</div>}
             </div>
           )}
@@ -1361,7 +1370,9 @@ const App: React.FC = () => {
           </p>
         </div>
       )}
-      <MarkdownPreview markdown={folderPrintOverride ? folderPrintOverride.markdown : printSnapshot ?? debouncedMarkdown} images={images} />
+      <Suspense fallback={null}>
+        <MarkdownPreview markdown={folderPrintOverride ? folderPrintOverride.markdown : printSnapshot ?? debouncedMarkdown} images={images} />
+      </Suspense>
     </div>
     </div>
   );

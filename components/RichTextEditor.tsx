@@ -20,7 +20,7 @@ import { ArrowInputRules } from '../extensions/arrowInputRules';
 import { Images } from '../types';
 import { BoldIcon, ItalicIcon, InlineCodeIcon, CodeBlockIcon, QuoteIcon, BulletListIcon, OrderedListIcon, ImageIcon } from './icons';
 import { compressImageFile } from '../utils/imageCompression';
-import { renderMathToHtml } from '../utils/renderMathToHtml';
+import { renderMathToHtml, useKatexReady } from '../utils/renderMathToHtml';
 import { useTranslation } from '../contexts/LanguageContext';
 
 // Find & replace (driven by Editor.tsx's find bar). Matches are document
@@ -235,13 +235,16 @@ const MathNodeView: React.FC<NodeViewProps> = ({ node, editor, getPos, updateAtt
   const [draftDisplayMode, setDraftDisplayMode] = useState(displayMode);
   const editingRef = useRef(false);
   const inputRef = useRef<HTMLTextAreaElement>(null);
+  const katexReady = useKatexReady();
   const html = useMemo(
     () => DOMPurify.sanitize(renderMathToHtml(latex, displayMode)),
-    [latex, displayMode]
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [latex, displayMode, katexReady]
   );
   const previewHtml = useMemo(
     () => (draft?.trim() ? DOMPurify.sanitize(renderMathToHtml(draft, draftDisplayMode)) : ''),
-    [draft, draftDisplayMode]
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [draft, draftDisplayMode, katexReady]
   );
   const isEditing = draft !== null;
 

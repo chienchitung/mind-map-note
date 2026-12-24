@@ -17,7 +17,8 @@ interface AccountModalProps {
     lastSyncedAt: string | null;
     errorMessage: string | null;
     onSignOut: () => void;
-    onDeleteAccount: () => Promise<boolean>;
+    // null: the user backed out of it.
+    onDeleteAccount: () => Promise<boolean | null>;
     onBackupNow: () => Promise<boolean>;
     onRestoreFromCloud: () => Promise<boolean>;
     onRestoreFromHistory: (id: number) => Promise<boolean>;
@@ -207,7 +208,7 @@ const AccountModal: React.FC<AccountModalProps> = ({
                                         setDeleting(true);
                                         const ok = await onDeleteAccount();
                                         setDeleting(false);
-                                        if (!ok) onMessage(t('cloud.deleteAccountFailed'), 'warning');
+                                        if (ok === false) onMessage(t('cloud.deleteAccountFailed'), 'warning');
                                     }}
                                 >
                                     <p className="text-sm font-semibold text-red-600 dark:text-red-400">{t('cloud.deleteAccountTitle')}</p>

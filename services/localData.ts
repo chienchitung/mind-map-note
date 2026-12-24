@@ -48,6 +48,9 @@ export const hasUnownedNotes = (): boolean => {
 // Once the data is being removed, nothing still in memory may be saved
 // back: an open note's text on the way out of the page, say.
 let savingStopped = false;
+const clearedListeners: (() => void)[] = [];
+// For what's kept outside localStorage and IndexedDB.
+export const onDeviceCleared = (listener: () => void) => { clearedListeners.push(listener); };
 export const isSavingStopped = () => savingStopped;
 
 const deleteDatabase = (name: string): Promise<void> => new Promise((resolve, reject) => {
@@ -62,6 +65,7 @@ const deleteDatabase = (name: string): Promise<void> => new Promise((resolve, re
 // browser: nothing here is passed on to the cloud.
 export const clearDeviceData = async (): Promise<void> => {
     savingStopped = true;
+    clearedListeners.forEach(listener => listener());
     writeDeviceUser(null);
     try { localStorage.setItem(CLEARED_KEY, String(Date.now())); } catch { /* storage full */ }
     // Other tabs get the message and stop saving before anything goes.
@@ -77,6 +81,7 @@ export const followSignOutInOtherTabs = (): (() => void) => {
     const handleStorage = (event: StorageEvent) => {
         if (event.key !== CLEARED_KEY || !event.newValue) return;
         savingStopped = true;
+        clearedListeners.forEach(listener => listener());
         window.location.reload();
     };
     window.addEventListener('storage', handleStorage);

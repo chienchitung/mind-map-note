@@ -23,9 +23,11 @@ import { saveNoteVersion } from './services/noteVersionStorage';
 import Sidebar from './components/Sidebar';
 import type { ChatMessage } from './components/AIPanel';
 import SettingsModal from './components/SettingsModal';
+import DrivePromptModal from './components/DrivePromptModal';
 import AccountModal from './components/AccountModal';
 import CloudConflictModal from './components/CloudConflictModal';
 import { useCloudSync } from './hooks/useCloudSync';
+import { useDriveAudio } from './hooks/useDriveAudio';
 import { useTranscriptSync } from './hooks/useTranscriptSync';
 import { useSettingsSync, markSettingsChanged } from './hooks/useSettingsSync';
 import SearchPalette from './components/SearchPalette';
@@ -694,6 +696,12 @@ const App: React.FC<{ signedInUser: CloudUser }> = ({ signedInUser }) => {
   const handleSessionEnded = useCallback(() => leaveToSignIn('expired'), []);
   const cloudSync = useCloudSync({ signedInUser, tree, notes, images, getSnapshot: getCloudSnapshot, onRestore: restoreWorkspace, onSessionEnded: handleSessionEnded });
   const isSigningOutRef = useRef(false);
+  // Audio that is only on this device would be gone for good: asks first.
+  const confirmLosingAudio = async (recordings: VoiceRecordingSummary[]): Promise<boolean> => {
+    await driveAudio.sync();
+    const count = recordings.filter(recording => recording.hasAudio && !driveAudio.isSaved(recording)).length;
+    return count === 0 || window.confirm(t('cloud.signOutAudioConfirm', { count }));
+  };
   // Signing out leaves nothing of the account's on this device. What only
   // exists here (unsaved notes, audio) is asked about first.
   const handleSignOut = async () => {
@@ -705,9 +713,11 @@ const App: React.FC<{ signedInUser: CloudUser }> = ({ signedInUser }) => {
     isSigningOutRef.current = true;
     try {
       const recordings = await getVoiceRecordingSummaries();
-      const audioCount = recordings.filter(recording => recording.hasAudio).length;
-      if (audioCount > 0 && !window.confirm(t('cloud.signOutAudioConfirm', { count: audioCount }))) return;
       setActionMessage({ text: t('cloud.signOutWorking'), variant: 'success' });
+      if (!await confirmLosingAudio(recordings)) {
+        setActionMessage(null);
+        return;
+      }
       if (!(await cloudSync.saveEverything() && await transcriptsSaved(recordings)) && !window.confirm(t('cloud.signOutUnsavedConfirm'))) {
         setActionMessage(null);
         return;
@@ -725,7 +735,14 @@ const App: React.FC<{ signedInUser: CloudUser }> = ({ signedInUser }) => {
       isSigningOutRef.current = false;
     }
   };
-  const handleDeleteAccount = async () => {
+  // null: the user changed their mind.
+  const handleDeleteAccount = async (): Promise<boolean | null> => {
+    try {
+      if (!await confirmLosingAudio(await getVoiceRecordingSummaries())) return null;
+    } catch (error) {
+      console.error('Failed to read voice recordings:', error);
+      return false;
+    }
     const deleted = await cloudSync.deleteAccount();
     if (deleted) {
       try {
@@ -849,6 +866,14 @@ const App: React.FC<{ signedInUser: CloudUser }> = ({ signedInUser }) => {
     tree,
     refreshRecordings: voiceRecordingsStorage.refreshRecordings,
   });
+
+  const driveAudio = useDriveAudio({
+    user: cloudSync.user,
+    recordings: voiceRecordingsStorage.recordings,
+    getNoteTitle: (noteId) => tree[noteId]?.name,
+  });
+  const [isDrivePromptClosed, setIsDrivePromptClosed] = useState(false);
+  const [isDriveReminderClosed, setIsDriveReminderClosed] = useState(false);
 
   // Creates a new note from the AI-generated Markdown once the record →
   // transcribe → generate pipeline finishes, naming it after the note's own
@@ -1140,6 +1165,7 @@ const App: React.FC<{ signedInUser: CloudUser }> = ({ signedInUser }) => {
       onOutlineNodeClick={handleOutlineNodeClick}
       voiceRecordingsBytes={voiceRecordingsStorage.totalBytes}
       voiceRecordings={voiceRecordingsStorage.recordings}
+      driveAudio={driveAudio}
       onGetVoiceRecording={voiceRecordingsStorage.getRecording}
       onRegenerateVoiceNote={handleRegenerateVoiceNote}
       onDeleteVoiceRecording={async (noteId) => {
@@ -1177,6 +1203,8 @@ const App: React.FC<{ signedInUser: CloudUser }> = ({ signedInUser }) => {
       />
     </Suspense>
   );
+
+  const showDriveReminder = driveAudio.status === 'reconnect' && driveAudio.unsavedCount > 0 && !isDriveReminderClosed;
 
   const mobileHeader = (
     <MobileHeader
@@ -1427,6 +1455,10 @@ const App: React.FC<{ signedInUser: CloudUser }> = ({ signedInUser }) => {
         onExportBackup={handleExportBackup}
         onImportBackup={(file) => { setIsAccountOpen(false); handleImportBackup(file); }}
       />
+      {driveAudio.status === 'undecided' && driveAudio.unsavedCount > 0 && !isDrivePromptClosed && !cloudSync.conflict
+        && voiceNotePipeline.state.stage === 'idle' && (
+        <DrivePromptModal drive={driveAudio} onClose={() => setIsDrivePromptClosed(true)} />
+      )}
       {cloudSync.conflict && (
         <CloudConflictModal
           reason={cloudSync.conflict.reason}
@@ -1474,10 +1506,17 @@ const App: React.FC<{ signedInUser: CloudUser }> = ({ signedInUser }) => {
           stackedAboveVoicePill={!isVoiceNoteModalOpen && voiceNotePipeline.state.stage !== 'idle'}
         />
       )}
-      {(actionMessage || storageError || cloudSync.mergedCopies > 0) && (
+      {(actionMessage || storageError || cloudSync.mergedCopies > 0 || showDriveReminder) && (
         <div className="toast-stack fixed bottom-4 left-1/2 -translate-x-1/2 z-[60] w-[calc(100%-2rem)] max-w-md flex flex-col gap-2">
           {actionMessage && (
             <Toast message={actionMessage.text} variant={actionMessage.variant} onDismiss={() => setActionMessage(null)} />
+          )}
+          {showDriveReminder && (
+            <Toast
+              message={t('drive.reminder', { count: driveAudio.unsavedCount })}
+              action={{ label: t('drive.reconnect'), onClick: () => { void driveAudio.connect(); } }}
+              onDismiss={() => setIsDriveReminderClosed(true)}
+            />
           )}
           {storageError && <Toast message={storageError} onDismiss={dismissStorageError} />}
           {cloudSync.mergedCopies > 0 && (

@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { FileSystemTree } from '../types';
 import { CloudUser, deleteCloudTranscripts, downloadTranscript, listCloudTranscripts, uploadTranscript } from '../services/cloudSync';
-import { getVoiceRecording, putVoiceRecording, setVoiceRecordingDeleteListener, VoiceRecordingSummary } from '../services/voiceRecordingStorage';
+import { getVoiceRecording, onVoiceRecordingsDeleted, putVoiceRecording, VoiceRecordingSummary } from '../services/voiceRecordingStorage';
 
 // Transcripts deleted on this device that the cloud may still have: kept
 // until they're deleted there too, so a sync never brings them back.
@@ -48,14 +48,13 @@ export const useTranscriptSync = ({ user, recordings, tree, refreshRecordings }:
     // Deletions on this device (from the recordings panel, or a note
     // deleted for good) are passed on to the cloud.
     useEffect(() => {
-        setVoiceRecordingDeleteListener(noteIds => {
+        return onVoiceRecordingsDeleted(noteIds => {
             writeDeleted([...new Set([...readDeleted(), ...noteIds])]);
             if (!userRef.current) return;
             deleteCloudTranscripts(noteIds)
                 .then(() => writeDeleted(readDeleted().filter(id => !noteIds.includes(id))))
                 .catch(error => console.warn('Failed to delete cloud transcripts:', error));
         });
-        return () => setVoiceRecordingDeleteListener(null);
     }, []);
 
     // The notes this device has, so a transcript is only downloaded once

@@ -74,25 +74,26 @@ export const putVoiceRecording = async (record: StoredVoiceRecording): Promise<v
     await runTransaction('readwrite', store => store.put(record));
 };
 
-// Told which recordings were deleted, so a cloud copy of their transcripts
-// can be deleted too (see useTranscriptSync).
+// Told which recordings were deleted, so their cloud copies can be deleted
+// too (see useTranscriptSync and useDriveAudio).
 type DeleteListener = (noteIds: string[]) => void;
-let deleteListener: DeleteListener | null = null;
-export const setVoiceRecordingDeleteListener = (listener: DeleteListener | null) => {
-    deleteListener = listener;
+const deleteListeners = new Set<DeleteListener>();
+export const onVoiceRecordingsDeleted = (listener: DeleteListener): (() => void) => {
+    deleteListeners.add(listener);
+    return () => { deleteListeners.delete(listener); };
 };
 
 export const deleteVoiceRecording = async (noteId: string): Promise<void> => {
     if (!isIndexedDbAvailable()) return;
     await runTransaction('readwrite', store => store.delete(noteId));
-    deleteListener?.([noteId]);
+    deleteListeners.forEach(listener => listener([noteId]));
 };
 
 export const clearAllVoiceRecordings = async (): Promise<void> => {
     if (!isIndexedDbAvailable()) return;
     const noteIds = (await runTransaction<IDBValidKey[]>('readonly', store => store.getAllKeys())) ?? [];
     await runTransaction('readwrite', store => store.clear());
-    deleteListener?.(noteIds.map(String));
+    deleteListeners.forEach(listener => listener(noteIds.map(String)));
 };
 
 export const getVoiceRecording = async (noteId: string): Promise<StoredVoiceRecording | undefined> => {

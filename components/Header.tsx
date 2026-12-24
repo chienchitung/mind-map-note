@@ -1,6 +1,6 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { ViewMode, MindMapLayout } from '../types';
-import { LogoIcon, EditorIcon, MindMapIcon, ExportIcon, DocumentIcon, UndoIcon, RedoIcon, PreviewIcon, MindMapLayoutIcon, LogicDiagramIcon, OrganizationalChartIcon, ChevronDownIcon, ChatbotIcon, MenuIcon, MoreIcon, SearchIcon, MicIcon } from './icons';
+import { LogoIcon, EditorIcon, MindMapIcon, ExportIcon, DocumentIcon, UndoIcon, RedoIcon, PreviewIcon, MindMapLayoutIcon, LogicDiagramIcon, OrganizationalChartIcon, ChevronDownIcon, ChatbotIcon, MenuIcon, SearchIcon, MicIcon } from './icons';
 import type { CloudStatus } from '../hooks/useCloudSync';
 import type { CloudUser } from '../services/cloudSync';
 import AccountButton from './AccountButton';
@@ -35,7 +35,6 @@ interface HeaderProps {
   onSignOut: () => Promise<void>;
   onToggleSidebar: () => void;
   onLogoClick: () => void;
-  isMobile: boolean;
 }
 
 const Header: React.FC<HeaderProps> = ({
@@ -66,7 +65,6 @@ const Header: React.FC<HeaderProps> = ({
   onSignOut,
   onToggleSidebar,
   onLogoClick,
-  isMobile,
 }) => {
   const { t } = useTranslation();
   const iconButtonClass = "p-2 rounded-full transition-all duration-150 ease-apple active:scale-90";
@@ -81,10 +79,8 @@ const Header: React.FC<HeaderProps> = ({
 
   const [isLayoutDropdownOpen, setIsLayoutDropdownOpen] = useState(false);
   const [isExportDropdownOpen, setIsExportDropdownOpen] = useState(false);
-  const [isMoreMenuOpen, setIsMoreMenuOpen] = useState(false);
   const layoutDropdownRef = useRef<HTMLDivElement>(null);
   const exportDropdownRef = useRef<HTMLDivElement>(null);
-  const moreMenuRef = useRef<HTMLDivElement>(null);
   const headerRef = useRef<HTMLElement>(null);
 
   useEffect(() => {
@@ -94,9 +90,6 @@ const Header: React.FC<HeaderProps> = ({
       }
       if (exportDropdownRef.current && !exportDropdownRef.current.contains(event.target as Node)) {
         setIsExportDropdownOpen(false);
-      }
-      if (moreMenuRef.current && !moreMenuRef.current.contains(event.target as Node)) {
-        setIsMoreMenuOpen(false);
       }
     };
     // Capture phase: the mind map canvas has its own mousedown handling
@@ -125,13 +118,6 @@ const Header: React.FC<HeaderProps> = ({
         { key: 'export-pdf', onClick: onExportPDF, icon: DocumentIcon, label: t('header.exportPDF') },
       ];
 
-  const moreMenuItems = [
-    { key: 'undo', onClick: onUndo, disabled: !canUndo, icon: UndoIcon, label: t('header.undo') },
-    { key: 'redo', onClick: onRedo, disabled: !canRedo, icon: RedoIcon, label: t('header.redo') },
-    ...exportMenuItems.map(item => ({ ...item, disabled: !activeNoteId })),
-    { key: 'voice-note', onClick: onOpenVoiceNote, disabled: false, icon: MicIcon, label: t('header.voiceNote') },
-  ];
-
   return (
     <>
     <header ref={headerRef} className="glass-surface flex items-center justify-between px-3 md:px-5 py-3 md:py-3.5 border-b border-border-color/70 flex-wrap gap-3 md:gap-4 flex-shrink-0 z-30 relative">
@@ -152,7 +138,6 @@ const Header: React.FC<HeaderProps> = ({
               <span className="font-semibold text-text-main">MindMap</span><span className="font-medium text-accent">Note</span>
             </h1>
         </button>
-        {!isMobile && (
           <button
             onClick={onOpenSearch}
             className="flex items-center gap-2 w-full max-w-sm bg-secondary hover:bg-border-color/50 border border-transparent dark:border-border-color px-3 py-1.5 rounded-full text-sm text-text-secondary transition-colors duration-150 ease-apple"
@@ -162,20 +147,8 @@ const Header: React.FC<HeaderProps> = ({
             <span className="flex-grow text-left truncate">{t('search.trigger')}</span>
             <kbd className="text-[11px] font-sans text-text-secondary/80">⌘K</kbd>
           </button>
-        )}
       </div>
       <div className="flex items-center gap-2 md:gap-3 flex-shrink-0">
-        {isMobile && (
-          <button
-            onClick={onOpenSearch}
-            className={`${iconButtonClass} bg-secondary ${enabledClass}`}
-            title={t('header.searchNotes')}
-            aria-label={t('header.searchNotes')}
-          >
-            <SearchIcon className="w-5 h-5" />
-          </button>
-        )}
-
         <div className="flex rounded-full bg-secondary p-1">
           <button
             onClick={() => handleViewChange(ViewMode.Editor)}
@@ -247,7 +220,6 @@ const Header: React.FC<HeaderProps> = ({
           </div>
         )}
 
-        {!isMobile && (
           <button
             onClick={onOpenVoiceNote}
             className={`${iconButtonClass} bg-secondary ${enabledClass}`}
@@ -256,7 +228,6 @@ const Header: React.FC<HeaderProps> = ({
           >
             <MicIcon className="w-5 h-5" />
           </button>
-        )}
 
         <button
           onClick={onToggleAIPanel}
@@ -273,37 +244,6 @@ const Header: React.FC<HeaderProps> = ({
           {isAILoading ? <Spinner className="w-5 h-5" /> : <ChatbotIcon className="w-5 h-5" />}
         </button>
 
-        {isMobile ? (
-          <div ref={moreMenuRef} className="relative">
-            <button
-              onClick={() => setIsMoreMenuOpen(prev => !prev)}
-              className={`${iconButtonClass} ${enabledClass}`}
-              title={t('header.more')}
-              aria-label={t('header.moreOptions')}
-              aria-haspopup="menu"
-              aria-expanded={isMoreMenuOpen}
-            >
-              <MoreIcon className="w-5 h-5" />
-            </button>
-            {isMoreMenuOpen && (
-              <div className="absolute top-full right-0 mt-2 w-48 glass-surface-solid border border-border-color/70 rounded-2xl shadow-apple-md z-20 p-1.5 overflow-hidden">
-                {moreMenuItems.map(({ key, onClick, disabled, icon: Icon, label }) => (
-                  <button
-                    key={key}
-                    onClick={() => { onClick(); setIsMoreMenuOpen(false); }}
-                    disabled={disabled}
-                    className={`w-full flex items-center gap-3 px-3 py-2 text-sm text-left rounded-xl transition-colors duration-150 ease-apple ${
-                      disabled ? 'text-text-secondary/30 cursor-not-allowed' : 'text-text-secondary hover:bg-secondary hover:text-text-main'
-                    }`}
-                  >
-                    <Icon className="w-5 h-5" />
-                    <span>{label}</span>
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
-        ) : (
           <div className="flex items-center gap-1">
                <button onClick={onUndo} disabled={!canUndo} className={`${iconButtonClass} ${canUndo ? enabledClass : disabledClass}`} title={`${t('header.undo')} (⌘Z)`} aria-label={t('header.undo')}>
                   <UndoIcon className="w-5 h-5" />
@@ -346,8 +286,7 @@ const Header: React.FC<HeaderProps> = ({
                 </div>
               )}
           </div>
-        )}
-        <AccountButton user={cloudUser} status={cloudStatus} onOpenAccount={onOpenAccount} onSignOut={onSignOut} onOpenSettings={onOpenSettings} onShowHelp={onShowHelp} theme={theme} onToggleTheme={handleThemeToggle} compact={isMobile} />
+        <AccountButton user={cloudUser} status={cloudStatus} onOpenAccount={onOpenAccount} onSignOut={onSignOut} onOpenSettings={onOpenSettings} onShowHelp={onShowHelp} theme={theme} onToggleTheme={handleThemeToggle} compact={false} />
       </div>
     </header>
     </>

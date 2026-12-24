@@ -3,9 +3,6 @@ import {
   extensionForMimeType,
   isSupportedMediaFile,
   isVideoFile,
-  MissingGroqApiKeyError,
-  RateLimitError,
-  InvalidGroqApiKeyError,
   type TranscriptionResult,
 } from '../services/groqTranscriptionService';
 import { transcribeViaBackend, MAX_BACKEND_UPLOAD_BYTES, type BackendTranscribeProgress } from '../services/backendAudioService';

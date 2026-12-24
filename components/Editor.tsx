@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect, useLayoutEffect, useMemo, useCallback, Suspense, lazy } from 'react';
+import React, { forwardRef, useImperativeHandle, useState, useRef, useEffect, useLayoutEffect, useMemo, useCallback, Suspense, lazy } from 'react';
 import { CopyIcon, CheckIcon, ImageIcon, SearchIcon, HistoryIcon } from './icons';
 import NoteTimeInfo from './NoteTimeInfo';
 import FindReplaceBar from './FindReplaceBar';
@@ -10,7 +10,8 @@ import { compressImageFile } from '../utils/imageCompression';
 import { computeTextStats } from '../utils/textStats';
 import { resolveMarkdownImages } from '../utils/resolveMarkdownImages';
 import { useTranslation } from '../contexts/LanguageContext';
-import useLocalStorage from '../hooks/useLocalStorage';
+import { scrollRangeIntoView } from '../utils/scrollRangeIntoView';
+import EditorToolsMenu from './EditorToolsMenu';
 
 // TipTap/ProseMirror add real weight (~300KB gzip) and are only needed once
 // a user opts into rich mode, so keep them out of the initial bundle that
@@ -18,6 +19,13 @@ import useLocalStorage from '../hooks/useLocalStorage';
 const RichTextEditor = lazy(() => import('./RichTextEditor'));
 
 interface EditorProps {
+  mode: EditMode;
+  onModeChange: (mode: EditMode) => void;
+  // Phones: the tools live in the header's menu, and formatting shows
+  // above the keyboard only while the note is being typed in.
+  compact?: boolean;
+  isEditing?: boolean;
+  onEditingChange?: (isEditing: boolean) => void;
   value: string;
   noteId?: string | null;
   onChange: (value: string) => void;
@@ -38,9 +46,15 @@ interface EditorProps {
 
 const LINE_HEIGHT = 24; // Approximation of line height in pixels for scrolling
 
-type EditMode = 'plain' | 'rich';
+// Plain is the raw-Markdown textarea; rich is the WYSIWYG view. Both edit
+// the same Markdown string.
+export type EditMode = 'plain' | 'rich';
 
-const Editor: React.FC<EditorProps> = ({
+export interface EditorHandle {
+  openFind: () => void;
+}
+
+const Editor = forwardRef<EditorHandle, EditorProps>(({
   value,
   noteId,
   onChange,
@@ -54,8 +68,14 @@ const Editor: React.FC<EditorProps> = ({
   createdAt,
   onShowVersionHistory,
   updatedAt,
-}) => {
-  const { t } = useTranslation();
+  mode,
+  onModeChange,
+  compact = false,
+  isEditing = false,
+  onEditingChange,
+}, ref) => {
+  const { t, language } = useTranslation();
+  const wrapperRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   // Where the caret goes once an edit made from a key handler (list
   // continuation, indent, pasted image) has re-rendered the textarea. Applied
@@ -75,15 +95,6 @@ const Editor: React.FC<EditorProps> = ({
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [isCopied, setIsCopied] = useState(false);
   const [isDraggingOver, setIsDraggingOver] = useState(false);
-  // Plain mode is the existing raw-Markdown textarea; rich mode is a
-  // toolbar-driven WYSIWYG view (headings/bold/lists/quote buttons) backed
-  // by the same underlying Markdown string — neither replaces the other,
-  // both edit the identical `value`/`onChange`. Persisted (not a plain
-  // useState) so a page refresh reopens in whichever mode was last used
-  // instead of always resetting to plain/Markdown.
-  const [mode, setMode] = useLocalStorage<EditMode>('mind-map-editor-mode', 'rich');
-
-
   useEffect(() => {
     if (scrollToLine !== null && textareaRef.current) {
       // Scroll to a specific line number from the outline view
@@ -172,6 +183,47 @@ const Editor: React.FC<EditorProps> = ({
     setIsFindOpen(true);
     setFindFocusToken(token => token + 1);
   }, [mode, value]);
+
+  useImperativeHandle(ref, () => ({ openFind }), [openFind]);
+
+  // Typing in the note itself (not in the find bar, say).
+  const reportEditing = () => {
+    const active = document.activeElement;
+    onEditingChange?.(Boolean(wrapperRef.current?.contains(active) && active?.closest('.rich-editor-content, .editor-textarea')));
+  };
+  useEffect(() => () => onEditingChange?.(false), [onEditingChange]);
+
+  // The keyboard coming up shrinks the editor, which can leave the line
+  // just tapped below its edge.
+  useEffect(() => {
+    if (!compact || !isEditing) return;
+    const reveal = () => requestAnimationFrame(() => {
+      if (mode === 'rich') { richRef.current?.revealCaret(); return; }
+      const textarea = textareaRef.current;
+      const backdrop = backdropRef.current;
+      if (!textarea || !backdrop) return;
+      // The backdrop holds the same text in the same place, so the caret's
+      // position can be measured there.
+      let remaining = textarea.selectionEnd;
+      const walker = document.createTreeWalker(backdrop, NodeFilter.SHOW_TEXT);
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        const length = node.textContent?.length ?? 0;
+        if (remaining <= length) {
+          const range = document.createRange();
+          range.setStart(node, remaining);
+          range.collapse(true);
+          const rect = range.getClientRects()[0];
+          if (rect) scrollRangeIntoView(textarea, rect.top, rect.bottom);
+          return;
+        }
+        remaining -= length;
+      }
+    });
+    reveal();
+    const viewport = window.visualViewport;
+    viewport?.addEventListener('resize', reveal);
+    return () => viewport?.removeEventListener('resize', reveal);
+  }, [compact, isEditing, mode]);
 
   const closeFind = () => {
     setIsFindOpen(false);
@@ -439,13 +491,13 @@ const Editor: React.FC<EditorProps> = ({
   // must clear both explicitly, or a stale request would fire an
   // unexpected jump the moment the other renderer mounts.
   const handleModeChange = (newMode: EditMode) => {
-    setMode(newMode);
+    onModeChange(newMode);
     onScrollComplete();
     onBlockScrollComplete();
   };
 
   const modeToggle = (
-    <div className="flex items-center bg-elevated rounded-full p-0.5 shadow-apple-xs">
+    <div className="flex items-center bg-secondary rounded-full p-0.5">
       <button
         onClick={() => handleModeChange('plain')}
         className={`px-2.5 py-1 rounded-full text-xs font-medium transition-colors duration-150 ease-apple ${mode === 'plain' ? 'bg-accent text-white' : 'text-text-secondary hover:text-text-main'}`}
@@ -472,7 +524,7 @@ const Editor: React.FC<EditorProps> = ({
   const historyButton = onShowVersionHistory && (
     <button
       onClick={onShowVersionHistory}
-      className="p-2 rounded-full bg-elevated shadow-apple-xs transition-all duration-150 ease-apple active:scale-90 text-text-secondary hover:bg-border-color/40"
+      className="p-2 rounded-full transition-all duration-150 ease-apple active:scale-90 text-text-secondary hover:bg-secondary"
       title={t('versionHistory.title')}
       aria-label={t('versionHistory.title')}
     >
@@ -483,7 +535,7 @@ const Editor: React.FC<EditorProps> = ({
   const findButton = (
     <button
       onClick={() => (isFindOpen ? closeFind() : openFind())}
-      className={`p-2 rounded-full bg-elevated shadow-apple-xs transition-all duration-150 ease-apple active:scale-90 ${isFindOpen ? 'text-accent ring-2 ring-accent/60' : 'text-text-secondary hover:bg-border-color/40'}`}
+      className={`p-2 rounded-full transition-all duration-150 ease-apple active:scale-90 ${isFindOpen ? 'text-accent bg-accent/10' : 'text-text-secondary hover:bg-secondary'}`}
       title={t('findReplace.buttonTitle', { shortcut: /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘⌥F' : 'Ctrl+H' })}
       aria-label={t('findReplace.title')}
       aria-pressed={isFindOpen}
@@ -517,7 +569,7 @@ const Editor: React.FC<EditorProps> = ({
   const copyButton = (
     <button
       onClick={handleCopy}
-      className="p-2 rounded-full bg-elevated shadow-apple-xs hover:bg-border-color/40 transition-all duration-150 ease-apple active:scale-90 text-text-secondary"
+      className="p-2 rounded-full hover:bg-secondary transition-all duration-150 ease-apple active:scale-90 text-text-secondary"
       title={isCopied ? t('editor.copied') : t('editor.copyContent')}
       aria-label={isCopied ? t('editor.copiedLabel') : t('editor.copyContent')}
     >
@@ -532,7 +584,7 @@ const Editor: React.FC<EditorProps> = ({
   const uploadButton = (
     <button
       onClick={() => fileInputRef.current?.click()}
-      className="p-2 rounded-full bg-elevated shadow-apple-xs hover:bg-border-color/40 transition-all duration-150 ease-apple active:scale-90 text-text-secondary"
+      className="p-2 rounded-full hover:bg-secondary transition-all duration-150 ease-apple active:scale-90 text-text-secondary"
       title={t('editor.uploadImage')}
       aria-label={t('editor.uploadImage')}
     >
@@ -543,16 +595,46 @@ const Editor: React.FC<EditorProps> = ({
   const { characters, words } = useMemo(() => computeTextStats(value), [value]);
   const statsBadge = (
     <div
-      className="px-2.5 py-1 rounded-full bg-elevated shadow-apple-xs text-xs text-text-secondary whitespace-nowrap select-none"
+      className="px-1.5 text-xs text-text-secondary whitespace-nowrap select-none"
       title={t('editor.statsLabel')}
     >
       {t('editor.stats', { chars: characters.toLocaleString(), words: words.toLocaleString() })}
     </div>
   );
 
+  // Wide enough: every tool side by side. Narrower: the less-used ones in
+  // a menu, so the toolbar stays on one row (see .tools-* in index.css).
+  const tools = (
+    <>
+      {findButton}
+      <div className="tools-wide">{historyButton}{timeInfo}{statsBadge}</div>
+      {modeToggle}
+      <div className="tools-wide">{copyButton}</div>
+      <div className="tools-narrow">
+        <EditorToolsMenu markdown={value} createdAt={createdAt} updatedAt={updatedAt} onCopy={handleCopy} onShowVersionHistory={onShowVersionHistory} />
+      </div>
+    </>
+  );
+
+  // Shown above the note's first line on phones (.rich-editor-content::before).
+  const metaLine = useMemo(() => {
+    if (!compact || updatedAt === undefined) return undefined;
+    const date = new Date(updatedAt);
+    const sameYear = date.getFullYear() === new Date().getFullYear();
+    return JSON.stringify(t('editor.meta', {
+      words: words.toLocaleString(),
+      date: date.toLocaleDateString(language === 'en' ? 'en-US' : 'zh-TW', { year: sameYear ? undefined : 'numeric', month: 'numeric', day: 'numeric' }),
+    }));
+  }, [compact, updatedAt, words, language, t]);
+
   return (
     <div
+      ref={wrapperRef}
       className="h-full w-full editor-wrapper relative flex flex-col"
+      style={metaLine ? { '--note-meta': metaLine } as React.CSSProperties : undefined}
+      onFocus={reportEditing}
+      // Once the browser has settled where focus went next.
+      onBlur={() => setTimeout(reportEditing, 0)}
       onDragOver={mode === 'plain' ? handleDragOver : undefined}
       onDragLeave={mode === 'plain' ? handleDragLeave : undefined}
       onDrop={mode === 'plain' ? handleDrop : undefined}
@@ -563,32 +645,11 @@ const Editor: React.FC<EditorProps> = ({
         </div>
       )}
 
-      {mode === 'plain' && (
-        <>
-          {/* Mobile: a normal in-flow toolbar row above the text, so it
-              never sits on top of the first line the user is writing —
-              unlike the floating desktop version, narrow screens have no
-              margin for it to float in without covering content. */}
-          <div className="flex md:hidden items-center gap-1.5 px-3 pt-3 pb-1 flex-shrink-0">
-            {modeToggle}
-            {uploadButton}
-            <div className="flex-grow" />
-            {findButton}
-            {historyButton}
-            {timeInfo}
-            {statsBadge}
-            {copyButton}
-          </div>
-          <div className="hidden md:flex absolute top-3 right-3 z-10 items-center gap-1.5">
-            {findButton}
-            {historyButton}
-            {timeInfo}
-            {statsBadge}
-            {modeToggle}
-            {uploadButton}
-            {copyButton}
-          </div>
-        </>
+      {mode === 'plain' && !compact && (
+        <div className="flex items-center justify-end gap-1.5 px-3 py-2 border-b border-border-color/70 flex-shrink-0">
+          {uploadButton}
+          {tools}
+        </div>
       )}
 
       <input
@@ -602,6 +663,7 @@ const Editor: React.FC<EditorProps> = ({
       {findBar}
 
       {mode === 'plain' ? (
+        <>
         <div className="relative flex-1 min-h-0">
           <div ref={backdropRef} className="editor-backdrop">
             {renderHighlightedText()}
@@ -622,6 +684,20 @@ const Editor: React.FC<EditorProps> = ({
             autoCorrect="off"
           />
         </div>
+        {compact && isEditing && (
+          <div role="toolbar" aria-label={t('editor.formatBar')} className="flex-shrink-0 px-2 py-1 bg-secondary border-t border-border-color/70">
+            <button
+              type="button"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => fileInputRef.current?.click()}
+              className="w-11 h-10 flex items-center justify-center rounded-lg text-text-secondary"
+              aria-label={t('editor.uploadImage')}
+            >
+              <ImageIcon className="w-5 h-5" />
+            </button>
+          </div>
+        )}
+        </>
       ) : (
         <div className="flex-1 min-h-0">
           <Suspense fallback={<div className="h-full flex items-center justify-center"><Spinner className="w-6 h-6 text-accent" /></div>}>
@@ -632,7 +708,9 @@ const Editor: React.FC<EditorProps> = ({
               onImagePasted={onImagePasted}
               images={images}
               ref={richRef}
-              toolbarExtras={<>{findButton}{historyButton}{timeInfo}{statsBadge}{modeToggle}{copyButton}</>}
+              toolbarExtras={tools}
+              compact={compact}
+              isEditing={isEditing}
               scrollToBlockOrdinal={scrollToBlockOrdinal}
               onScrollComplete={onBlockScrollComplete}
             />
@@ -641,6 +719,8 @@ const Editor: React.FC<EditorProps> = ({
       )}
     </div>
   );
-};
+});
+
+Editor.displayName = 'Editor';
 
 export default Editor;

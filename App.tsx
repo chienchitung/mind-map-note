@@ -1,6 +1,6 @@
 import React, { useState, useMemo, useEffect, useRef, useCallback, Suspense, lazy } from 'react';
 import { flushSync } from 'react-dom';
-import { ViewMode, MindMapNode, MindMapLayout, FileSystemTree, NotesContent, Images } from './types';
+import { ViewMode, MindMapLayout, FileSystemTree, NotesContent, Images } from './types';
 import { useHistory } from './hooks/useHistory';
 import { useFileSystem } from './hooks/useFileSystem';
 import useLocalStorage from './hooks/useLocalStorage';
@@ -9,7 +9,10 @@ import { useVoiceNotePipeline, VoiceRecordingData } from './hooks/useVoiceNotePi
 import { useVoiceRecordingsStorage } from './hooks/useVoiceRecordingsStorage';
 import { usePwaUpdate } from './hooks/usePwaUpdate';
 import Header from './components/Header';
-import Editor from './components/Editor';
+import Editor, { type EditMode, type EditorHandle } from './components/Editor';
+import MobileHeader from './components/MobileHeader';
+import AccountButton from './components/AccountButton';
+import { useVisualViewportHeight } from './hooks/useVisualViewportHeight';
 import type { MindMapHandle } from './components/MindMap';
 import HelpModal from './components/HelpModal';
 import VersionHistoryModal from './components/VersionHistoryModal';
@@ -145,9 +148,20 @@ const App: React.FC = () => {
   // note's latest text the moment the page is hidden or unloading.
   const activeNoteIdRef = useRef(activeNoteId);
   useEffect(() => { activeNoteIdRef.current = activeNoteId; }, [activeNoteId]);
+  const notesRef = useRef(notes);
+  useEffect(() => { notesRef.current = notes; }, [notes]);
+
+  // Which note `markdown` holds. It catches up with activeNoteId one render
+  // later, together with the content, so a note switch can be told from an
+  // edit to the same note. Anything that saves `markdown` must save it to
+  // this note: in that one render activeNoteId is already the next one.
+  const [markdownNoteId, setMarkdownNoteId] = useState(activeNoteId);
+  const markdownNoteIdRef = useRef(markdownNoteId);
+  useEffect(() => { markdownNoteIdRef.current = markdownNoteId; }, [markdownNoteId]);
+
   useEffect(() => {
     const saveNow = () => {
-      if (activeNoteIdRef.current) saveNoteImmediately(activeNoteIdRef.current, markdownRef.current);
+      if (markdownNoteIdRef.current) saveNoteImmediately(markdownNoteIdRef.current, markdownRef.current);
     };
     const handleVisibilityChange = () => { if (document.visibilityState === 'hidden') saveNow(); };
     window.addEventListener('pagehide', saveNow);
@@ -170,7 +184,9 @@ const App: React.FC = () => {
     reset: resetHistory,
   } = useHistory<string>(activeNoteContent);
 
-  const debouncedMarkdown = useDebounce(markdown, 500);
+  const typedText = useMemo(() => ({ noteId: markdownNoteId, text: markdown }), [markdownNoteId, markdown]);
+  const settledText = useDebounce(typedText, 500);
+  const debouncedMarkdown = settledText.text;
 
   // Another tab changed the note open here: show its version, unless this
   // tab has its own unsaved edits to it (then the latest writer wins).
@@ -186,10 +202,6 @@ const App: React.FC = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [externalChange]);
 
-  // Which note `markdown` holds. It catches up with activeNoteId one render
-  // later, together with the content, so the editor can tell a note switch
-  // (its undo history starts afresh) from an edit to the same note.
-  const [markdownNoteId, setMarkdownNoteId] = useState(activeNoteId);
   useEffect(() => {
     const noteId = activeNoteId;
     const content = noteId ? notes[noteId] ?? '' : '';
@@ -204,19 +216,22 @@ const App: React.FC = () => {
       // below): resetHistory() above already wipes this note's undo stack
       // the moment we leave it, so there's no more recoverability to protect
       // — see updateNote's own comment in useFileSystem.ts.
-      if (noteId && markdownRef.current !== (notes[noteId] ?? '')) {
-        updateNote(noteId, markdownRef.current, { collectGarbage: true });
+      const text = markdownRef.current;
+      const editedSinceOpened = text !== (notes[noteId ?? ''] ?? '');
+      const unsaved = text !== (notesRef.current[noteId ?? ''] ?? '');
+      if (noteId && (editedSinceOpened || unsaved)) {
+        updateNote(noteId, text, { collectGarbage: true });
       }
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeNoteId]);
 
   // Commit a history snapshot and persist to storage once typing settles.
-  // Deliberately depends only on `debouncedMarkdown` (not `activeNoteId`) so a
-  // note switch can never fire this with a stale, not-yet-updated debounce value.
+  // The pause can end just as another note is opened. The text then still
+  // belongs to the note being left, which the effect above saves.
   useEffect(() => {
     const noteId = activeNoteId;
-    if (!noteId) return;
+    if (!noteId || settledText.noteId !== noteId) return;
     if (debouncedMarkdown !== committedMarkdown) {
       commitMarkdown(debouncedMarkdown);
     }
@@ -224,11 +239,12 @@ const App: React.FC = () => {
       updateNote(noteId, debouncedMarkdown);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [debouncedMarkdown]);
+  }, [settledText]);
 
   // Undo/redo moves the committed snapshot; mirror it back into the live editor text.
+  // Not while another note is being opened: the snapshot is the last note's.
   useEffect(() => {
-    setMarkdown(committedMarkdown);
+    if (activeNoteIdRef.current === markdownNoteIdRef.current) setMarkdown(committedMarkdown);
   }, [committedMarkdown]);
 
   // Discrete, already-atomic edits (renaming a node, dragging to reparent in the
@@ -307,11 +323,45 @@ const App: React.FC = () => {
   // content); on mobile it's a full-screen drawer that always starts closed
   // so it doesn't eat the whole screen on load.
   const isMobile = useIsMobile();
+  useVisualViewportHeight(isMobile);
+  const editorRef = useRef<EditorHandle>(null);
+  const [editorMode, setEditorMode] = useLocalStorage<EditMode>('mind-map-editor-mode', 'rich');
+
+  // Phones: the header slides away while reading down the note and returns
+  // on scrolling up, at the top, or while typing.
+  const [isEditingNote, setIsEditingNote] = useState(false);
+  const [isHeaderHidden, setIsHeaderHidden] = useState(false);
+  const lastScrollRef = useRef<{ target: EventTarget | null; top: number }>({ target: null, top: 0 });
+  // Finishing an edit, or showing something else, starts with the header in view.
+  useEffect(() => {
+    setIsHeaderHidden(false);
+    lastScrollRef.current = { target: null, top: 0 };
+  }, [isEditingNote, activeNoteId, viewMode, editorMode]);
+  const handleNoteScroll = (event: React.UIEvent<HTMLElement>) => {
+    const target = event.target as HTMLElement;
+    // Only the note itself, not e.g. a code block scrolled sideways in it.
+    if (!isMobile || !target.matches('.rich-editor-content, .editor-textarea, .note-scroll')) return;
+    const { scrollTop: top } = target;
+    const last = lastScrollRef.current;
+    if (last.target !== target) { lastScrollRef.current = { target, top }; return; }
+    // Past the end, iOS bounces back up: not the reader scrolling up.
+    const isAtEnd = top + target.clientHeight >= target.scrollHeight - 4;
+    if (top < 60) setIsHeaderHidden(false);
+    else if (top - last.top > 6) setIsHeaderHidden(true);
+    else if (last.top - top > 6 && !isAtEnd) setIsHeaderHidden(false);
+    else return;
+    last.top = top;
+  };
+
   const [isSidebarOpenDesktop, setIsSidebarOpenDesktop] = useLocalStorage<boolean>('mind-map-sidebar-open', true);
   const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
   const isSidebarVisible = isMobile ? isMobileSidebarOpen : isSidebarOpenDesktop;
   const toggleSidebar = useCallback(() => {
-    if (isMobile) setIsMobileSidebarOpen(prev => !prev);
+    if (isMobile) {
+      // Puts the keyboard away.
+      (document.activeElement as HTMLElement | null)?.blur();
+      setIsMobileSidebarOpen(prev => !prev);
+    }
     else setIsSidebarOpenDesktop(prev => !prev);
   }, [isMobile, setIsSidebarOpenDesktop]);
   const closeSidebar = useCallback(() => {
@@ -484,6 +534,12 @@ const App: React.FC = () => {
     mindMapRef.current?.exportAsJPG();
   };
 
+  const handleCopyNote = () => {
+    navigator.clipboard.writeText(resolveMarkdownImages(markdown, images))
+      .then(() => setActionMessage({ text: t('editor.copied'), variant: 'success' }))
+      .catch(error => console.error('Failed to copy the note:', error));
+  };
+
   const handleExportMarkdown = () => {
     // Resolve image://<id> references to real image data — that scheme only
     // means anything inside this app; a plain .md file opened anywhere else
@@ -521,7 +577,7 @@ const App: React.FC = () => {
   // the typing-pause debounce, so its latest keystrokes are patched in
   // explicitly — same reasoning as handleExportBackup below.
   const getNotesForExport = (): NotesContent =>
-    activeNoteId ? { ...notes, [activeNoteId]: markdown } : notes;
+    markdownNoteId ? { ...notes, [markdownNoteId]: markdown } : notes;
 
   // Same as getNotesForExport, but with every image://<id> reference
   // resolved to real image data first — for exports that leave the app
@@ -605,9 +661,7 @@ const App: React.FC = () => {
     setShowBackupReminder(false);
     // Include the active note's latest keystrokes even if the typing-pause
     // debounce hasn't flushed them into `notes` yet.
-    const notesToExport: NotesContent = activeNoteId
-      ? { ...notes, [activeNoteId]: markdown }
-      : notes;
+    const notesToExport = getNotesForExport();
 
     const backup = {
       app: BACKUP_APP_ID,
@@ -1096,9 +1150,56 @@ const App: React.FC = () => {
     </Suspense>
   );
 
+  const mobileHeader = (
+    <MobileHeader
+      title={activeNoteId ? activeNoteName : 'MindMapNote'}
+      hasNote={Boolean(activeNoteId)}
+      isEditing={isEditingNote}
+      isHidden={isHeaderHidden && !isEditingNote && viewMode !== ViewMode.MindMap}
+      viewMode={viewMode}
+      onViewChange={setViewMode}
+      mindMapLayout={mindMapLayout}
+      onLayoutChange={setMindMapLayout}
+      editorMode={editorMode}
+      onEditorModeChange={setEditorMode}
+      markdown={markdown}
+      createdAt={activeNoteId ? tree[activeNoteId]?.createdAt : undefined}
+      updatedAt={activeNoteId ? tree[activeNoteId]?.updatedAt : undefined}
+      onToggleSidebar={toggleSidebar}
+      onOpenSearch={() => setIsSearchOpen(true)}
+      onUndo={undo}
+      onRedo={redo}
+      canUndo={canUndo}
+      canRedo={canRedo}
+      onToggleAIPanel={handleToggleAIPanel}
+      isAILoading={isAILoading && !isAIPanelOpen}
+      onFindInNote={() => editorRef.current?.openFind()}
+      onShowVersionHistory={() => setIsVersionHistoryOpen(true)}
+      onCopyNote={handleCopyNote}
+      onOpenVoiceNote={handleOpenVoiceNote}
+      onExportMarkdown={handleExportMarkdown}
+      onExportPDF={handleExportPDF}
+      onExportMindMapImage={handleExportMindMapImage}
+      account={(
+        <AccountButton
+          user={cloudSync.user}
+          status={cloudSync.status}
+          onOpenAccount={() => setIsAccountOpen(true)}
+          onSignOut={cloudSync.signOut}
+          onOpenSettings={() => setIsSettingsOpen(true)}
+          onShowHelp={() => setIsHelpModalOpen(true)}
+          theme={theme}
+          onToggleTheme={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
+          compact
+        />
+      )}
+    />
+  );
+
   return (
-    <div className="flex flex-col h-screen font-sans bg-primary print:h-auto print:overflow-visible print:bg-white">
-    <div className="print:hidden flex flex-col h-full">
+    <div className="app-shell flex flex-col h-screen font-sans bg-primary print:h-auto print:overflow-visible print:bg-white">
+    <div className="print:hidden flex flex-col h-full relative">
+      {isMobile ? mobileHeader : (
       <Header
         viewMode={viewMode}
         onViewChange={setViewMode}
@@ -1127,8 +1228,8 @@ const App: React.FC = () => {
         onSignOut={cloudSync.signOut}
         onToggleSidebar={toggleSidebar}
         onLogoClick={handleLogoClick}
-        isMobile={isMobile}
       />
+      )}
       <div className="flex-grow flex overflow-hidden relative">
         {isMobile ? (
           <>
@@ -1143,8 +1244,8 @@ const App: React.FC = () => {
               onClick={closeSidebar}
             />
             <aside
-              className={`fixed inset-y-0 left-0 w-[85vw] max-w-sm bg-primary z-50 shadow-apple-lg transition-transform duration-300 ease-apple ${
-                isMobileSidebarOpen ? 'translate-x-0' : '-translate-x-full'
+              className={`fixed inset-y-0 left-0 w-[85vw] max-w-sm bg-primary z-50 transition-transform duration-300 ease-apple ${
+                isMobileSidebarOpen ? 'translate-x-0 shadow-apple-lg' : '-translate-x-full'
               }`}
             >
               {sidebarElement}
@@ -1158,7 +1259,7 @@ const App: React.FC = () => {
           </aside>
         )}
 
-        <main className="flex-grow flex overflow-hidden">
+        <main className="flex-grow flex overflow-hidden" onScrollCapture={handleNoteScroll}>
           {!activeNoteId ? (
               <div className="w-full h-full flex items-center justify-center text-text-secondary text-sm">
                 {t('app.selectOrCreateNote')}
@@ -1167,8 +1268,14 @@ const App: React.FC = () => {
             <div className="flex h-full w-full relative">
               {(viewMode === ViewMode.Editor || !isMobile) && (
                 <div className={`flex-grow h-full ${viewMode === ViewMode.Preview && !isMobile ? 'w-1/2' : 'w-full'}`}>
-                    <div className="p-4 md:p-6 lg:p-8 h-full">
+                    <div className="h-full">
                         <Editor
+                            ref={editorRef}
+                            mode={editorMode}
+                            onModeChange={setEditorMode}
+                            compact={isMobile}
+                            isEditing={isEditingNote}
+                            onEditingChange={setIsEditingNote}
                             value={markdown}
                             noteId={markdownNoteId}
                             onChange={setMarkdown}
@@ -1189,20 +1296,22 @@ const App: React.FC = () => {
                 </div>
               )}
               {viewMode === ViewMode.Preview && (
-                  <div className={`flex-grow h-full p-4 md:p-6 lg:p-8 overflow-y-auto ${!isMobile ? 'w-1/2 border-l border-border-color/60' : 'w-full'}`}>
+                  <div className={`note-scroll flex-grow h-full overflow-y-auto ${!isMobile ? 'w-1/2 border-l border-border-color/60' : 'w-full'}`}>
                     <Suspense fallback={<div className="h-full flex items-center justify-center"><Spinner className="w-6 h-6 text-accent" /></div>}>
-                      <MarkdownPreview
-                        markdown={markdown}
-                        images={images}
-                        scrollToBlockOrdinal={scrollToBlockOrdinal}
-                        onScrollComplete={() => setScrollToBlockOrdinal(null)}
-                      />
+                      <div className="note-column">
+                        <MarkdownPreview
+                          markdown={markdown}
+                          images={images}
+                          scrollToBlockOrdinal={scrollToBlockOrdinal}
+                          onScrollComplete={() => setScrollToBlockOrdinal(null)}
+                        />
+                      </div>
                     </Suspense>
                   </div>
               )}
             </div>
           ) : (
-            <div className="p-4 md:p-6 lg:p-8 h-full w-full">
+            <div className="mindmap-pane p-4 md:p-6 lg:p-8 h-full w-full">
               {mindMapData ? (
                 <Suspense fallback={<div className="h-full flex items-center justify-center"><Spinner className="w-6 h-6 text-accent" /></div>}>
                   <MindMap
@@ -1340,7 +1449,7 @@ const App: React.FC = () => {
         />
       )}
       {(actionMessage || storageError || cloudSync.mergedCopies > 0 || (showBackupReminder && !cloudSync.user)) && (
-        <div className="fixed bottom-4 left-1/2 -translate-x-1/2 z-[60] w-[calc(100%-2rem)] max-w-md flex flex-col gap-2">
+        <div className="toast-stack fixed bottom-4 left-1/2 -translate-x-1/2 z-[60] w-[calc(100%-2rem)] max-w-md flex flex-col gap-2">
           {actionMessage && (
             <Toast message={actionMessage.text} variant={actionMessage.variant} onDismiss={() => setActionMessage(null)} />
           )}

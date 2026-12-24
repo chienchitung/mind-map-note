@@ -19,6 +19,7 @@ import { JoinAdjacentLists } from '../extensions/joinAdjacentLists';
 import { ArrowInputRules } from '../extensions/arrowInputRules';
 import { Images } from '../types';
 import { BoldIcon, ItalicIcon, InlineCodeIcon, CodeBlockIcon, QuoteIcon, BulletListIcon, OrderedListIcon, ImageIcon } from './icons';
+import { scrollRangeIntoView } from '../utils/scrollRangeIntoView';
 import { compressImageFile } from '../utils/imageCompression';
 import { renderMathToHtml, useKatexReady } from '../utils/renderMathToHtml';
 import { useTranslation } from '../contexts/LanguageContext';
@@ -27,6 +28,8 @@ import { useTranslation } from '../contexts/LanguageContext';
 // positions; each textblock's text is searched as one string, so a match
 // can span formatting changes (e.g. half-bold), but not a formula or image.
 export interface RichTextEditorHandle {
+  // Scrolls to the caret, e.g. once the on-screen keyboard has come up.
+  revealCaret: () => void;
   findMatches: (query: string, matchCase: boolean) => TextMatch[];
   // Highlights every match, marks `current`, and when `reveal` is set also
   // selects it and scrolls it into view.
@@ -73,6 +76,9 @@ interface RichTextEditorProps {
   // (unlike plain-text mode, this toolbar already occupies that corner,
   // and the two would otherwise overlap on narrow/mobile widths).
   toolbarExtras?: React.ReactNode;
+  // Phones: no toolbar on top; one row above the keyboard while typing.
+  compact?: boolean;
+  isEditing?: boolean;
   // Set by the outline view to jump to a specific heading/list-item — see
   // findBlockOrdinal in utils/markdownParser.ts for what this index means.
   scrollToBlockOrdinal?: number | null;
@@ -509,10 +515,11 @@ interface ToolbarButtonProps {
   onClick: () => void;
   active: boolean;
   title: string;
+  large?: boolean;
   children: React.ReactNode;
 }
 
-const ToolbarButton: React.FC<ToolbarButtonProps> = ({ onClick, active, title, children }) => (
+const ToolbarButton: React.FC<ToolbarButtonProps> = ({ onClick, active, title, large, children }) => (
   <button
     type="button"
     onMouseDown={(e) => e.preventDefault()} // keep the editor selection from collapsing before the command runs
@@ -520,7 +527,7 @@ const ToolbarButton: React.FC<ToolbarButtonProps> = ({ onClick, active, title, c
     title={title}
     aria-label={title}
     aria-pressed={active}
-    className={`px-2.5 py-1.5 rounded-lg text-sm font-medium transition-colors duration-150 ease-apple ${
+    className={`${large ? 'min-w-[40px] h-10 flex items-center justify-center' : 'px-2.5 py-1.5'} flex-shrink-0 rounded-lg text-sm font-medium transition-colors duration-150 ease-apple ${
       active ? 'bg-accent text-white' : 'text-text-secondary hover:bg-secondary hover:text-text-main'
     }`}
   >
@@ -569,9 +576,10 @@ const rewriteBase64ImagesInNode = (node: ProseMirrorNode, onImagePasted: (dataUr
   return node.copy(Fragment.from(mappedChildren));
 };
 
-const RichTextEditor = forwardRef<RichTextEditorHandle, RichTextEditorProps>(({ value, noteId, onChange, onImagePasted, images, toolbarExtras, scrollToBlockOrdinal, onScrollComplete }, ref) => {
+const RichTextEditor = forwardRef<RichTextEditorHandle, RichTextEditorProps>(({ value, noteId, onChange, onImagePasted, images, toolbarExtras, compact = false, isEditing = false, scrollToBlockOrdinal, onScrollComplete }, ref) => {
   const { t } = useTranslation();
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const [isStylesOpen, setIsStylesOpen] = useState(false);
   // editorProps below is fixed at construction (useEditor's deps are `[]`,
   // to avoid tearing down/rebuilding the whole editor whenever `images`
   // changes) — this ref is what lets transformCopied still see the latest
@@ -653,6 +661,9 @@ const RichTextEditor = forwardRef<RichTextEditorHandle, RichTextEditorProps>(({ 
       // selection of plain text within one block is copied that way;
       // anything spanning blocks, or holding an image or formula, falls
       // through (null) to the Markdown serializer.
+      // Room for the phone header, which lies over the top of the note.
+      scrollMargin: { top: 64, bottom: 16, left: 0, right: 0 },
+      scrollThreshold: { top: 64, bottom: 16, left: 0, right: 0 },
       clipboardTextSerializer: (slice) => {
         let textblocks = 0;
         let plainInline = true;
@@ -791,6 +802,11 @@ const RichTextEditor = forwardRef<RichTextEditorHandle, RichTextEditorProps>(({ 
       // the find bar's input while stepping through matches.
       if (target) editor.view.dom.querySelector('.find-match-current')?.scrollIntoView({ block: 'center' });
     },
+    revealCaret: () => {
+      if (!editor) return;
+      const { top, bottom } = editor.view.coordsAtPos(editor.state.selection.head);
+      scrollRangeIntoView(editor.view.dom, top, bottom);
+    },
     replaceMatch: (match, replacement) => {
       if (!editor) return;
       const tr = editor.state.tr;
@@ -820,50 +836,69 @@ const RichTextEditor = forwardRef<RichTextEditorHandle, RichTextEditorProps>(({ 
     editor.chain().focus().insertContentAt({ from, to }, { type: 'math', attrs: { latex: selected, displayMode: false } }).run();
   };
 
+  const heading = (level: 1 | 2 | 3) => (
+    <ToolbarButton large={compact} title={t(`richEditor.heading${level}`)} active={editor.isActive('heading', { level })} onClick={() => editor.chain().focus().toggleHeading({ level }).run()}>
+      H{level}
+    </ToolbarButton>
+  );
+  const headings = <>{heading(1)}{heading(2)}{heading(3)}</>;
+  const quote = (
+    <ToolbarButton large={compact} title={t('richEditor.blockquote')} active={editor.isActive('blockquote')} onClick={() => editor.chain().focus().toggleBlockquote().run()}>
+      <QuoteIcon className="w-4 h-4" />
+    </ToolbarButton>
+  );
+  const marks = (
+    <>
+      <ToolbarButton large={compact} title={t('richEditor.bold')} active={editor.isActive('bold')} onClick={() => editor.chain().focus().toggleBold().run()}>
+        <BoldIcon className="w-4 h-4" />
+      </ToolbarButton>
+      <ToolbarButton large={compact} title={t('richEditor.italic')} active={editor.isActive('italic')} onClick={() => editor.chain().focus().toggleItalic().run()}>
+        <ItalicIcon className="w-4 h-4" />
+      </ToolbarButton>
+    </>
+  );
+  const inlineCode = (
+    <ToolbarButton large={compact} title={t('richEditor.inlineCode')} active={editor.isActive('code')} onClick={() => editor.chain().focus().toggleCode().run()}>
+      <InlineCodeIcon className="w-4 h-4" />
+    </ToolbarButton>
+  );
+  const blocks = (
+    <>
+      <ToolbarButton large={compact} title={t('richEditor.codeBlock')} active={editor.isActive('codeBlock')} onClick={() => editor.chain().focus().toggleCodeBlock().run()}>
+        <CodeBlockIcon className="w-4 h-4" />
+      </ToolbarButton>
+      <ToolbarButton large={compact} title={t('richEditor.insertFormula')} active={editor.isActive('math')} onClick={insertFormula}>
+        <span className="font-serif text-[15px] leading-none">Σ</span>
+      </ToolbarButton>
+    </>
+  );
+  const lists = (
+    <>
+      <ToolbarButton large={compact} title={t('richEditor.bulletList')} active={editor.isActive('bulletList')} onClick={() => editor.chain().focus().toggleBulletList().run()}>
+        <BulletListIcon className="w-4 h-4" />
+      </ToolbarButton>
+      <ToolbarButton large={compact} title={t('richEditor.orderedList')} active={editor.isActive('orderedList')} onClick={() => editor.chain().focus().toggleOrderedList().run()}>
+        <OrderedListIcon className="w-4 h-4" />
+      </ToolbarButton>
+    </>
+  );
+  const image = (
+    <ToolbarButton large={compact} title={t('richEditor.insertImage')} active={false} onClick={() => fileInputRef.current?.click()}>
+      <ImageIcon className="w-4 h-4" />
+    </ToolbarButton>
+  );
+  const divider = <div className="w-px h-5 bg-border-color mx-1 flex-shrink-0"></div>;
+
   return (
     <div className="h-full w-full flex flex-col">
-      <div className="flex items-center gap-1 px-2 py-2 border-b border-border-color/70 flex-wrap flex-shrink-0">
-        <ToolbarButton title={t('richEditor.heading1')} active={editor.isActive('heading', { level: 1 })} onClick={() => editor.chain().focus().toggleHeading({ level: 1 }).run()}>
-          H1
-        </ToolbarButton>
-        <ToolbarButton title={t('richEditor.heading2')} active={editor.isActive('heading', { level: 2 })} onClick={() => editor.chain().focus().toggleHeading({ level: 2 }).run()}>
-          H2
-        </ToolbarButton>
-        <ToolbarButton title={t('richEditor.heading3')} active={editor.isActive('heading', { level: 3 })} onClick={() => editor.chain().focus().toggleHeading({ level: 3 }).run()}>
-          H3
-        </ToolbarButton>
-        <div className="w-px h-5 bg-border-color mx-1"></div>
-        <ToolbarButton title={t('richEditor.bold')} active={editor.isActive('bold')} onClick={() => editor.chain().focus().toggleBold().run()}>
-          <BoldIcon className="w-4 h-4" />
-        </ToolbarButton>
-        <ToolbarButton title={t('richEditor.italic')} active={editor.isActive('italic')} onClick={() => editor.chain().focus().toggleItalic().run()}>
-          <ItalicIcon className="w-4 h-4" />
-        </ToolbarButton>
-        <ToolbarButton title={t('richEditor.inlineCode')} active={editor.isActive('code')} onClick={() => editor.chain().focus().toggleCode().run()}>
-          <InlineCodeIcon className="w-4 h-4" />
-        </ToolbarButton>
-        <div className="w-px h-5 bg-border-color mx-1"></div>
-        <ToolbarButton title={t('richEditor.blockquote')} active={editor.isActive('blockquote')} onClick={() => editor.chain().focus().toggleBlockquote().run()}>
-          <QuoteIcon className="w-4 h-4" />
-        </ToolbarButton>
-        <ToolbarButton title={t('richEditor.codeBlock')} active={editor.isActive('codeBlock')} onClick={() => editor.chain().focus().toggleCodeBlock().run()}>
-          <CodeBlockIcon className="w-4 h-4" />
-        </ToolbarButton>
-        <ToolbarButton title={t('richEditor.insertFormula')} active={editor.isActive('math')} onClick={insertFormula}>
-          <span className="font-serif text-[15px] leading-none">Σ</span>
-        </ToolbarButton>
-        <ToolbarButton title={t('richEditor.bulletList')} active={editor.isActive('bulletList')} onClick={() => editor.chain().focus().toggleBulletList().run()}>
-          <BulletListIcon className="w-4 h-4" />
-        </ToolbarButton>
-        <ToolbarButton title={t('richEditor.orderedList')} active={editor.isActive('orderedList')} onClick={() => editor.chain().focus().toggleOrderedList().run()}>
-          <OrderedListIcon className="w-4 h-4" />
-        </ToolbarButton>
-        <div className="w-px h-5 bg-border-color mx-1"></div>
-        <ToolbarButton title={t('richEditor.insertImage')} active={false} onClick={() => fileInputRef.current?.click()}>
-          <ImageIcon className="w-4 h-4" />
-        </ToolbarButton>
-        {toolbarExtras && <div className="ml-auto flex items-center gap-1.5">{toolbarExtras}</div>}
-      </div>
+      {!compact && (
+        <div className="flex items-center gap-2 px-3 py-2 border-b border-border-color/70 flex-shrink-0">
+          <div className="scroll-row flex items-center gap-1 min-w-0 overflow-x-auto">
+            {headings}{divider}{marks}{inlineCode}{divider}{quote}{blocks}{lists}{divider}{image}
+          </div>
+          {toolbarExtras && <div className="ml-auto flex-shrink-0 flex items-center gap-1.5">{toolbarExtras}</div>}
+        </div>
+      )}
       <input
         type="file"
         ref={fileInputRef}
@@ -871,11 +906,31 @@ const RichTextEditor = forwardRef<RichTextEditorHandle, RichTextEditorProps>(({ 
         accept="image/*"
         className="hidden"
       />
-      <div className="flex-grow overflow-y-auto">
+      <div className="flex-1 min-h-0">
         <ImagesContext.Provider value={images}>
           <EditorContent editor={editor} className="h-full" />
         </ImagesContext.Provider>
       </div>
+      {compact && isEditing && (
+        <div role="toolbar" aria-label={t('editor.formatBar')} className="flex-shrink-0 bg-secondary border-t border-border-color/70">
+          {isStylesOpen && (
+            <div className="flex items-center gap-1 px-2 pt-1">{headings}{divider}{quote}</div>
+          )}
+          <div className="scroll-row flex items-center justify-between px-1 py-1 overflow-x-auto">
+            <button
+              type="button"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => setIsStylesOpen(open => !open)}
+              className={`min-w-[40px] h-10 flex-shrink-0 rounded-lg text-[15px] font-medium ${isStylesOpen ? 'bg-accent/15 text-accent' : 'text-text-secondary'}`}
+              aria-label={t('editor.textStyles')}
+              aria-expanded={isStylesOpen}
+            >
+              Aa
+            </button>
+            {marks}{lists}{image}{inlineCode}{blocks}
+          </div>
+        </div>
+      )}
     </div>
   );
 });

@@ -9,7 +9,6 @@ const zh = {
   'common.save': '儲存',
   'common.delete': '刪除',
   'common.retry': '重試',
-  'common.confirm': '確定',
   'common.loading': '讀取中...',
 
   // --- header ---
@@ -17,7 +16,6 @@ const zh = {
   'header.sidebar': '側邊欄',
   'header.logoGoToFirstNote': '回到第一篇筆記',
   'header.searchNotes': '搜尋筆記',
-  'header.searchPlaceholder': '搜尋所有筆記... (⌘F)',
   'header.editorMode': '編輯模式',
   'header.previewMode': '預覽模式',
   'header.mindMapMode': '思維導圖模式',
@@ -29,13 +27,16 @@ const zh = {
   'header.aiPartner': 'AI 學習夥伴',
   'header.more': '更多',
   'header.moreOptions': '更多選項',
-  'header.toggleTheme': '切換主題',
   'header.undo': '復原',
   'header.redo': '重做',
   'header.exportMindMapImage': '匯出心智圖圖片 (JPG)',
   'header.exportMarkdown': '匯出為 Markdown (.md)',
   'header.exportPDF': '匯出為 PDF',
   'header.exportNote': '匯出筆記',
+  'header.viewEdit': '編輯',
+  'header.viewPreview': '預覽',
+  'header.viewMindMap': '心智圖',
+  'header.doneEditing': '完成',
   'header.settings': '設定',
   'header.help': '幫助',
 
@@ -85,7 +86,6 @@ const zh = {
   'fileExplorer.deleteSelectedConfirm': '確定要把選取的 {{count}} 個項目移到垃圾桶嗎？',
   'fileExplorer.updatedAt': '更新：{{time}}',
   'fileExplorer.sortedDragHint': '目前依「{{sort}}」排序，拖曳只能移入資料夾。想調整順序，請點排序圖示改成「手動排序」。',
-  'sidebar.collapseSidebar': '收合側邊欄',
   'sidebar.selectOrCreateNote': '請先選擇或建立一篇筆記',
   'fileExplorer.rename': '重新命名',
   'fileExplorer.deleteConfirm': '確定要將 "{{name}}" 移到垃圾桶嗎？之後可以在垃圾桶分頁復原。',
@@ -348,6 +348,11 @@ const zh = {
   'editor.copied': '已複製！',
   'editor.copyContent': '複製內容',
   'editor.copiedLabel': '已複製',
+  'editor.moreTools': '更多筆記工具',
+  'editor.modeLabel': '編輯方式',
+  'editor.meta': '{{words}} 字・{{date}} 更新',
+  'editor.formatBar': '格式工具列',
+  'editor.textStyles': '標題與引用',
   'editor.uploadImage': '上傳圖片',
   'editor.dropImageHint': '拖曳圖片至此以上傳',
   'editor.placeholder': '在這裡開始您的筆記...',
@@ -414,7 +419,6 @@ const zh = {
   'outline.imageOnlyNode': '圖片',
 
   // --- search ---
-  'search.placeholder': '搜尋所有筆記... (⌘K)',
   'search.mobilePlaceholder': '搜尋所有筆記...',
   'search.ariaLabel': '搜尋所有筆記',
   'search.clear': '清除搜尋',
@@ -508,9 +512,7 @@ const zh = {
   'groq.missingApiKey': '尚未設定 Groq API 金鑰。',
   'groq.fileTooLarge': '錄音超過 {{maxMb}} MB 的上傳上限，請先壓縮音檔後再試一次。',
   'groq.noSpeechDetected': '沒有辨識到任何語音內容，請確認錄音時有清楚說話。',
-  'groq.cannotParseResponse': '無法解析語音轉錄的回應內容。',
   'groq.transcriptionFailedHttp': '語音轉錄失敗（HTTP {{status}}）。',
-  'groq.networkError': '網路連線發生錯誤，語音轉錄失敗。',
 
   // --- gemini chat service ---
   'gemini.missingApiKey': '尚未設定 Gemini API 金鑰。',
@@ -531,7 +533,6 @@ const en: Record<TranslationKey, string> = {
   'common.save': 'Save',
   'common.delete': 'Delete',
   'common.retry': 'Retry',
-  'common.confirm': 'Confirm',
   'common.loading': 'Loading...',
 
   // --- header ---
@@ -539,7 +540,6 @@ const en: Record<TranslationKey, string> = {
   'header.sidebar': 'Sidebar',
   'header.logoGoToFirstNote': 'Go to first note',
   'header.searchNotes': 'Search notes',
-  'header.searchPlaceholder': 'Search all notes... (⌘F)',
   'header.editorMode': 'Editor mode',
   'header.previewMode': 'Preview mode',
   'header.mindMapMode': 'Mind map mode',
@@ -551,13 +551,16 @@ const en: Record<TranslationKey, string> = {
   'header.aiPartner': 'AI Study Partner',
   'header.more': 'More',
   'header.moreOptions': 'More options',
-  'header.toggleTheme': 'Toggle theme',
   'header.undo': 'Undo',
   'header.redo': 'Redo',
   'header.exportMindMapImage': 'Export mind map image (JPG)',
   'header.exportMarkdown': 'Export as Markdown (.md)',
   'header.exportPDF': 'Export as PDF',
   'header.exportNote': 'Export note',
+  'header.viewEdit': 'Edit',
+  'header.viewPreview': 'Preview',
+  'header.viewMindMap': 'Mind map',
+  'header.doneEditing': 'Done',
   'header.settings': 'Settings',
   'header.help': 'Help',
 
@@ -607,7 +610,6 @@ const en: Record<TranslationKey, string> = {
   'fileExplorer.deleteSelectedConfirm': 'Move the {{count}} selected items to the trash?',
   'fileExplorer.updatedAt': 'Updated: {{time}}',
   'fileExplorer.sortedDragHint': 'Sorted by {{sort}}, so dragging only moves items into folders. To rearrange, switch to "Manual order" from the sort icon.',
-  'sidebar.collapseSidebar': 'Collapse sidebar',
   'sidebar.selectOrCreateNote': 'Select or create a note to get started',
   'fileExplorer.rename': 'Rename',
   'fileExplorer.deleteConfirm': 'Move "{{name}}" to trash? You can restore it from the Trash tab later.',
@@ -870,6 +872,11 @@ const en: Record<TranslationKey, string> = {
   'editor.copied': 'Copied!',
   'editor.copyContent': 'Copy content',
   'editor.copiedLabel': 'Copied',
+  'editor.moreTools': 'More note tools',
+  'editor.modeLabel': 'Editing mode',
+  'editor.meta': '{{words}} words · updated {{date}}',
+  'editor.formatBar': 'Formatting',
+  'editor.textStyles': 'Headings and quote',
   'editor.uploadImage': 'Upload image',
   'editor.dropImageHint': 'Drop image here to upload',
   'editor.placeholder': 'Start writing your note here...',
@@ -936,7 +943,6 @@ const en: Record<TranslationKey, string> = {
   'outline.imageOnlyNode': 'Image',
 
   // --- search ---
-  'search.placeholder': 'Search all notes... (⌘K)',
   'search.mobilePlaceholder': 'Search all notes...',
   'search.ariaLabel': 'Search all notes',
   'search.clear': 'Clear search',
@@ -1030,9 +1036,7 @@ const en: Record<TranslationKey, string> = {
   'groq.missingApiKey': 'No Groq API key set yet.',
   'groq.fileTooLarge': 'Recording exceeds the {{maxMb}} MB upload limit — please compress the audio first and try again.',
   'groq.noSpeechDetected': 'No speech was detected — please make sure there is clear speech in the recording.',
-  'groq.cannotParseResponse': 'Could not parse the transcription response.',
   'groq.transcriptionFailedHttp': 'Transcription failed (HTTP {{status}}).',
-  'groq.networkError': 'A network error occurred — transcription failed.',
 
   // --- gemini chat service ---
   'gemini.missingApiKey': 'No Gemini API key set yet.',

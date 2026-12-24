@@ -2,7 +2,6 @@ import React, { useState, useRef, useEffect, useLayoutEffect } from 'react';
 import { ChevronDoubleRightIcon, ChatbotIcon, RestartIcon, CopyIcon, CheckIcon, InsertIcon } from './icons';
 import MarkdownPreview from './MarkdownPreview';
 import { Images } from '../types';
-import Spinner from './Spinner';
 import { useTranslation } from '../contexts/LanguageContext';
 
 export interface ChatMessage {

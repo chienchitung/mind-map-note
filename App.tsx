@@ -24,6 +24,7 @@ import { useCloudSync } from './hooks/useCloudSync';
 import { useTranscriptSync } from './hooks/useTranscriptSync';
 import { useSettingsSync, markSettingsChanged } from './hooks/useSettingsSync';
 import SearchPalette from './components/SearchPalette';
+import { markdownToPlainText } from './utils/markdownToPlainText';
 import Toast from './components/Toast';
 import Spinner from './components/Spinner';
 import VoiceNoteStatusPill from './components/VoiceNoteStatusPill';
@@ -776,7 +777,7 @@ const App: React.FC = () => {
     updateNote(newNoteId, generatedMarkdown, { collectGarbage: true });
     const firstHeadingMatch = generatedMarkdown.match(/^#{1,6}\s+(.+)$/m);
     if (firstHeadingMatch) {
-      renameNode(newNoteId, firstHeadingMatch[1].trim());
+      renameNode(newNoteId, markdownToPlainText(firstHeadingMatch[1]) || firstHeadingMatch[1].trim());
     }
     setActiveNoteId(newNoteId);
     setIsVoiceNoteModalOpen(false);

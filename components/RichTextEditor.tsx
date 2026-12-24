@@ -1,7 +1,8 @@
 import React, { forwardRef, useContext, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import { useEditor, EditorContent, ReactNodeViewRenderer, NodeViewWrapper, NodeViewContent } from '@tiptap/react';
 import CodeBlockLowlight from '@tiptap/extension-code-block-lowlight';
-import { lowlight, CODE_LANGUAGES, normalizeLanguage, languageLabel } from '../utils/codeHighlight';
+import { lowlight } from '../utils/codeHighlight';
+import CodeLanguagePicker from './CodeLanguagePicker';
 import { Extension, Node, type NodeViewProps } from '@tiptap/core';
 import { EditorState, Plugin, PluginKey, TextSelection } from '@tiptap/pm/state';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
@@ -85,10 +86,6 @@ const CodeBlockView: React.FC<NodeViewProps> = ({ node, updateAttributes, editor
   const { t } = useTranslation();
   const [copied, setCopied] = useState(false);
   const rawLanguage: string = node.attrs.language || '';
-  const language = normalizeLanguage(rawLanguage) ?? '';
-  // A language the menu doesn't list (e.g. typed after ``` by hand) stays
-  // selectable, so opening the menu never changes it unasked.
-  const extra = rawLanguage && !CODE_LANGUAGES.some(entry => entry.value === language) ? rawLanguage : null;
   const copy = () => {
     void navigator.clipboard?.writeText(node.textContent).then(() => {
       setCopied(true);
@@ -98,17 +95,11 @@ const CodeBlockView: React.FC<NodeViewProps> = ({ node, updateAttributes, editor
   return (
     <NodeViewWrapper className="code-block">
       <div className="code-block-header" contentEditable={false}>
-        <select
-          value={extra ?? language}
-          onChange={event => updateAttributes({ language: event.target.value || null })}
+        <CodeLanguagePicker
+          language={rawLanguage}
           disabled={!editor.isEditable}
-          aria-label={t('code.language')}
-          className="code-block-language"
-        >
-          <option value="">{t('code.plainText')}</option>
-          {extra && <option value={extra}>{languageLabel(extra)}</option>}
-          {CODE_LANGUAGES.map(entry => <option key={entry.value} value={entry.value}>{entry.label}</option>)}
-        </select>
+          onChange={value => updateAttributes({ language: value })}
+        />
         <button type="button" className="code-block-copy" onClick={copy}>{copied ? t('code.copied') : t('code.copy')}</button>
       </div>
       <pre><NodeViewContent<'code'> as="code" className="hljs" /></pre>

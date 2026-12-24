@@ -42,7 +42,7 @@ export const CODE_LANGUAGES: { value: string; label: string }[] = [
 ];
 
 // Common names people type after ``` that highlight.js knows by another.
-const ALIASES: Record<string, string> = {
+export const ALIASES: Record<string, string> = {
     js: 'javascript', jsx: 'javascript', ts: 'typescript', tsx: 'typescript', py: 'python',
     sh: 'bash', zsh: 'bash', html: 'xml', htm: 'xml', svg: 'xml', yml: 'yaml', md: 'markdown',
     'c++': 'cpp', 'c#': 'csharp', cs: 'csharp', golang: 'go', rs: 'rust', kt: 'kotlin',
@@ -85,4 +85,22 @@ export const highlightCodeToHtml = (code: string, language: string | null | unde
     } catch {
         return escapeHtml(code);
     }
+};
+
+// Menu languages matching a search: by name, by id, or by a common short
+// name (js, py, c#, html…); names starting with the search come first.
+export const searchLanguages = (query: string): { value: string; label: string }[] => {
+    const q = query.trim().toLowerCase();
+    if (!q) return CODE_LANGUAGES;
+    const aliasTargets = new Set(Object.entries(ALIASES).filter(([alias]) => alias.startsWith(q)).map(([, target]) => target));
+    const scored = CODE_LANGUAGES
+        .map(entry => {
+            const label = entry.label.toLowerCase();
+            const score = label.startsWith(q) || entry.value.startsWith(q) ? 0
+                : aliasTargets.has(entry.value) ? 1
+                : label.includes(q) || entry.value.includes(q) ? 2 : -1;
+            return { entry, score };
+        })
+        .filter(item => item.score >= 0);
+    return scored.sort((a, b) => a.score - b.score).map(item => item.entry);
 };

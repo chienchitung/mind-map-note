@@ -71,7 +71,7 @@ const Header: React.FC<HeaderProps> = ({
   const { t } = useTranslation();
   const iconButtonClass = "p-2 rounded-full transition-all duration-150 ease-apple active:scale-90";
   const enabledClass = "hover:bg-secondary text-text-secondary";
-  const disabledClass = "text-text-secondary/30 cursor-not-allowed";
+  const disabledClass = "text-text-secondary/40 cursor-not-allowed";
 
   const layoutOptions = [
     { id: MindMapLayout.MindMap, label: t('header.layoutMindMap'), Icon: MindMapLayoutIcon },
@@ -155,7 +155,7 @@ const Header: React.FC<HeaderProps> = ({
         {!isMobile && (
           <button
             onClick={onOpenSearch}
-            className="flex items-center gap-2 w-full max-w-sm bg-secondary hover:bg-border-color/50 px-3 py-1.5 rounded-full text-sm text-text-secondary transition-colors duration-150 ease-apple"
+            className="flex items-center gap-2 w-full max-w-sm bg-secondary hover:bg-border-color/50 border border-transparent dark:border-border-color px-3 py-1.5 rounded-full text-sm text-text-secondary transition-colors duration-150 ease-apple"
             aria-label={t('search.ariaLabel')}
           >
             <SearchIcon className="w-4 h-4 flex-shrink-0" />

@@ -1,4 +1,5 @@
 import React, { useState, useRef, useEffect, useContext, useMemo, useCallback } from 'react';
+import { looksLikeMarkdown, markdownToPlainText } from '../utils/markdownToPlainText';
 import { sortChildIds, formatShortDate, formatFullDate, type FileSort, type FileSortKey } from '../utils/fileSort';
 import { FileSystemTree, FileSystemNode } from '../types';
 import { FolderIcon, FileIcon, ChevronRightIcon, PencilIcon, TrashIcon, XIcon, ExportIcon, DocumentIcon, ArchiveIcon } from './icons';
@@ -407,10 +408,25 @@ const Node: React.FC<{
               else if (e.key === 'Escape') handleCancelRename();
             }}
             onClick={(e) => e.stopPropagation()}
+            onPaste={(e) => {
+              // A title copied from a note (or from its Markdown) arrives
+              // with heading marks and escapes ("# \[10/1\] …"); a name
+              // should hold the text as shown.
+              const pasted = e.clipboardData.getData('text/plain');
+              if (!looksLikeMarkdown(pasted) && !/\n/.test(pasted)) return;
+              e.preventDefault();
+              const input = e.currentTarget;
+              const clean = markdownToPlainText(pasted);
+              const start = input.selectionStart ?? name.length;
+              const end = input.selectionEnd ?? name.length;
+              const next = name.slice(0, start) + clean + name.slice(end);
+              setName(next);
+              requestAnimationFrame(() => input.setSelectionRange(start + clean.length, start + clean.length));
+            }}
             className="bg-primary border border-accent rounded-md px-1.5 py-0.5 w-full text-text-main"
           />
         ) : (
-          <span className="truncate flex-grow cursor-pointer text-[13px]">{node.name}</span>
+          <span className={`truncate flex-grow cursor-pointer text-[13px] ${isActive ? '' : 'text-text-main/90'}`}>{node.name}</span>
         )}
         {shownTime !== undefined && !isHovering && !isRenaming && (
           <span className={`flex-shrink-0 ml-2 text-[11px] tabular-nums ${isActive ? 'text-white/75' : 'text-text-secondary/70'}`}>

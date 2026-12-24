@@ -39,7 +39,7 @@ const HelpModal: React.FC<HelpModalProps> = ({ isOpen, onClose }) => {
             <Shortcut keys={['⌘', '1']} description={t('help.switchToEditor')} />
             <Shortcut keys={['⌘', '2']} description={t('help.switchToPreview')} />
             <Shortcut keys={['⌘', '3']} description={t('help.switchToMindMap')} />
-            <Shortcut keys={['⌘', 'F']} description={t('help.searchNotes')} />
+            <Shortcut keys={['⌘', 'K']} description={t('help.searchNotes')} />
             <Shortcut keys={['⌘', '⌥', 'F']} description={t('help.findReplace')} />
             <Shortcut keys={['⌘', 'Z']} description={t('help.undo')} />
             <Shortcut keys={['⌘', 'Shift', 'Z']} description={t('help.redo')} />

@@ -65,14 +65,32 @@ export const saveVoiceRecording = async (noteId: string, transcript: string, tim
     await runTransaction('readwrite', store => store.put(record));
 };
 
+// Stores a recording as given, keeping its createdAt: used for a transcript
+// downloaded from the cloud backup, which comes without audio.
+export const putVoiceRecording = async (record: StoredVoiceRecording): Promise<void> => {
+    if (!isIndexedDbAvailable()) return;
+    await runTransaction('readwrite', store => store.put(record));
+};
+
+// Told which recordings were deleted, so a cloud copy of their transcripts
+// can be deleted too (see useTranscriptSync).
+type DeleteListener = (noteIds: string[]) => void;
+let deleteListener: DeleteListener | null = null;
+export const setVoiceRecordingDeleteListener = (listener: DeleteListener | null) => {
+    deleteListener = listener;
+};
+
 export const deleteVoiceRecording = async (noteId: string): Promise<void> => {
     if (!isIndexedDbAvailable()) return;
     await runTransaction('readwrite', store => store.delete(noteId));
+    deleteListener?.([noteId]);
 };
 
 export const clearAllVoiceRecordings = async (): Promise<void> => {
     if (!isIndexedDbAvailable()) return;
+    const noteIds = (await runTransaction<IDBValidKey[]>('readonly', store => store.getAllKeys())) ?? [];
     await runTransaction('readwrite', store => store.clear());
+    deleteListener?.(noteIds.map(String));
 };
 
 export const getVoiceRecording = async (noteId: string): Promise<StoredVoiceRecording | undefined> => {

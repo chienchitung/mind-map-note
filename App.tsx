@@ -1,6 +1,6 @@
 import React, { useState, useMemo, useEffect, useRef, useCallback, Suspense, lazy } from 'react';
 import { flushSync } from 'react-dom';
-import { ViewMode, MindMapNode, MindMapLayout, FileSystemTree, NotesContent, Images, SearchResultItem } from './types';
+import { ViewMode, MindMapNode, MindMapLayout, FileSystemTree, NotesContent, Images } from './types';
 import { useHistory } from './hooks/useHistory';
 import { useFileSystem } from './hooks/useFileSystem';
 import useLocalStorage from './hooks/useLocalStorage';
@@ -21,6 +21,8 @@ import SettingsModal from './components/SettingsModal';
 import AccountModal from './components/AccountModal';
 import CloudConflictModal from './components/CloudConflictModal';
 import { useCloudSync } from './hooks/useCloudSync';
+import { useTranscriptSync } from './hooks/useTranscriptSync';
+import SearchPalette from './components/SearchPalette';
 import Toast from './components/Toast';
 import Spinner from './components/Spinner';
 import VoiceNoteStatusPill from './components/VoiceNoteStatusPill';
@@ -29,7 +31,6 @@ import UpdateAvailablePill from './components/UpdateAvailablePill';
 // to fetch a deleted hashed chunk just to open the recorder.
 import VoiceNoteModal from './components/VoiceNoteModal';
 import { parseMarkdownToMindMap, findBlockOrdinal, findMindMapNode, stripInlineMarkdown } from './utils/markdownParser';
-import { escapeRegExp } from './utils/escapeRegExp';
 import { normalizeAiMarkdown } from './utils/normalizeAiMarkdown';
 import { useTranslation } from './contexts/LanguageContext';
 import { TRANSCRIPTION_LANGUAGE_STORAGE_KEY, type TranscriptionLanguage } from './utils/transcriptionLanguage';
@@ -58,21 +59,6 @@ const clampAIPanelWidth = (width: number) =>
 // they're not some unrelated JSON file.
 const BACKUP_APP_ID = 'mind-map-note';
 const BACKUP_VERSION = 1;
-
-// Walks a note's ancestor folders (skipping the implicit "root") to build a
-// breadcrumb like "工作 / 專案A", so search results can disambiguate notes
-// that share a name in different folders.
-const getFolderPath = (tree: FileSystemTree, nodeId: string): string => {
-  const segments: string[] = [];
-  let currentId = tree[nodeId]?.parentId;
-  while (currentId && currentId !== 'root') {
-    const node = tree[currentId];
-    if (!node) break;
-    segments.unshift(node.name);
-    currentId = node.parentId;
-  }
-  return segments.join(' / ');
-};
 
 // Custom hook to debounce a value.
 const useDebounce = <T,>(value: T, delay: number): T => {
@@ -305,10 +291,9 @@ const App: React.FC = () => {
     return () => clearTimeout(timeoutId);
   }, [actionMessage]);
 
-  const searchInputRef = useRef<HTMLInputElement>(null);
   const mindMapRef = useRef<MindMapHandle>(null);
 
-  const [searchQuery, setSearchQuery] = useState('');
+  const [isSearchOpen, setIsSearchOpen] = useState(false);
 
   // The file explorer + outline sidebar is one unified panel now. Its open
   // state is remembered on desktop (where it sits inline next to the
@@ -423,54 +408,10 @@ const App: React.FC = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeNoteId]);
 
-  const debouncedSearchQuery = useDebounce(searchQuery, 300);
 
   const activeNoteName = activeNoteId ? tree[activeNoteId]?.name ?? t('app.untitledNote') : t('app.untitledNote');
   const mindMapData = useMemo(() => parseMarkdownToMindMap(markdown, activeNoteName), [markdown, activeNoteName]);
 
-  const globalSearchResults = useMemo(() => {
-    if (!debouncedSearchQuery.trim()) return [];
-
-    const results: SearchResultItem[] = [];
-    // Short lead-in so the match stays visible in the two-line result row.
-    const SNIPPET_BEFORE = 20;
-    const SNIPPET_AFTER = 80;
-
-    try {
-      const query = debouncedSearchQuery.trim();
-      const regex = new RegExp(escapeRegExp(query), 'gi');
-
-      Object.keys(notes).forEach(noteId => {
-        const content = notes[noteId];
-        
-        regex.lastIndex = 0;
-        
-        const match = regex.exec(content);
-
-        if (match) {
-          if (tree[noteId] && !tree[noteId].deletedAt) {
-            const matchIndex = match.index;
-            const start = Math.max(0, matchIndex - SNIPPET_BEFORE);
-            const end = Math.min(
-              content.length,
-              matchIndex + match[0].length + SNIPPET_AFTER
-            );
-
-            let snippet = content.substring(start, end).replace(/\n/g, ' ');
-
-            if (start > 0) snippet = '... ' + snippet;
-            if (end < content.length) snippet = snippet + ' ...';
-
-            results.push({ id: noteId, name: tree[noteId].name, snippet, path: getFolderPath(tree, noteId) });
-          }
-        }
-      });
-    } catch (e) {
-      console.error('Search regex error:', e);
-      return [];
-    }
-    return results;
-  }, [debouncedSearchQuery, notes, tree]);
 
 
   useEffect(() => {
@@ -498,7 +439,7 @@ const App: React.FC = () => {
               case '1': e.preventDefault(); setViewMode(ViewMode.Editor); break;
               case '2': e.preventDefault(); setViewMode(ViewMode.Preview); break;
               case '3': e.preventDefault(); setViewMode(ViewMode.MindMap); break;
-              case 'f': e.preventDefault(); searchInputRef.current?.focus(); break;
+              case 'f': case 'k': e.preventDefault(); setIsSearchOpen(true); break;
               // The formatted editor undoes its own typing and marks the
               // key handled; undoing here as well undid twice.
               case 'z':
@@ -796,11 +737,16 @@ const App: React.FC = () => {
     // its own, never touches the cursor, so a click here never highlighted
     // anything, in any editor mode.
     setActiveLine(lineNumber);
-    setSearchQuery('');
     if (isMobile) setIsMobileSidebarOpen(false);
   };
 
   const voiceRecordingsStorage = useVoiceRecordingsStorage();
+  useTranscriptSync({
+    user: cloudSync.user,
+    recordings: voiceRecordingsStorage.recordings,
+    tree,
+    refreshRecordings: voiceRecordingsStorage.refreshRecordings,
+  });
 
   // Creates a new note from the AI-generated Markdown once the record →
   // transcribe → generate pipeline finishes, naming it after the note's own
@@ -926,10 +872,7 @@ const App: React.FC = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [handleSelectNote, tree]);
 
-  const handleSearchResultClick = (noteId: string) => {
-    setActiveNoteId(noteId);
-    setSearchQuery('');
-  };
+  const handleSearchResultClick = (noteId: string) => setActiveNoteId(noteId);
 
   // Shared by the initial open (when no session exists yet), the panel's
   // own "clear conversation, start over" button, and auto-priming a fresh
@@ -1148,13 +1091,8 @@ const App: React.FC = () => {
         onRedo={redo}
         canUndo={canUndo}
         canRedo={canRedo}
-        searchQuery={searchQuery}
-        onSearchQueryChange={setSearchQuery}
-        onClearSearch={() => setSearchQuery('')}
-        results={globalSearchResults}
-        onResultClick={handleSearchResultClick}
+        onOpenSearch={() => setIsSearchOpen(true)}
         onShowHelp={() => setIsHelpModalOpen(true)}
-        searchInputRef={searchInputRef}
         activeNoteId={activeNoteId}
         theme={theme}
         onThemeChange={setTheme}
@@ -1165,6 +1103,8 @@ const App: React.FC = () => {
         onOpenSettings={() => setIsSettingsOpen(true)}
         onOpenAccount={() => setIsAccountOpen(true)}
         cloudStatus={cloudSync.status}
+        cloudUser={cloudSync.user}
+        onSignOut={cloudSync.signOut}
         onToggleSidebar={toggleSidebar}
         onLogoClick={handleLogoClick}
         isMobile={isMobile}
@@ -1303,6 +1243,14 @@ const App: React.FC = () => {
           onClose={() => setIsVersionHistoryOpen(false)}
         />
       )}
+      <SearchPalette
+        isOpen={isSearchOpen}
+        onClose={() => setIsSearchOpen(false)}
+        tree={tree}
+        notes={notes}
+        activeNoteId={activeNoteId}
+        onSelect={handleSearchResultClick}
+      />
       <AccountModal
         isOpen={isAccountOpen}
         onClose={() => setIsAccountOpen(false)}
@@ -1316,6 +1264,8 @@ const App: React.FC = () => {
         onRestoreFromCloud={cloudSync.restoreFromCloud}
         onRestoreFromHistory={cloudSync.restoreFromHistory}
         onMessage={(text, variant) => setActionMessage({ text, variant })}
+        onExportBackup={handleExportBackup}
+        onImportBackup={(file) => { setIsAccountOpen(false); handleImportBackup(file); }}
       />
       {cloudSync.conflict && (
         <CloudConflictModal
@@ -1344,8 +1294,6 @@ const App: React.FC = () => {
         onSaveGroqApiKey={setGroqApiKey}
         transcriptionLanguage={transcriptionLanguage}
         onSaveTranscriptionLanguage={setTranscriptionLanguage}
-        onExportBackup={handleExportBackup}
-        onImportBackup={handleImportBackup}
       />
       {isVoiceNoteModalOpen && (
         <VoiceNoteModal
@@ -1366,13 +1314,13 @@ const App: React.FC = () => {
           stackedAboveVoicePill={!isVoiceNoteModalOpen && voiceNotePipeline.state.stage !== 'idle'}
         />
       )}
-      {(actionMessage || storageError || showBackupReminder) && (
+      {(actionMessage || storageError || (showBackupReminder && !cloudSync.user)) && (
         <div className="fixed bottom-4 left-1/2 -translate-x-1/2 z-[60] w-[calc(100%-2rem)] max-w-md flex flex-col gap-2">
           {actionMessage && (
             <Toast message={actionMessage.text} variant={actionMessage.variant} onDismiss={() => setActionMessage(null)} />
           )}
           {storageError && <Toast message={storageError} onDismiss={dismissStorageError} />}
-          {showBackupReminder && (
+          {showBackupReminder && !cloudSync.user && (
             <Toast
               message={t('app.backupReminder', { days: BACKUP_REMINDER_AFTER_DAYS })}
               action={{ label: t('app.backupReminderAction'), onClick: handleExportBackup }}

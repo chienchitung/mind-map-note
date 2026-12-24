@@ -1,9 +1,9 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { ViewMode, MindMapLayout, SearchResultItem } from '../types';
-import { LogoIcon, EditorIcon, MindMapIcon, ExportIcon, DocumentIcon, UndoIcon, RedoIcon, PreviewIcon, HelpIcon, MindMapLayoutIcon, LogicDiagramIcon, OrganizationalChartIcon, ChevronDownIcon, SunIcon, MoonIcon, ChatbotIcon, SettingsIcon, MenuIcon, MoreIcon, SearchIcon, MicIcon, CloudIcon } from './icons';
+import { ViewMode, MindMapLayout } from '../types';
+import { LogoIcon, EditorIcon, MindMapIcon, ExportIcon, DocumentIcon, UndoIcon, RedoIcon, PreviewIcon, MindMapLayoutIcon, LogicDiagramIcon, OrganizationalChartIcon, ChevronDownIcon, ChatbotIcon, MenuIcon, MoreIcon, SearchIcon, MicIcon } from './icons';
 import type { CloudStatus } from '../hooks/useCloudSync';
-import SearchBar from './SearchBar';
-import MobileSearchOverlay from './MobileSearchOverlay';
+import type { CloudUser } from '../services/cloudSync';
+import AccountButton from './AccountButton';
 import Spinner from './Spinner';
 import { useTranslation } from '../contexts/LanguageContext';
 
@@ -19,13 +19,8 @@ interface HeaderProps {
   onRedo: () => void;
   canUndo: boolean;
   canRedo: boolean;
-  searchQuery: string;
-  onSearchQueryChange: (query: string) => void;
-  onClearSearch: () => void;
-  results: SearchResultItem[];
-  onResultClick: (noteId: string) => void;
+  onOpenSearch: () => void;
   onShowHelp: () => void;
-  searchInputRef: React.RefObject<HTMLInputElement>;
   activeNoteId: string | null;
   theme: 'light' | 'dark';
   onThemeChange: (theme: 'light' | 'dark') => void;
@@ -36,6 +31,8 @@ interface HeaderProps {
   onOpenSettings: () => void;
   onOpenAccount: () => void;
   cloudStatus: CloudStatus;
+  cloudUser: CloudUser | null;
+  onSignOut: () => Promise<void>;
   onToggleSidebar: () => void;
   onLogoClick: () => void;
   isMobile: boolean;
@@ -53,13 +50,8 @@ const Header: React.FC<HeaderProps> = ({
   onRedo,
   canUndo,
   canRedo,
-  searchQuery,
-  onSearchQueryChange,
-  onClearSearch,
-  results,
-  onResultClick,
+  onOpenSearch,
   onShowHelp,
-  searchInputRef,
   activeNoteId,
   theme,
   onThemeChange,
@@ -70,6 +62,8 @@ const Header: React.FC<HeaderProps> = ({
   onOpenSettings,
   onOpenAccount,
   cloudStatus,
+  cloudUser,
+  onSignOut,
   onToggleSidebar,
   onLogoClick,
   isMobile,
@@ -88,7 +82,6 @@ const Header: React.FC<HeaderProps> = ({
   const [isLayoutDropdownOpen, setIsLayoutDropdownOpen] = useState(false);
   const [isExportDropdownOpen, setIsExportDropdownOpen] = useState(false);
   const [isMoreMenuOpen, setIsMoreMenuOpen] = useState(false);
-  const [isMobileSearchOpen, setIsMobileSearchOpen] = useState(false);
   const layoutDropdownRef = useRef<HTMLDivElement>(null);
   const exportDropdownRef = useRef<HTMLDivElement>(null);
   const moreMenuRef = useRef<HTMLDivElement>(null);
@@ -105,14 +98,6 @@ const Header: React.FC<HeaderProps> = ({
       if (moreMenuRef.current && !moreMenuRef.current.contains(event.target as Node)) {
         setIsMoreMenuOpen(false);
       }
-      // The mobile search panel floats below the header rather than living
-      // inside a dropdown, so a tap anywhere outside the header entirely
-      // (e.g. on the canvas underneath it) needs to dismiss it too —
-      // otherwise it stays stuck open, floating over whatever view the
-      // user switches to next.
-      if (headerRef.current && !headerRef.current.contains(event.target as Node)) {
-        setIsMobileSearchOpen(false);
-      }
     };
     // Capture phase: the mind map canvas has its own mousedown handling
     // (d3-zoom/d3-drag) that can stop the event from bubbling up to
@@ -122,22 +107,11 @@ const Header: React.FC<HeaderProps> = ({
     return () => document.removeEventListener('mousedown', handleClickOutside, true);
   }, []);
 
-  useEffect(() => {
-    if (isMobileSearchOpen) {
-      searchInputRef.current?.focus();
-    }
-  }, [isMobileSearchOpen, searchInputRef]);
-
   const handleThemeToggle = () => {
     onThemeChange(theme === 'dark' ? 'light' : 'dark');
   };
 
-  // Switching views should dismiss the mobile search overlay — otherwise it
-  // stays floating over whatever the user navigates to next.
-  const handleViewChange = (mode: ViewMode) => {
-    setIsMobileSearchOpen(false);
-    onViewChange(mode);
-  };
+  const handleViewChange = (mode: ViewMode) => onViewChange(mode);
 
   const CurrentLayoutIcon = layoutOptions.find(opt => opt.id === mindMapLayout)?.Icon || MindMapLayoutIcon;
   const isMindMapView = viewMode === ViewMode.MindMap;
@@ -152,14 +126,10 @@ const Header: React.FC<HeaderProps> = ({
       ];
 
   const moreMenuItems = [
-    { key: 'theme', onClick: handleThemeToggle, disabled: false, icon: theme === 'dark' ? SunIcon : MoonIcon, label: t('header.toggleTheme') },
     { key: 'undo', onClick: onUndo, disabled: !canUndo, icon: UndoIcon, label: t('header.undo') },
     { key: 'redo', onClick: onRedo, disabled: !canRedo, icon: RedoIcon, label: t('header.redo') },
     ...exportMenuItems.map(item => ({ ...item, disabled: !activeNoteId })),
     { key: 'voice-note', onClick: onOpenVoiceNote, disabled: false, icon: MicIcon, label: t('header.voiceNote') },
-    { key: 'account', onClick: onOpenAccount, disabled: false, icon: CloudIcon, label: t('header.account') },
-    { key: 'settings', onClick: onOpenSettings, disabled: false, icon: SettingsIcon, label: t('header.settings') },
-    { key: 'help', onClick: onShowHelp, disabled: false, icon: HelpIcon, label: t('header.help') },
   ];
 
   return (
@@ -183,21 +153,22 @@ const Header: React.FC<HeaderProps> = ({
             </h1>
         </button>
         {!isMobile && (
-          <SearchBar
-            ref={searchInputRef}
-            query={searchQuery}
-            onQueryChange={onSearchQueryChange}
-            onClear={onClearSearch}
-            results={results}
-            onResultClick={onResultClick}
-          />
+          <button
+            onClick={onOpenSearch}
+            className="flex items-center gap-2 w-full max-w-sm bg-secondary hover:bg-border-color/50 px-3 py-1.5 rounded-full text-sm text-text-secondary transition-colors duration-150 ease-apple"
+            aria-label={t('search.ariaLabel')}
+          >
+            <SearchIcon className="w-4 h-4 flex-shrink-0" />
+            <span className="flex-grow text-left truncate">{t('search.trigger')}</span>
+            <kbd className="text-[11px] font-sans text-text-secondary/80">⌘K</kbd>
+          </button>
         )}
       </div>
       <div className="flex items-center gap-2 md:gap-3 flex-shrink-0">
         {isMobile && (
           <button
-            onClick={() => setIsMobileSearchOpen(prev => !prev)}
-            className={`${iconButtonClass} ${isMobileSearchOpen ? 'bg-accent text-white' : `bg-secondary ${enabledClass}`}`}
+            onClick={onOpenSearch}
+            className={`${iconButtonClass} bg-secondary ${enabledClass}`}
             title={t('header.searchNotes')}
             aria-label={t('header.searchNotes')}
           >
@@ -334,10 +305,6 @@ const Header: React.FC<HeaderProps> = ({
           </div>
         ) : (
           <div className="flex items-center gap-1">
-              <button onClick={handleThemeToggle} className={`${iconButtonClass} ${enabledClass}`} title={t('header.toggleTheme')} aria-label={t('header.toggleTheme')}>
-                {theme === 'dark' ? <SunIcon className="w-5 h-5" /> : <MoonIcon className="w-5 h-5" />}
-              </button>
-              <div className="w-px h-5 bg-border-color mx-1"></div>
                <button onClick={onUndo} disabled={!canUndo} className={`${iconButtonClass} ${canUndo ? enabledClass : disabledClass}`} title={`${t('header.undo')} (⌘Z)`} aria-label={t('header.undo')}>
                   <UndoIcon className="w-5 h-5" />
               </button>
@@ -378,39 +345,11 @@ const Header: React.FC<HeaderProps> = ({
                   )}
                 </div>
               )}
-              <button onClick={onOpenAccount} className={`${iconButtonClass} ${enabledClass} relative`} title={t('header.account')} aria-label={t('header.account')}>
-                  <CloudIcon className="w-5 h-5" />
-                  {cloudStatus !== 'signed-out' && (
-                    <span
-                      aria-hidden="true"
-                      className={`absolute top-1.5 right-1.5 w-2 h-2 rounded-full ring-2 ring-primary ${
-                        cloudStatus === 'synced' ? 'bg-green-500'
-                        : cloudStatus === 'error' || cloudStatus === 'conflict' ? 'bg-amber-500'
-                        : 'bg-accent animate-pulse'
-                      }`}
-                    />
-                  )}
-              </button>
-              <button onClick={onOpenSettings} className={`${iconButtonClass} ${enabledClass}`} title={t('header.settings')} aria-label={t('header.settings')}>
-                  <SettingsIcon className="w-5 h-5" />
-              </button>
-               <button onClick={onShowHelp} className={`${iconButtonClass} ${enabledClass}`} title={`${t('header.help')} (?)`} aria-label={t('header.help')}>
-                  <HelpIcon className="w-5 h-5" />
-              </button>
           </div>
         )}
+        <AccountButton user={cloudUser} status={cloudStatus} onOpenAccount={onOpenAccount} onSignOut={onSignOut} onOpenSettings={onOpenSettings} onShowHelp={onShowHelp} theme={theme} onToggleTheme={handleThemeToggle} compact={isMobile} />
       </div>
     </header>
-    {isMobile && isMobileSearchOpen && (
-      <MobileSearchOverlay
-        query={searchQuery}
-        onQueryChange={onSearchQueryChange}
-        onClose={() => setIsMobileSearchOpen(false)}
-        results={results}
-        onResultClick={(id) => { onResultClick(id); setIsMobileSearchOpen(false); }}
-        inputRef={searchInputRef}
-      />
-    )}
     </>
   );
 };

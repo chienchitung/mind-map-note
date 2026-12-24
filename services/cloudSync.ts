@@ -8,6 +8,8 @@
 //                      trigger (at most one an hour, the latest 30)
 //   workspace_images   note images, one row per image, never deleted, so
 //                      any restored copy still finds its pictures
+//   voice_transcripts  voice-note transcripts, one row per note (the audio
+//                      itself stays on the device)
 //
 // The SDK is loaded on first use, so people who never sign in don't
 // download it.
@@ -285,6 +287,60 @@ export const downloadHistoryEntry = async (id: number): Promise<WorkspaceData | 
     const { data, error } = await client.from('workspace_history').select('data').eq('id', id).maybeSingle();
     throwIfError(error);
     return data ? (data.data as WorkspaceData) : null;
+};
+
+export interface CloudTranscriptMeta {
+    noteId: string;
+    recordedAt: number;
+}
+
+export interface CloudTranscript extends CloudTranscriptMeta {
+    transcript: string;
+    timestampedTranscript: string;
+}
+
+export const listCloudTranscripts = async (): Promise<CloudTranscriptMeta[]> => {
+    const client = await getClient();
+    const { data, error } = await client.from('voice_transcripts').select('note_id, recorded_at');
+    throwIfError(error);
+    return (data ?? []).map((row: { note_id: string; recorded_at: number | string }) => ({
+        noteId: row.note_id, recordedAt: Number(row.recorded_at),
+    }));
+};
+
+export const downloadTranscript = async (noteId: string): Promise<CloudTranscript | null> => {
+    const client = await getClient();
+    const { data, error } = await client
+        .from('voice_transcripts')
+        .select('note_id, recorded_at, transcript, timestamped_transcript')
+        .eq('note_id', noteId)
+        .maybeSingle();
+    throwIfError(error);
+    return data ? {
+        noteId: data.note_id, recordedAt: Number(data.recorded_at),
+        transcript: data.transcript, timestampedTranscript: data.timestamped_transcript,
+    } : null;
+};
+
+export const uploadTranscript = async (transcript: CloudTranscript, audioBytes: number): Promise<void> => {
+    const client = await getClient();
+    const { error } = await client.from('voice_transcripts').upsert({
+        note_id: transcript.noteId,
+        recorded_at: transcript.recordedAt,
+        transcript: transcript.transcript,
+        timestamped_transcript: transcript.timestampedTranscript,
+        audio_bytes: audioBytes,
+        device: deviceLabel(),
+        updated_at: new Date().toISOString(),
+    }, { onConflict: 'user_id,note_id' });
+    throwIfError(error);
+};
+
+export const deleteCloudTranscripts = async (noteIds: string[]): Promise<void> => {
+    if (noteIds.length === 0) return;
+    const client = await getClient();
+    const { error } = await client.from('voice_transcripts').delete().in('note_id', noteIds);
+    throwIfError(error);
 };
 
 // Image ids a workspace's notes refer to (`image://<id>`).

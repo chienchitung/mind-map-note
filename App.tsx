@@ -1284,6 +1284,7 @@ const App: React.FC = () => {
         errorMessage={cloudSync.errorMessage}
         onSignedIn={(user) => { void cloudSync.connect(user); }}
         onSignOut={cloudSync.signOut}
+        onDeleteAccount={cloudSync.deleteAccount}
         onBackupNow={cloudSync.backupNow}
         onRestoreFromCloud={cloudSync.restoreFromCloud}
         onRestoreFromHistory={cloudSync.restoreFromHistory}

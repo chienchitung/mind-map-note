@@ -6,7 +6,7 @@ import { SyncBase, makeSyncBase, mergeWorkspaces } from '../utils/workspaceMerge
 import {
     CloudConflictError, CloudMeta, CloudUser, WorkspaceData,
     deviceLabel, downloadHistoryEntry, downloadImages, downloadWorkspace, getCloudMeta, getCurrentUser,
-    hasSignedInBefore, referencedImageIds, signOut as cloudSignOut, uploadMissingImages, uploadWorkspace,
+    deleteAccount as cloudDeleteAccount, hasSignedInBefore, referencedImageIds, signOut as cloudSignOut, uploadMissingImages, uploadWorkspace,
 } from '../services/cloudSync';
 
 // What this device knows about its account's cloud copy: whose it is and
@@ -376,6 +376,33 @@ export const useCloudSync = ({ tree, notes, images, getSnapshot, onRestore }: Us
         }
     }, []);
 
+    const deleteAccount = useCallback(async (): Promise<boolean> => {
+        const currentUser = userRef.current;
+        if (!currentUser) return false;
+        // Stops auto-backup first, so nothing is saved again mid-delete.
+        userRef.current = null;
+        setStatus('syncing');
+        try {
+            await cloudDeleteAccount();
+        } catch (error) {
+            console.error('Account deletion failed:', error);
+            userRef.current = currentUser;
+            setErrorMessage(error instanceof Error ? error.message : String(error));
+            setStatus('error');
+            return false;
+        }
+        writeSyncState(null);
+        writeSyncBase(currentUser.id, null);
+        setUser(null);
+        setConflict(null);
+        setLastSyncedAt(null);
+        setErrorMessage(null);
+        lastUploadedJsonRef.current = null;
+        setMergedCopies(0);
+        setStatus('signed-out');
+        return true;
+    }, []);
+
     // Auto-backup: a few seconds after the last change.
     useEffect(() => {
         if (skipNextChangeRef.current) {
@@ -428,6 +455,7 @@ export const useCloudSync = ({ tree, notes, images, getSnapshot, onRestore }: Us
         errorMessage,
         connect,
         signOut,
+        deleteAccount,
         backupNow: () => upload(),
         keepThisDevice: () => upload(true),
         restoreFromCloud,

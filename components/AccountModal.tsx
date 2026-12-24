@@ -18,6 +18,7 @@ interface AccountModalProps {
     errorMessage: string | null;
     onSignedIn: (user: CloudUser) => void;
     onSignOut: () => Promise<void>;
+    onDeleteAccount: () => Promise<boolean>;
     onBackupNow: () => Promise<boolean>;
     onRestoreFromCloud: () => Promise<boolean>;
     onRestoreFromHistory: (id: number) => Promise<boolean>;
@@ -38,7 +39,7 @@ export const useCloudTimeFormatter = () => {
 
 const AccountModal: React.FC<AccountModalProps> = ({
     isOpen, onClose, user, status, lastSyncedAt, errorMessage,
-    onSignedIn, onSignOut, onBackupNow, onRestoreFromCloud, onRestoreFromHistory, onMessage, onExportBackup, onImportBackup,
+    onSignedIn, onSignOut, onDeleteAccount, onBackupNow, onRestoreFromCloud, onRestoreFromHistory, onMessage, onExportBackup, onImportBackup,
 }) => {
     const { t } = useTranslation();
     const formatTime = useCloudTimeFormatter();
@@ -50,6 +51,9 @@ const AccountModal: React.FC<AccountModalProps> = ({
     const [busy, setBusy] = useState(false);
     const [history, setHistory] = useState<CloudHistoryEntry[] | null>(null);
     const [isHistoryOpen, setIsHistoryOpen] = useState(false);
+    const [isDeleteOpen, setIsDeleteOpen] = useState(false);
+    const [deleteConfirm, setDeleteConfirm] = useState('');
+    const [deleting, setDeleting] = useState(false);
 
     useEffect(() => {
         if (!isOpen) return;
@@ -268,9 +272,62 @@ const AccountModal: React.FC<AccountModalProps> = ({
                                 )}
                             </div>
 
-                            <button type="button" onClick={() => { void onSignOut(); }} className="self-start text-sm font-medium text-text-secondary hover:text-red-500">
-                                {t('cloud.signOut')}
-                            </button>
+                            <div className="flex items-center justify-between gap-3">
+                                <button type="button" onClick={() => { void onSignOut(); }} className="text-sm font-medium text-text-secondary hover:text-text-main">
+                                    {t('cloud.signOut')}
+                                </button>
+                                {!isDeleteOpen && (
+                                    <button type="button" onClick={() => { setIsDeleteOpen(true); setDeleteConfirm(''); }} className="text-sm font-medium text-text-secondary hover:text-red-500">
+                                        {t('cloud.deleteAccount')}
+                                    </button>
+                                )}
+                            </div>
+
+                            {isDeleteOpen && (
+                                <form
+                                    className="space-y-3 p-4 rounded-2xl border border-red-500/40 bg-red-500/5"
+                                    onSubmit={async (event) => {
+                                        event.preventDefault();
+                                        if (deleteConfirm.trim().toLowerCase() !== user.email.toLowerCase() || deleting) return;
+                                        setDeleting(true);
+                                        const ok = await onDeleteAccount();
+                                        setDeleting(false);
+                                        if (ok) {
+                                            setIsDeleteOpen(false);
+                                            onMessage(t('cloud.deleteAccountDone'), 'success');
+                                        } else {
+                                            onMessage(t('cloud.deleteAccountFailed'), 'warning');
+                                        }
+                                    }}
+                                >
+                                    <p className="text-sm font-semibold text-red-600 dark:text-red-400">{t('cloud.deleteAccountTitle')}</p>
+                                    <p className="text-xs text-text-secondary leading-relaxed">{t('cloud.deleteAccountBody')}</p>
+                                    <label className="block text-xs text-text-secondary">
+                                        {t('cloud.deleteAccountTypeEmail', { email: user.email })}
+                                        <input
+                                            type="text"
+                                            value={deleteConfirm}
+                                            onChange={(event) => setDeleteConfirm(event.target.value)}
+                                            className={`${inputClass} mt-1.5`}
+                                            autoComplete="off"
+                                            spellCheck={false}
+                                            aria-label={t('cloud.deleteAccountTypeEmail', { email: user.email })}
+                                        />
+                                    </label>
+                                    <div className="flex gap-2 justify-end">
+                                        <button type="button" onClick={() => setIsDeleteOpen(false)} className="px-3.5 py-2 text-sm font-medium rounded-full text-text-secondary hover:bg-secondary" disabled={deleting}>
+                                            {t('common.cancel')}
+                                        </button>
+                                        <button
+                                            type="submit"
+                                            disabled={deleting || deleteConfirm.trim().toLowerCase() !== user.email.toLowerCase()}
+                                            className="px-3.5 py-2 text-sm font-medium rounded-full bg-red-600 text-white hover:bg-red-700 disabled:opacity-40 disabled:cursor-not-allowed"
+                                        >
+                                            {deleting ? t('cloud.deleteAccountWorking') : t('cloud.deleteAccountConfirm')}
+                                        </button>
+                                    </div>
+                                </form>
+                            )}
                         </>
                     )}
 

@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { CloudIcon, UserIcon, SettingsIcon, SunIcon, MoonIcon, HelpIcon, MoreIcon } from './icons';
 import Spinner from './Spinner';
+import UserAvatar from './UserAvatar';
 import { useTranslation } from '../contexts/LanguageContext';
 import type { CloudUser } from '../services/cloudSync';
 import type { CloudStatus } from '../hooks/useCloudSync';
@@ -64,13 +65,13 @@ const AccountButton: React.FC<AccountButtonProps> = ({
     trigger = (
       <button
         onClick={toggleMenu}
-        className="relative ml-1 w-8 h-8 rounded-full bg-accent text-white text-sm font-semibold flex items-center justify-center transition-transform duration-150 ease-apple active:scale-90"
+        className="relative ml-1 w-8 h-8 rounded-full text-sm transition-transform duration-150 ease-apple active:scale-90"
         title={user.email}
         aria-label={t('header.account')}
         aria-haspopup="menu"
         aria-expanded={isMenuOpen}
       >
-        {(user.name || user.email).slice(0, 1).toUpperCase()}
+        <UserAvatar user={user} className="w-8 h-8" />
         <span aria-hidden="true" className={`absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full ring-2 ring-primary ${dotClass}`} />
       </button>
     );

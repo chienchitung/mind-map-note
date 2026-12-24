@@ -115,7 +115,7 @@ const zh = {
   'settings.languageZh': '繁體中文',
   'settings.languageEn': 'English',
   'settings.aiPartnerSectionTitle': 'AI 學習夥伴',
-  'settings.aiPartnerDescription': '此應用程式的 AI 功能由 Google Gemini 提供。您的金鑰只會保存在「這台裝置的瀏覽器」裡，不會上傳到任何伺服器。',
+  'settings.aiPartnerDescription': '此應用程式的 AI 功能由 Google Gemini 提供。金鑰會保存在這台裝置的瀏覽器；登入帳號後也會存到您的帳號，換裝置登入就能直接使用。',
   'settings.geminiApiKeyLabel': 'Gemini API 金鑰',
   'settings.apiKeyPlaceholder': '貼上您的 API 金鑰...',
   'settings.reveal': '顯示',
@@ -123,14 +123,14 @@ const zh = {
   'settings.getGeminiKey': '還沒有金鑰？前往 Google AI Studio 免費取得 →',
   'settings.clearKey': '清除金鑰',
   'settings.voiceNoteSectionTitle': '語音筆記',
-  'settings.voiceNoteDescription': '語音轉錄功能由 Groq 提供。您的金鑰只會保存在「這台裝置的瀏覽器」裡，不會上傳到任何伺服器。每次生成筆記後，原始錄音與逐字稿會保存在側邊欄的「錄音」分頁中，可以在那裡下載或刪除。',
+  'settings.voiceNoteDescription': '語音轉錄功能由 Groq 提供。金鑰會保存在這台裝置的瀏覽器；登入帳號後也會存到您的帳號，換裝置登入就能直接使用。每次生成筆記後，原始錄音與逐字稿會保存在側邊欄的「錄音」分頁中，可以在那裡下載或刪除。',
   'settings.groqApiKeyLabel': 'Groq API 金鑰',
   'settings.getGroqKey': '還沒有金鑰？前往 Groq Console 免費取得 →',
   'settings.transcriptionLanguage': '轉錄語言',
   'settings.transcriptionLanguageDescription': '轉錄辨識錄音內容所用的語言，與上方的介面顯示語言無關——即使切換介面語言，也不會影響您實際說話的語言。「自動偵測」會先從錄音中有人說話的片段判斷語言，再用同一種語言轉錄整份錄音，中途的安靜時段不會讓語言被誤判；若判斷結果不對，可改為指定固定語言。',
   'settings.transcriptionLanguageAuto': '自動偵測',
   'settings.backupSectionTitle': '資料備份與還原',
-  'settings.backupDescription': '所有筆記都只保存在「這台裝置的瀏覽器」裡。建議定期匯出備份，換裝置或清除瀏覽器資料前也別忘了先備份。',
+  'settings.backupDescription': '筆記保存在這台裝置的瀏覽器；登入帳號後會自動備份到雲端。也可以另外匯出一份備份檔自己保存。',
   'settings.exportBackup': '匯出備份',
   'settings.importBackup': '匯入備份',
   'settings.storageTitle': '儲存空間使用量',
@@ -467,7 +467,7 @@ const zh = {
 ## 啟用 AI 功能
 - **AI 學習夥伴**：針對筆記內容問答、總結、出練習題，需要 Gemini API 金鑰。
 - **語音筆記**：錄音或上傳音檔後自動整理成筆記，需要 Groq 與 Gemini API 金鑰。
-- 兩種金鑰都可以免費取得，到右上角「設定」填入即可；金鑰只會存在這台裝置的瀏覽器裡。
+- 兩種金鑰都可以免費取得，到右上角「設定」填入即可；金鑰會存在這台裝置的瀏覽器，登入帳號後也會跟著帳號同步。
 
 > 現在，開始您的第一次思維導圖筆記之旅吧！
 `,
@@ -625,7 +625,7 @@ const en: Record<TranslationKey, string> = {
   'settings.languageZh': '繁體中文',
   'settings.languageEn': 'English',
   'settings.aiPartnerSectionTitle': 'AI Study Partner',
-  'settings.aiPartnerDescription': "This app's AI features are powered by Google Gemini. Your key is only stored in this device's browser — it's never uploaded to any server.",
+  'settings.aiPartnerDescription': "This app's AI features are powered by Google Gemini. Your key is stored in this device's browser and, once you sign in, in your account too, so it works on any device you sign in on.",
   'settings.geminiApiKeyLabel': 'Gemini API Key',
   'settings.apiKeyPlaceholder': 'Paste your API key...',
   'settings.reveal': 'Show',
@@ -633,14 +633,14 @@ const en: Record<TranslationKey, string> = {
   'settings.getGeminiKey': "Don't have a key yet? Get one free from Google AI Studio →",
   'settings.clearKey': 'Clear key',
   'settings.voiceNoteSectionTitle': 'Voice Note',
-  'settings.voiceNoteDescription': 'Voice transcription is powered by Groq. Your key is only stored in this device\'s browser — it\'s never uploaded to any server. After each note is generated, the original recording and transcript are saved in the "Recordings" tab in the sidebar, where you can download or delete them.',
+  'settings.voiceNoteDescription': 'Voice transcription is powered by Groq. Your key is stored in this device\'s browser and, once you sign in, in your account too, so it works on any device you sign in on. After each note is generated, the original recording and transcript are saved in the "Recordings" tab in the sidebar, where you can download or delete them.',
   'settings.groqApiKeyLabel': 'Groq API Key',
   'settings.getGroqKey': "Don't have a key yet? Get one free from Groq Console →",
   'settings.transcriptionLanguage': 'Transcription Language',
   'settings.transcriptionLanguageDescription': "The language used to recognize your recordings — independent from the interface language above, so switching the interface language never changes what language you're actually understood to be speaking. \"Auto-detect\" first identifies the language from a part of the recording where someone is speaking, then transcribes the whole recording in that language, so quiet stretches can't flip it to another language; if it picks the wrong one, pin a fixed language instead.",
   'settings.transcriptionLanguageAuto': 'Auto-detect',
   'settings.backupSectionTitle': 'Data Backup & Restore',
-  'settings.backupDescription': "All notes are only stored in this device's browser. We recommend exporting a backup regularly, and especially before switching devices or clearing browser data.",
+  'settings.backupDescription': "Notes are stored in this device's browser and, once you sign in, backed up to the cloud automatically. You can also export a backup file to keep yourself.",
   'settings.exportBackup': 'Export backup',
   'settings.importBackup': 'Import backup',
   'settings.storageTitle': 'Storage usage',
@@ -977,7 +977,7 @@ const en: Record<TranslationKey, string> = {
 ## Turn On AI Features
 - **AI study partner**: ask questions, get summaries or practice questions about your note. Needs a Gemini API key.
 - **Voice notes**: record or upload audio and get a structured note. Needs Groq and Gemini API keys.
-- Both keys are free to get. Add them in Settings (top right); they're stored only in this device's browser.
+- Both keys are free to get. Add them in Settings (top right); they're stored in this device's browser and follow your account once you sign in.
 
 > Now, start your first mind-map note!
 `,

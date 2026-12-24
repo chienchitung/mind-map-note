@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { CloudIcon, GoogleIcon, HistoryIcon, XIcon } from './icons';
 import Spinner from './Spinner';
 import BackupSection from './BackupSection';
+import UserAvatar from './UserAvatar';
 import { useTranslation } from '../contexts/LanguageContext';
 import {
     CloudHistoryEntry, CloudUser, authErrorKey, listCloudHistory, signInWithEmail, signInWithGoogle, signUpWithEmail,
@@ -209,9 +210,7 @@ const AccountModal: React.FC<AccountModalProps> = ({
                     ) : (
                         <>
                             <div className="flex items-center gap-3 p-3 rounded-2xl bg-secondary">
-                                <div className="w-10 h-10 rounded-full bg-accent text-white flex items-center justify-center text-base font-semibold flex-shrink-0">
-                                    {(user.name || user.email).slice(0, 1).toUpperCase()}
-                                </div>
+                                <UserAvatar user={user} className="w-10 h-10 text-base flex-shrink-0" />
                                 <div className="min-w-0">
                                     {user.name && <p className="text-sm font-medium text-text-main truncate">{user.name}</p>}
                                     <p className="text-xs text-text-secondary truncate">{user.email}</p>

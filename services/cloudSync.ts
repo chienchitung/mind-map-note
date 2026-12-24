@@ -10,6 +10,9 @@
 //                      any restored copy still finds its pictures
 //   voice_transcripts  voice-note transcripts, one row per note (the audio
 //                      itself stays on the device)
+//   user_settings      the account's own AI API keys and transcription
+//                      language, so they follow it to every device; kept
+//                      apart from workspaces so no history copy holds keys
 //
 // The SDK is loaded on first use, so people who never sign in don't
 // download it.
@@ -28,6 +31,8 @@ export interface CloudUser {
     id: string;
     email: string;
     name: string;
+    // Profile photo URL (from Google), if the account has one.
+    image: string;
 }
 
 export interface CloudMeta {
@@ -90,7 +95,7 @@ const setSignedInFlag = (on: boolean) => {
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const toUser = (user: any): CloudUser | null =>
-    user?.id ? { id: String(user.id), email: String(user.email ?? ''), name: String(user.name ?? '') } : null;
+    user?.id ? { id: String(user.id), email: String(user.email ?? ''), name: String(user.name ?? ''), image: String(user.image ?? '') } : null;
 
 export const getCurrentUser = async (): Promise<CloudUser | null> => {
     const client = await getClient();
@@ -340,6 +345,37 @@ export const deleteCloudTranscripts = async (noteIds: string[]): Promise<void> =
     if (noteIds.length === 0) return;
     const client = await getClient();
     const { error } = await client.from('voice_transcripts').delete().in('note_id', noteIds);
+    throwIfError(error);
+};
+
+export interface CloudSettings {
+    geminiApiKey: string;
+    groqApiKey: string;
+    transcriptionLanguage: string;
+    updatedAt: number;
+}
+
+export const getCloudSettings = async (): Promise<CloudSettings | null> => {
+    const client = await getClient();
+    const { data, error } = await client
+        .from('user_settings')
+        .select('gemini_api_key, groq_api_key, transcription_language, updated_at')
+        .maybeSingle();
+    throwIfError(error);
+    return data ? {
+        geminiApiKey: data.gemini_api_key, groqApiKey: data.groq_api_key,
+        transcriptionLanguage: data.transcription_language, updatedAt: Date.parse(data.updated_at),
+    } : null;
+};
+
+export const saveCloudSettings = async (settings: Omit<CloudSettings, 'updatedAt'>, changedAt: number): Promise<void> => {
+    const client = await getClient();
+    const { error } = await client.from('user_settings').upsert({
+        gemini_api_key: settings.geminiApiKey,
+        groq_api_key: settings.groqApiKey,
+        transcription_language: settings.transcriptionLanguage,
+        updated_at: new Date(changedAt).toISOString(),
+    }, { onConflict: 'user_id' });
     throwIfError(error);
 };
 

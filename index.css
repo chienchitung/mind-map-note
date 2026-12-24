@@ -295,16 +295,20 @@ body {
 }
 
 .rich-editor-content pre {
-  background-color: var(--color-secondary);
+  background-color: #1e2127;
+  color: #abb2bf;
   padding: 1em;
   border-radius: 12px;
   overflow-x: auto;
   margin-bottom: 1em;
-  border: 1px solid var(--color-border-color);
+  border: 1px solid #2c313a;
 }
 .rich-editor-content pre code {
   padding: 0;
   background-color: transparent;
+  color: inherit;
+  font-size: 0.875em;
+  line-height: 1.6;
 }
 
 .rich-editor-content .is-editor-empty:first-child::before {
@@ -470,16 +474,20 @@ body {
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
 }
 .markdown-preview pre {
-  background-color: var(--color-secondary);
+  background-color: #1e2127;
+  color: #abb2bf;
   padding: 1em;
   border-radius: 12px;
   overflow-x: auto;
   margin-bottom: 1em;
-  border: 1px solid var(--color-border-color);
+  border: 1px solid #2c313a;
 }
 .markdown-preview pre code {
   padding: 0;
   background-color: transparent;
+  color: inherit;
+  font-size: 0.875em;
+  line-height: 1.6;
 }
 .markdown-preview blockquote {
   border-left: 3px solid var(--color-accent);
@@ -750,4 +758,77 @@ body {
 }
 .chat-bubble img {
   max-width: 100%;
+}
+
+/* Code blocks (editor and preview): a dark panel whatever the app theme,
+   with a bar for the language and a copy button. Token colors follow the
+   One Dark palette, using highlight.js class names (lowlight). */
+.code-block {
+  margin-bottom: 1em;
+  border-radius: 12px;
+  overflow: hidden;
+  border: 1px solid #2c313a;
+  background-color: #1e2127;
+}
+.rich-editor-content .code-block pre,
+.markdown-preview .code-block pre {
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  padding-top: 0.75em;
+}
+.code-block-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5em;
+  padding: 0.35em 0.6em 0.35em 1em;
+  background-color: #282c34;
+  border-bottom: 1px solid #2c313a;
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", Inter, Arial, sans-serif;
+  font-size: 12px;
+  color: #9da5b4;
+  user-select: none;
+}
+.code-block-language {
+  appearance: none;
+  background: transparent url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='%239da5b4'%3E%3Cpath d='M5.3 7.3a1 1 0 011.4 0L10 10.6l3.3-3.3a1 1 0 111.4 1.4l-4 4a1 1 0 01-1.4 0l-4-4a1 1 0 010-1.4z'/%3E%3C/svg%3E") no-repeat right center / 14px;
+  color: #9da5b4;
+  border: 0;
+  padding: 0.15em 1.25em 0.15em 0;
+  font: inherit;
+  cursor: pointer;
+  outline: none;
+}
+.code-block-language:hover { color: #d7dae0; }
+.code-block-language option { background: #282c34; color: #d7dae0; }
+.code-block-language:disabled { cursor: default; background-image: none; padding-right: 0; }
+.code-block-copy {
+  color: #9da5b4;
+  padding: 0.2em 0.6em;
+  border-radius: 6px;
+  font: inherit;
+  transition: background-color 150ms, color 150ms;
+}
+.code-block-copy:hover { background-color: #3a3f4b; color: #d7dae0; }
+
+.hljs-comment, .hljs-quote { color: #7f848e; font-style: italic; }
+.hljs-keyword, .hljs-selector-tag, .hljs-doctag, .hljs-formula { color: #c678dd; }
+.hljs-section, .hljs-name, .hljs-selector-id, .hljs-deletion, .hljs-subst, .hljs-tag { color: #e06c75; }
+.hljs-literal { color: #56b6c2; }
+.hljs-string, .hljs-regexp, .hljs-addition, .hljs-attribute, .hljs-meta .hljs-string { color: #98c379; }
+.hljs-attr, .hljs-variable, .hljs-template-variable, .hljs-type, .hljs-selector-class,
+.hljs-selector-attr, .hljs-selector-pseudo, .hljs-number { color: #d19a66; }
+.hljs-symbol, .hljs-bullet, .hljs-link, .hljs-meta, .hljs-selector-id, .hljs-title { color: #61afef; }
+.hljs-built_in, .hljs-title.class_, .hljs-class .hljs-title { color: #e6c07b; }
+.hljs-params { color: #abb2bf; }
+.hljs-emphasis { font-style: italic; }
+.hljs-strong { font-weight: bold; }
+.hljs-link { text-decoration: underline; }
+
+@media print {
+  #print-only-content .code-block { border-color: #d2d2d7 !important; background: #f5f5f7 !important; }
+  #print-only-content .code-block-header { background: #ebebef !important; color: #6e6e73 !important; border-color: #d2d2d7 !important; }
+  #print-only-content .code-block-copy { display: none; }
+  #print-only-content .markdown-preview pre [class^="hljs-"] { color: #1d1d1f !important; }
 }

@@ -31,6 +31,8 @@ export interface CloudUser {
     id: string;
     email: string;
     name: string;
+    // Profile photo URL (from Google), if the account has one.
+    image: string;
 }
 
 export interface CloudMeta {
@@ -93,7 +95,7 @@ const setSignedInFlag = (on: boolean) => {
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const toUser = (user: any): CloudUser | null =>
-    user?.id ? { id: String(user.id), email: String(user.email ?? ''), name: String(user.name ?? '') } : null;
+    user?.id ? { id: String(user.id), email: String(user.email ?? ''), name: String(user.name ?? ''), image: String(user.image ?? '') } : null;
 
 export const getCurrentUser = async (): Promise<CloudUser | null> => {
     const client = await getClient();

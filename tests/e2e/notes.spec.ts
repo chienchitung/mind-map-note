@@ -192,3 +192,33 @@ test('outline and mind map show plain text, and an untouched edit keeps the Mark
   await page.waitForTimeout(1200);
   expect((await savedNotes(page))['大綱']).toBe(content);
 });
+
+// A save reaches other tabs as two events, the tree's and then the notes'.
+// A re-render in between once made this tab delete the notes just added.
+test('notes saved by another tab in quick succession are all kept', async ({ page }) => {
+  await expectSaved(page);
+  const added = await page.evaluate(async () => {
+    const task = () => new Promise<void>(resolve => { const c = new MessageChannel(); c.port1.onmessage = () => { c.port1.close(); resolve(); }; c.port2.postMessage(0); });
+    const save = (key: string, value: object) => {
+      localStorage.setItem(key, JSON.stringify(value));
+      window.dispatchEvent(new StorageEvent('storage', { key, storageArea: localStorage }));
+    };
+    const tree = JSON.parse(localStorage.getItem('mind-map-file-tree')!);
+    const notes = JSON.parse(localStorage.getItem('mind-map-notes-content')!);
+    const names: string[] = [];
+    for (let i = 0; i < 60; i++) {
+      const id = `other${i}`;
+      names.push(id);
+      tree[id] = { id, name: id, type: 'file', parentId: 'root', childrenIds: [], createdAt: 1, updatedAt: 1 };
+      tree.root = { ...tree.root, childrenIds: [...tree.root.childrenIds, id] };
+      notes[id] = id;
+      save('mind-map-file-tree', tree);
+      for (let n = 0; n < i % 4; n++) await task();
+      save('mind-map-notes-content', notes);
+      for (let n = 0; n < i % 5; n++) await task();
+    }
+    return names;
+  });
+  await expectSaved(page, Object.fromEntries(added.map(name => [name, name])));
+  await expect(page.locator('[data-node-row]', { hasText: 'other' })).toHaveCount(added.length);
+});

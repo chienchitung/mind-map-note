@@ -149,7 +149,9 @@ const shouldKeepVersion = (noteId: string, previous: string, next: string): bool
     return Date.now() - (lastVersionAt.get(noteId) ?? 0) > VERSION_INTERVAL_MS;
 };
 
-const getInitialFileSystem = () => {
+interface Workspace { tree: FileSystemTree; notes: NotesContent; images: Images }
+
+const getInitialFileSystem = (): Workspace => {
     const savedTree = localStorage.getItem(TREE_STORAGE_KEY);
     const savedNotes = localStorage.getItem(NOTES_STORAGE_KEY);
     const savedImages = localStorage.getItem(IMAGES_STORAGE_KEY);
@@ -208,18 +210,21 @@ const sameNode = (a: FileSystemNode | undefined, b: FileSystemNode | undefined) 
     a === b || JSON.stringify(a) === JSON.stringify(b);
 
 export const useFileSystem = () => {
-    const [{ tree, notes, images }, setState] = useState(getInitialFileSystem);
+    const [state, renderState] = useState(getInitialFileSystem);
+    const { tree, notes, images } = state;
+    // The latest state, ahead of rendering: every change goes through
+    // setState below, which updates it at once. Copying it from a render
+    // instead could set it back to an older state, and what another tab had
+    // just added then looked deleted here.
+    const latestStateRef = useRef(state);
+    const setState = useCallback((change: Workspace | ((previous: Workspace) => Workspace)) => {
+        latestStateRef.current = typeof change === 'function' ? change(latestStateRef.current) : change;
+        renderState(latestStateRef.current);
+    }, []);
     // Surfaced to the UI so a full storage quota doesn't fail silently —
     // without this, edits keep "working" on screen but stop persisting,
     // and the user only finds out after losing them on the next reload.
     const [storageError, setStorageError] = useState<string | null>(null);
-
-    // Keep a ref to the latest state so the unload flush (below) and the
-    // debounce timer always write the most current data, not a stale closure.
-    const latestStateRef = useRef({ tree, notes, images });
-    useEffect(() => {
-        latestStateRef.current = { tree, notes, images };
-    });
 
     // What storage held when this tab last saved or adopted it: `base` is
     // that tree and notes as this tab holds them, `raw` the stored strings,
@@ -272,13 +277,8 @@ export const useFileSystem = () => {
                 localStorage.removeItem(IMAGES_STORAGE_KEY);
                 if (cancelled) return;
                 const persisted = { ...stored, ...missing };
-                // Updated together, synchronously: a save that runs before
-                // React renders the merge must see the loaded images too, or
+                // Updated together: a save must see the loaded images too, or
                 // its diff would read every one of them as deleted.
-                latestStateRef.current = {
-                    ...latestStateRef.current,
-                    images: { ...persisted, ...latestStateRef.current.images },
-                };
                 persistedImagesRef.current = persisted;
                 setState(prev => ({ ...prev, images: { ...persisted, ...prev.images } }));
             } catch (error) {
@@ -287,7 +287,7 @@ export const useFileSystem = () => {
             }
         })();
         return () => { cancelled = true; };
-    }, []);
+    }, [setState]);
 
     const flushToStorage = useCallback(() => {
         if (isSavingStopped()) return;
@@ -302,7 +302,6 @@ export const useFileSystem = () => {
                 const base = syncBaseRef.current;
                 tree = mergeChanges(withTimestamps(JSON.parse(storedTreeRaw) as FileSystemTree), tree, base.tree, sameNode);
                 notes = mergeChanges(JSON.parse(storedNotesRaw) as NotesContent, notes, base.notes, sameNote);
-                latestStateRef.current = { ...latestStateRef.current, tree, notes };
                 setState(prev => ({ ...prev, tree, notes }));
             }
             const treeRaw = JSON.stringify(tree);
@@ -327,7 +326,7 @@ export const useFileSystem = () => {
                     : translate('app.storageSaveError')
             );
         }
-    }, [persistImageChanges]);
+    }, [persistImageChanges, setState]);
 
     // Debounce persistence so a burst of edits results in one write, not one per keystroke.
     useEffect(() => {
@@ -364,7 +363,6 @@ export const useFileSystem = () => {
                 const notes = mergeChanges(storedNotes, latestStateRef.current.notes, base.notes, sameNote);
                 syncBaseRef.current = { tree: storedTree, notes: storedNotes };
                 syncRawRef.current = { tree: savedTree, notes: savedNotes };
-                latestStateRef.current = { ...latestStateRef.current, tree, notes };
                 setState(prev => ({ ...prev, tree, notes }));
                 setExternalChange(prev => ({ version: prev.version + 1, previousNotes }));
             } catch (error) {
@@ -376,7 +374,6 @@ export const useFileSystem = () => {
                     if (newIds.length === 0) return;
                     const added: Images = {};
                     newIds.forEach(id => { added[id] = stored[id]; });
-                    latestStateRef.current = { ...latestStateRef.current, images: { ...latestStateRef.current.images, ...added } };
                     if (persistedImagesRef.current) persistedImagesRef.current = { ...persistedImagesRef.current, ...added };
                     setState(prev => ({ ...prev, images: { ...prev.images, ...added } }));
                 }).catch(error => console.error('Failed to load images saved by another tab', error));
@@ -384,18 +381,16 @@ export const useFileSystem = () => {
         };
         window.addEventListener('storage', handleStorage);
         return () => window.removeEventListener('storage', handleStorage);
-    }, []);
+    }, [setState]);
 
     // Synchronously writes one note's latest text — for a page that's about
     // to unload, where a state update would never get to render and persist.
     const saveNoteImmediately = useCallback((noteId: string, content: string) => {
         const current = latestStateRef.current;
         if (!current.tree[noteId] || current.notes[noteId] === content) return;
-        const tree = touch(current.tree, noteId);
-        latestStateRef.current = { ...current, tree, notes: { ...current.notes, [noteId]: content } };
+        setState({ ...current, tree: touch(current.tree, noteId), notes: { ...current.notes, [noteId]: content } });
         flushToStorage();
-        setState(prev => (prev.tree[noteId] ? { ...prev, tree: touch(prev.tree, noteId), notes: { ...prev.notes, [noteId]: content } } : prev));
-    }, [flushToStorage]);
+    }, [flushToStorage, setState]);
 
     const addImage = useCallback((dataUrl: string): string => {
         const id = generateId();
@@ -416,7 +411,7 @@ export const useFileSystem = () => {
             });
         }
         return id;
-    }, []);
+    }, [setState]);
 
     const createNode = useCallback((type: 'file' | 'folder', parentId: string | null = 'root') => {
         const id = generateId();
@@ -438,7 +433,7 @@ export const useFileSystem = () => {
             return { tree: newTree, notes: newNotes, images: prevState.images };
         });
         return id;
-    }, []);
+    }, [setState]);
 
     // `collectGarbage` defaults to false: App.tsx calls this on every typing
     // pause while the user is still actively editing the same note, and
@@ -477,7 +472,7 @@ export const useFileSystem = () => {
             const newTree = contentChanged ? touch(prevState.tree, noteId) : prevState.tree;
             return { tree: newTree, notes: newNotes, images: newImages };
         });
-    }, []);
+    }, [setState]);
 
     const renameNode = useCallback((nodeId: string, newName: string) => {
         if (!newName.trim()) return;
@@ -488,7 +483,7 @@ export const useFileSystem = () => {
             }
             return { ...prevState, tree: newTree };
         });
-    }, []);
+    }, [setState]);
 
     // Moves a node (and, implicitly, its whole subtree) to the trash: marks
     // it with a deletedAt timestamp and detaches it from its parent's
@@ -510,7 +505,7 @@ export const useFileSystem = () => {
 
             return { ...prevState, tree: newTree };
         });
-    }, []);
+    }, [setState]);
 
     // Brings a trashed node back: re-attaches it to its original parent's
     // childrenIds (or to root, if that parent no longer exists or is
@@ -534,14 +529,14 @@ export const useFileSystem = () => {
 
             return { ...prevState, tree: newTree };
         });
-    }, []);
+    }, [setState]);
 
     // Deletes a trashed node for good — same hard-delete behavior deleteNode
     // used to have directly, now reserved for an explicit "delete forever"
     // from the trash (or the expired-trash sweep below).
     const permanentlyDeleteNode = useCallback((nodeId: string) => {
         setState(prevState => (prevState.tree[nodeId] ? purgeNodesFromState(prevState, [nodeId]) : prevState));
-    }, []);
+    }, [setState]);
 
     // Sweeps anything that's been sitting in the trash past the retention
     // window and purges it for good. Runs once per app load — trashed
@@ -555,7 +550,7 @@ export const useFileSystem = () => {
                 .map(node => node.id);
             return expiredRootIds.length > 0 ? purgeNodesFromState(prevState, expiredRootIds) : prevState;
         });
-    }, []);
+    }, [setState]);
 
     // Moves (or reorders) a node. With no `beforeNodeId`, it's appended to the
     // end of the new parent's children — the original "move into this
@@ -609,7 +604,7 @@ export const useFileSystem = () => {
 
             return { ...prevState, tree: newTree };
         });
-    }, []);
+    }, [setState]);
 
     // Wholesale replace of the workspace, used to restore a backup. Callers
     // are responsible for confirming with the user first — this has no undo.
@@ -624,7 +619,7 @@ export const useFileSystem = () => {
             }
         });
         setState({ ...data, tree: withTimestamps(data.tree) });
-    }, []);
+    }, [setState]);
 
     return { tree, notes, images, externalChange, createNode, updateNote, saveNoteImmediately, renameNode, deleteNode, restoreNode, permanentlyDeleteNode, moveNode, addImage, restoreFromBackup, storageError, dismissStorageError: () => setStorageError(null) };
 };

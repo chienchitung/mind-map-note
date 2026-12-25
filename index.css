@@ -55,6 +55,10 @@
   font-display: swap;
   src: url('@fontsource/poppins/files/poppins-latin-600-normal.woff2') format('woff2');
 }
+.logo-tile {
+  border-radius: 25%;
+  background: linear-gradient(#2492ff, #0066d6);
+}
 .wordmark {
   font-family: Poppins, -apple-system, BlinkMacSystemFont, Arial, sans-serif;
   font-weight: 600;

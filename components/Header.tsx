@@ -131,8 +131,8 @@ const Header: React.FC<HeaderProps> = ({
           title={t('header.logoGoToFirstNote')}
           aria-label={t('header.logoGoToFirstNote')}
         >
-            <div className="w-7 h-7 rounded-[9px] bg-accent flex items-center justify-center flex-shrink-0">
-              <LogoIcon className="w-[18px] h-[18px] text-white" />
+            <div className="w-7 h-7 logo-tile flex-shrink-0">
+              <LogoIcon className="w-full h-full" />
             </div>
             <h1 className="wordmark hidden md:block text-[15px] md:text-base whitespace-nowrap tracking-tight leading-none">
               <span className="text-text-main">MindMap</span><span className="text-accent">Note</span>

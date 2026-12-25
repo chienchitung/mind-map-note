@@ -1,4 +1,5 @@
 import { test as base, expect, type Page } from '@playwright/test';
+import { FakeCloud } from './fakeCloud';
 
 export { expect };
 
@@ -8,6 +9,7 @@ export const test = base.extend<{ guard: void }>({
   guard: [async ({ context }, use) => {
     const errors: string[] = [];
     await guardContext(context, errors);
+    await new FakeCloud().connect(context);
     await use();
     expect(errors, 'uncaught errors on the page').toEqual([]);
   }, { auto: true }],
@@ -19,10 +21,29 @@ export const guardContext = async (context: import('@playwright/test').BrowserCo
   context.on('dialog', dialog => dialog.accept());
 };
 
+export const EMAIL = 'someone@example.com';
+export const PASSWORD = 'Cloud-test-12345';
+export const signInForm = (page: Page) => page.locator('main form');
+export const appReady = (page: Page) => expect(page.locator('.rich-editor-content p').first()).toBeVisible({ timeout: 20_000 });
+const submit = async (page: Page, email: string, password: string) => {
+  await page.locator('main input[type=email]').fill(email);
+  await page.locator('main input[type=password]').fill(password);
+  await signInForm(page).locator('button[type=submit]').click();
+};
+export const signIn = (page: Page, email = EMAIL, password = PASSWORD) => submit(page, email, password);
+export const signUp = async (page: Page, email = EMAIL) => {
+  await page.locator('main button:text-is("註冊")').click();
+  await submit(page, email, PASSWORD);
+};
+
+// Opens the app, creating an account first if this browser has none.
 export const openApp = async (page: Page) => {
   await page.goto('/');
-  await expect(page.locator('.rich-editor-content p').first()).toBeVisible();
+  await expect(signInForm(page).or(page.locator('header')).first()).toBeVisible();
+  if (await signInForm(page).isVisible()) await signUp(page);
+  await appReady(page);
 };
+export const openMenu = (page: Page) => page.locator('header button[aria-label="帳號與雲端同步"]').click();
 
 type NoteOptions = { content: string; daysAgo?: number };
 
@@ -44,7 +65,7 @@ export const importNotes = async (page: Page, notes: Record<string, string | Not
     notes: Object.fromEntries(entries.map(e => [e.id, e.content])),
     images,
   };
-  await page.locator('header button[aria-label="選單"]').click();
+  await openMenu(page);
   await page.locator('[role=menu] button:has-text("帳號與備份")').click();
   await page.locator('[aria-labelledby="account-title"] input[type=file]').setInputFiles({
     name: 'backup.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(backup)),

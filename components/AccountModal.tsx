@@ -1,24 +1,24 @@
 import React, { useEffect, useState } from 'react';
-import { CloudIcon, GoogleIcon, HistoryIcon, XIcon } from './icons';
+import { CloudIcon, HistoryIcon, XIcon } from './icons';
 import Spinner from './Spinner';
 import BackupSection from './BackupSection';
 import UserAvatar from './UserAvatar';
 import { useTranslation } from '../contexts/LanguageContext';
 import {
-    CloudHistoryEntry, CloudUser, authErrorKey, listCloudHistory, signInWithEmail, signInWithGoogle, signUpWithEmail,
+    CloudHistoryEntry, CloudUser, listCloudHistory,
 } from '../services/cloudSync';
 import { CloudStatus } from '../hooks/useCloudSync';
 
 interface AccountModalProps {
     isOpen: boolean;
     onClose: () => void;
-    user: CloudUser | null;
+    user: CloudUser;
     status: CloudStatus;
     lastSyncedAt: string | null;
     errorMessage: string | null;
-    onSignedIn: (user: CloudUser) => void;
-    onSignOut: () => Promise<void>;
-    onDeleteAccount: () => Promise<boolean>;
+    onSignOut: () => void;
+    // null: the user backed out of it.
+    onDeleteAccount: () => Promise<boolean | null>;
     onBackupNow: () => Promise<boolean>;
     onRestoreFromCloud: () => Promise<boolean>;
     onRestoreFromHistory: (id: number) => Promise<boolean>;
@@ -27,7 +27,7 @@ interface AccountModalProps {
     onImportBackup: (file: File) => void;
 }
 
-const inputClass = 'w-full px-3.5 py-2.5 text-sm rounded-xl bg-secondary border border-border-color/70 text-text-main placeholder:text-text-secondary/70 focus:outline-none focus:ring-2 focus:ring-accent/40';
+export const inputClass = 'w-full px-3.5 py-2.5 text-sm rounded-xl bg-secondary border border-border-color/70 text-text-main placeholder:text-text-secondary/70 focus:outline-none focus:ring-2 focus:ring-accent/40';
 
 export const useCloudTimeFormatter = () => {
     const { language } = useTranslation();
@@ -39,16 +39,10 @@ export const useCloudTimeFormatter = () => {
 
 const AccountModal: React.FC<AccountModalProps> = ({
     isOpen, onClose, user, status, lastSyncedAt, errorMessage,
-    onSignedIn, onSignOut, onDeleteAccount, onBackupNow, onRestoreFromCloud, onRestoreFromHistory, onMessage, onExportBackup, onImportBackup,
+    onSignOut, onDeleteAccount, onBackupNow, onRestoreFromCloud, onRestoreFromHistory, onMessage, onExportBackup, onImportBackup,
 }) => {
     const { t } = useTranslation();
     const formatTime = useCloudTimeFormatter();
-    const [mode, setMode] = useState<'sign-in' | 'sign-up'>('sign-in');
-    const [email, setEmail] = useState('');
-    const [password, setPassword] = useState('');
-    const [name, setName] = useState('');
-    const [formError, setFormError] = useState<string | null>(null);
-    const [busy, setBusy] = useState(false);
     const [history, setHistory] = useState<CloudHistoryEntry[] | null>(null);
     const [isHistoryOpen, setIsHistoryOpen] = useState(false);
     const [isDeleteOpen, setIsDeleteOpen] = useState(false);
@@ -66,52 +60,10 @@ const AccountModal: React.FC<AccountModalProps> = ({
         if (!isOpen) {
             setIsHistoryOpen(false);
             setHistory(null);
-            setFormError(null);
-            setPassword('');
         }
     }, [isOpen]);
 
     if (!isOpen) return null;
-
-    const describeAuthError = (error: unknown) => {
-        const key = authErrorKey(error);
-        if (key) return t(key as Parameters<typeof t>[0]);
-        const message = error instanceof Error ? error.message : String(error);
-        return t('cloud.errorGeneric', { message });
-    };
-
-    const handleSubmit = async (event: React.FormEvent) => {
-        event.preventDefault();
-        setFormError(null);
-        if (mode === 'sign-up' && password.length < 8) {
-            setFormError(t('cloud.errorWeakPassword'));
-            return;
-        }
-        setBusy(true);
-        try {
-            const signedIn = mode === 'sign-up'
-                ? await signUpWithEmail(email.trim(), password, name.trim() || email.split('@')[0])
-                : await signInWithEmail(email.trim(), password);
-            if (!signedIn) throw new Error(t('cloud.errorNoSession'));
-            setPassword('');
-            onSignedIn(signedIn);
-        } catch (error) {
-            setFormError(describeAuthError(error));
-        } finally {
-            setBusy(false);
-        }
-    };
-
-    const handleGoogle = async () => {
-        setFormError(null);
-        setBusy(true);
-        try {
-            await signInWithGoogle();
-        } catch (error) {
-            setFormError(describeAuthError(error));
-            setBusy(false);
-        }
-    };
 
     const handleBackupNow = async () => {
         const ok = await onBackupNow();
@@ -152,7 +104,6 @@ const AccountModal: React.FC<AccountModalProps> = ({
 
     const working = status === 'syncing' || status === 'checking';
     const statusText: Record<CloudStatus, string> = {
-        'signed-out': '',
         checking: t('cloud.statusChecking'),
         synced: t('cloud.statusSynced'),
         pending: t('cloud.statusPending'),
@@ -173,46 +124,11 @@ const AccountModal: React.FC<AccountModalProps> = ({
                     <div className="pr-8 flex items-center gap-2">
                         <CloudIcon className="w-5 h-5 text-accent" />
                         <h2 id="account-title" className="text-xl font-semibold text-text-main tracking-tight">
-                            {user ? t('cloud.accountTitle') : mode === 'sign-up' ? t('cloud.signUpTitle') : t('cloud.signInTitle')}
+                            {t('cloud.accountTitle')}
                         </h2>
                     </div>
 
-                    {!user ? (
-                        <>
-                            <p className="text-sm text-text-secondary leading-relaxed">{t('cloud.signInIntro')}</p>
-                            <button
-                                type="button"
-                                onClick={handleGoogle}
-                                disabled={busy}
-                                className="w-full flex items-center justify-center gap-3 px-4 py-2.5 text-sm font-medium rounded-xl border border-border-color bg-primary hover:bg-secondary text-text-main transition-colors duration-150 ease-apple disabled:opacity-50"
-                            >
-                                <GoogleIcon className="w-5 h-5" />
-                                {t('cloud.continueWithGoogle')}
-                            </button>
-                            <div className="flex items-center gap-3 text-xs text-text-secondary">
-                                <span className="h-px flex-1 bg-border-color" />{t('cloud.or')}<span className="h-px flex-1 bg-border-color" />
-                            </div>
-                            <form onSubmit={handleSubmit} className="flex flex-col gap-3">
-                                {mode === 'sign-up' && (
-                                    <input className={inputClass} type="text" autoComplete="name" placeholder={t('cloud.namePlaceholder')} value={name} onChange={e => setName(e.target.value)} aria-label={t('cloud.namePlaceholder')} />
-                                )}
-                                <input className={inputClass} type="email" required autoComplete="email" placeholder={t('cloud.emailPlaceholder')} value={email} onChange={e => setEmail(e.target.value)} aria-label={t('cloud.emailPlaceholder')} />
-                                <input className={inputClass} type="password" required autoComplete={mode === 'sign-up' ? 'new-password' : 'current-password'} placeholder={mode === 'sign-up' ? t('cloud.newPasswordPlaceholder') : t('cloud.passwordPlaceholder')} value={password} onChange={e => setPassword(e.target.value)} aria-label={t('cloud.passwordPlaceholder')} />
-                                {formError && <p className="text-sm text-amber-600 dark:text-amber-400" role="alert">{formError}</p>}
-                                <button type="submit" disabled={busy} className="w-full flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-medium rounded-xl bg-accent text-white hover:opacity-90 transition-opacity duration-150 ease-apple disabled:opacity-50">
-                                    {busy && <Spinner className="w-4 h-4" />}
-                                    {mode === 'sign-up' ? t('cloud.signUp') : t('cloud.signIn')}
-                                </button>
-                            </form>
-                            <p className="text-sm text-text-secondary text-center">
-                                {mode === 'sign-up' ? t('cloud.haveAccount') : t('cloud.noAccount')}{' '}
-                                <button type="button" className="text-accent font-medium hover:underline" onClick={() => { setMode(mode === 'sign-up' ? 'sign-in' : 'sign-up'); setFormError(null); }}>
-                                    {mode === 'sign-up' ? t('cloud.signIn') : t('cloud.signUp')}
-                                </button>
-                            </p>
-                        </>
-                    ) : (
-                        <>
+                    <>
                             <div className="flex items-center gap-3 p-3 rounded-2xl bg-secondary">
                                 <UserAvatar user={user} className="w-10 h-10 text-base flex-shrink-0" />
                                 <div className="min-w-0">
@@ -273,7 +189,7 @@ const AccountModal: React.FC<AccountModalProps> = ({
                             </div>
 
                             <div className="flex items-center justify-between gap-3">
-                                <button type="button" onClick={() => { void onSignOut(); }} className="text-sm font-medium text-text-secondary hover:text-text-main">
+                                <button type="button" onClick={() => { onSignOut(); }} className="text-sm font-medium text-text-secondary hover:text-text-main">
                                     {t('cloud.signOut')}
                                 </button>
                                 {!isDeleteOpen && (
@@ -292,12 +208,7 @@ const AccountModal: React.FC<AccountModalProps> = ({
                                         setDeleting(true);
                                         const ok = await onDeleteAccount();
                                         setDeleting(false);
-                                        if (ok) {
-                                            setIsDeleteOpen(false);
-                                            onMessage(t('cloud.deleteAccountDone'), 'success');
-                                        } else {
-                                            onMessage(t('cloud.deleteAccountFailed'), 'warning');
-                                        }
+                                        if (ok === false) onMessage(t('cloud.deleteAccountFailed'), 'warning');
                                     }}
                                 >
                                     <p className="text-sm font-semibold text-red-600 dark:text-red-400">{t('cloud.deleteAccountTitle')}</p>
@@ -328,8 +239,7 @@ const AccountModal: React.FC<AccountModalProps> = ({
                                     </div>
                                 </form>
                             )}
-                        </>
-                    )}
+                    </>
 
                     <div className="h-px bg-border-color" />
                     <BackupSection onExportBackup={onExportBackup} onImportBackup={onImportBackup} />

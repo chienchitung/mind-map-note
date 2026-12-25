@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { isSavingStopped } from '../services/localData';
 
 function useLocalStorage<T>(key: string, initialValue: T): [T, (value: T | ((val: T) => T)) => void] {
   const [storedValue, setStoredValue] = useState<T>(() => {
@@ -18,7 +19,7 @@ function useLocalStorage<T>(key: string, initialValue: T): [T, (value: T | ((val
     try {
       const valueToStore = value instanceof Function ? value(storedValue) : value;
       setStoredValue(valueToStore);
-      if (typeof window !== 'undefined') {
+      if (typeof window !== 'undefined' && !isSavingStopped()) {
         window.localStorage.setItem(key, JSON.stringify(valueToStore));
       }
     } catch (error) {

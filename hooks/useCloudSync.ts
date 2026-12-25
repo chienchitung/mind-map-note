@@ -6,8 +6,9 @@ import { SyncBase, makeSyncBase, mergeWorkspaces } from '../utils/workspaceMerge
 import {
     CloudConflictError, CloudMeta, CloudUser, WorkspaceData,
     deviceLabel, downloadHistoryEntry, downloadImages, downloadWorkspace, getCloudMeta, getCurrentUser,
-    deleteAccount as cloudDeleteAccount, hasSignedInBefore, referencedImageIds, signOut as cloudSignOut, uploadMissingImages, uploadWorkspace,
+    deleteAccount as cloudDeleteAccount, referencedImageIds, uploadMissingImages, uploadWorkspace,
 } from '../services/cloudSync';
+import { isSavingStopped, writeDeviceUser } from '../services/localData';
 
 // What this device knows about its account's cloud copy: whose it is and
 // the cloud copy's timestamp when this device last saved or restored it.
@@ -34,6 +35,7 @@ const readSyncState = (): SyncState | null => {
 };
 
 const writeSyncState = (state: SyncState | null) => {
+    if (isSavingStopped()) return;
     try {
         if (state) localStorage.setItem(SYNC_STATE_KEY, JSON.stringify(state));
         else localStorage.removeItem(SYNC_STATE_KEY);
@@ -55,6 +57,7 @@ const readSyncBase = (userId: string): SyncBase | null => {
 };
 
 const writeSyncBase = (userId: string, data: WorkspaceData | null) => {
+    if (isSavingStopped()) return;
     try {
         if (data) localStorage.setItem(SYNC_BASE_KEY, JSON.stringify({ userId, base: makeSyncBase(data) }));
         else localStorage.removeItem(SYNC_BASE_KEY);
@@ -63,8 +66,10 @@ const writeSyncBase = (userId: string, data: WorkspaceData | null) => {
     }
 };
 
+// Whose notes this device holds, if they were ever synced to an account.
+export const deviceDataOwner = (): string | null => readSyncState()?.userId ?? null;
+
 export type CloudStatus =
-    | 'signed-out'
     | 'checking'   // reading the session or the cloud copy
     | 'synced'     // the cloud copy matches this device
     | 'pending'    // changes waiting for the auto-backup delay
@@ -77,6 +82,7 @@ export type CloudStatus =
 export type CloudConflictReason = 'first-link' | 'newer';
 
 interface UseCloudSyncOptions {
+    signedInUser: CloudUser;
     tree: FileSystemTree;
     notes: NotesContent;
     images: Images;
@@ -84,6 +90,8 @@ interface UseCloudSyncOptions {
     getSnapshot: () => { tree: FileSystemTree; notes: NotesContent; images: Images };
     // Replaces the workspace (the caller keeps versions of what's replaced).
     onRestore: (data: { tree: FileSystemTree; notes: NotesContent; images: Images }) => void;
+    // The server says this device is no longer signed in.
+    onSessionEnded: () => void;
 }
 
 // A device that has only the untouched welcome note (a new browser or an
@@ -97,9 +105,11 @@ const isUntouchedStarter = (snapshot: { tree: FileSystemTree; notes: NotesConten
     return content === '' || Object.values(translations).some(language => language['app.welcomeNote'].trim() === content);
 };
 
-export const useCloudSync = ({ tree, notes, images, getSnapshot, onRestore }: UseCloudSyncOptions) => {
-    const [user, setUser] = useState<CloudUser | null>(null);
-    const [status, setStatus] = useState<CloudStatus>(hasSignedInBefore() ? 'checking' : 'signed-out');
+export const useCloudSync = ({ signedInUser: initialUser, tree, notes, images, getSnapshot, onRestore, onSessionEnded }: UseCloudSyncOptions) => {
+    // May be known only from last time, so the app works before (or without)
+    // reaching the server; userRef is set once the session is confirmed.
+    const [user, setUser] = useState<CloudUser>(initialUser);
+    const [status, setStatus] = useState<CloudStatus>('checking');
     const [conflict, setConflict] = useState<{ reason: CloudConflictReason; meta: CloudMeta } | null>(null);
     const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(null);
     const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -312,6 +322,7 @@ export const useCloudSync = ({ tree, notes, images, getSnapshot, onRestore }: Us
     const connect = useCallback(async (signedInUser: CloudUser) => {
         userRef.current = signedInUser;
         setUser(signedInUser);
+        writeDeviceUser(signedInUser);
         setStatus('checking');
         try {
             const meta = await getCloudMeta();
@@ -345,36 +356,48 @@ export const useCloudSync = ({ tree, notes, images, getSnapshot, onRestore }: Us
         }
     }, [upload, enterConflict, getSnapshot, restoreFromCloud, mergeWithCloud]);
 
+    const confirmingRef = useRef(false);
+    const confirmSession = useCallback(async () => {
+        if (confirmingRef.current || userRef.current) return;
+        confirmingRef.current = true;
+        try {
+            const currentUser = await getCurrentUser();
+            if (!currentUser) {
+                onSessionEnded();
+            } else if (currentUser.id !== initialUser.id) {
+                // Another account's session: the sign-in page sorts out
+                // whose notes these are.
+                writeDeviceUser(null);
+                window.location.reload();
+            } else {
+                await connect(currentUser);
+            }
+        } catch (error) {
+            console.error('Failed to read the session:', error);
+            setErrorMessage(error instanceof Error ? error.message : String(error));
+            setStatus('error');
+        } finally {
+            confirmingRef.current = false;
+        }
+    }, [connect, onSessionEnded, initialUser.id]);
     useEffect(() => {
-        if (!hasSignedInBefore()) return;
-        let cancelled = false;
-        getCurrentUser()
-            .then(currentUser => {
-                if (cancelled) return;
-                if (currentUser) void connect(currentUser);
-                else setStatus('signed-out');
-            })
-            .catch(error => {
-                console.error('Failed to read the session:', error);
-                if (!cancelled) setStatus('error');
-            });
-        return () => { cancelled = true; };
+        void confirmSession();
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
 
-    const signOut = useCallback(async () => {
-        try {
-            await cloudSignOut();
-        } finally {
-            userRef.current = null;
-            setUser(null);
-            setConflict(null);
-            setLastSyncedAt(null);
-            lastUploadedJsonRef.current = null;
-            setMergedCopies(0);
-            setStatus('signed-out');
+    // Before signing out: saves whatever isn't in the cloud yet. True only
+    // if the cloud now has exactly what this device has.
+    const saveEverything = useCallback(async (): Promise<boolean> => {
+        const giveUpAt = Date.now() + 20000;
+        while (userRef.current && Date.now() < giveUpAt) {
+            if (statusRef.current === 'conflict') return false;
+            const saved = await upload();
+            if (saved && snapshotWorkspace().json === lastUploadedJsonRef.current) return true;
+            await new Promise(resolve => setTimeout(resolve, 300));
+            if (statusRef.current === 'error') return false;
         }
-    }, []);
+        return false;
+    }, [upload, snapshotWorkspace]);
 
     const deleteAccount = useCallback(async (): Promise<boolean> => {
         const currentUser = userRef.current;
@@ -391,15 +414,6 @@ export const useCloudSync = ({ tree, notes, images, getSnapshot, onRestore }: Us
             setStatus('error');
             return false;
         }
-        writeSyncState(null);
-        writeSyncBase(currentUser.id, null);
-        setUser(null);
-        setConflict(null);
-        setLastSyncedAt(null);
-        setErrorMessage(null);
-        lastUploadedJsonRef.current = null;
-        setMergedCopies(0);
-        setStatus('signed-out');
         return true;
     }, []);
 
@@ -421,7 +435,11 @@ export const useCloudSync = ({ tree, notes, images, getSnapshot, onRestore }: Us
     // device saved meanwhile, and retries a failed backup.
     useEffect(() => {
         const check = () => {
-            if (document.visibilityState !== 'visible' || !userRef.current) return;
+            if (document.visibilityState !== 'visible') return;
+            if (!userRef.current) {
+                void confirmSession();
+                return;
+            }
             const current = statusRef.current;
             if (current === 'error') {
                 void upload();
@@ -445,7 +463,7 @@ export const useCloudSync = ({ tree, notes, images, getSnapshot, onRestore }: Us
             document.removeEventListener('visibilitychange', check);
             window.removeEventListener('online', check);
         };
-    }, [upload, enterConflict]);
+    }, [upload, confirmSession]);
 
     return {
         user,
@@ -453,8 +471,7 @@ export const useCloudSync = ({ tree, notes, images, getSnapshot, onRestore }: Us
         conflict,
         lastSyncedAt,
         errorMessage,
-        connect,
-        signOut,
+        saveEverything,
         deleteAccount,
         backupNow: () => upload(),
         keepThisDevice: () => upload(true),

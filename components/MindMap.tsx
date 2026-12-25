@@ -735,7 +735,12 @@ const MindMap = forwardRef<MindMapHandle, MindMapProps>(({ data, layout, onNodeU
       setSelectedNodeId(nodeId);
       setEditingNodeId(nodeId); 
     };
-  const handleInputCommit = (newName: string) => { if (editingNodeId) { onNodeUpdate(editingNodeId, newName); setEditingNodeId(null); } };
+  // Left unchanged, the node keeps its Markdown (the box shows plain text).
+  const handleInputCommit = (newName: string) => {
+    if (!editingNodeId) return;
+    if (newName !== inputRef.current?.defaultValue) onNodeUpdate(editingNodeId, newName);
+    setEditingNodeId(null);
+  };
   const handleInputBlur = (event: React.FocusEvent<HTMLTextAreaElement>) => handleInputCommit(event.target.value);
   const handleInputKeyDown = (event: React.KeyboardEvent<HTMLTextAreaElement>) => { if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); handleInputCommit(event.currentTarget.value); } else if (event.key === 'Escape') { setEditingNodeId(null); }};
   

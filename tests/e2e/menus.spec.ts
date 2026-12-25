@@ -1,5 +1,5 @@
 import { readFile } from 'node:fs/promises';
-import { test, expect, openApp, importNotes, noteRow, markdown, openNote, editMode } from './helpers';
+import { test, expect, openApp, importNotes, openMenu, noteRow, markdown, openNote, editMode } from './helpers';
 
 test('search palette', async ({ page }) => {
   await openApp(page);
@@ -39,7 +39,7 @@ test('menu: theme, settings, help, backup download', async ({ page }) => {
   await openApp(page);
   await importNotes(page, { 備份我: '# 備份我' });
   const choose = async (item: string) => {
-    await page.locator('header button[aria-label="選單"]').click();
+    await openMenu(page);
     await page.locator(`[role=menu] button:has-text("${item}")`).click();
   };
   await choose('深色模式');

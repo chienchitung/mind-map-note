@@ -1,4 +1,5 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
+import type { DriveAudioControls } from '../hooks/useDriveAudio';
 import { ExportIcon, TrashIcon, ChatbotIcon } from './icons';
 import type { StoredVoiceRecording, VoiceRecordingSummary } from '../services/voiceRecordingStorage';
 import { extensionForMimeType } from '../services/groqTranscriptionService';
@@ -10,6 +11,7 @@ interface VoiceRecordingsPanelProps {
   voiceRecordingsBytes: number | null;
   // null while the initial storage read is still in flight.
   voiceRecordings: VoiceRecordingSummary[] | null;
+  driveAudio: DriveAudioControls;
   // The full record (audio and whole transcript), read only for a download.
   onGetVoiceRecording: (noteId: string) => Promise<StoredVoiceRecording | undefined>;
   onDeleteVoiceRecording: (noteId: string) => Promise<void>;
@@ -24,19 +26,20 @@ interface VoiceRecordingsPanelProps {
 
 const formatMB = (bytes: number): string => `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 
-// A stored recording's segments are downloaded as a single file — same
+// A stored recording's segments are read as a single file — same
 // "concatenate only when there's more than one" approach used elsewhere,
 // since these are always plain audio (video is never persisted here).
 // Uses the note's own display name (as shown in the sidebar) as the
 // filename when it's still known; falls back to the old noteId-based name
 // for a recording whose note has since been deleted/is otherwise unnamed.
-const downloadStoredAudio = (recording: StoredVoiceRecording, noteTitle: string | undefined) => {
-  const mimeType = recording.segments[0]?.type || 'audio/webm';
-  const blob = recording.segments.length === 1
+const audioBlob = (recording: StoredVoiceRecording): Blob => (
+  recording.segments.length === 1
     ? recording.segments[0]
-    : new Blob(recording.segments, { type: mimeType });
-  const baseName = sanitizeFilename(noteTitle || `voice-note-${recording.noteId}`);
-  downloadBlob(blob, `${baseName}.${extensionForMimeType(mimeType)}`);
+    : new Blob(recording.segments, { type: recording.segments[0]?.type || 'audio/webm' })
+);
+const downloadAudio = (blob: Blob, noteId: string, noteTitle: string | undefined) => {
+  const baseName = sanitizeFilename(noteTitle || `voice-note-${noteId}`);
+  downloadBlob(blob, `${baseName}.${extensionForMimeType(blob.type)}`);
 };
 
 // Prefers the `[MM:SS] text` timestamped format; recordings saved before
@@ -54,6 +57,7 @@ const downloadTranscript = (recording: StoredVoiceRecording, noteTitle: string |
 const VoiceRecordingsPanel: React.FC<VoiceRecordingsPanelProps> = ({
   voiceRecordingsBytes,
   voiceRecordings: recordings,
+  driveAudio,
   onGetVoiceRecording,
   onDeleteVoiceRecording,
   onRegenerateVoiceNote,
@@ -64,14 +68,47 @@ const VoiceRecordingsPanel: React.FC<VoiceRecordingsPanelProps> = ({
   const { t } = useTranslation();
 
   const handleDelete = async (noteId: string) => {
-    if (!confirm(t('voiceRecordings.deleteConfirm'))) return;
+    if (!confirm(isLinked ? t('drive.deleteConfirm') : t('voiceRecordings.deleteConfirm'))) return;
     await onDeleteVoiceRecording(noteId);
   };
 
   const handleClearAll = () => {
-    if (!confirm(t('voiceRecordings.clearAllConfirm'))) return;
+    if (!confirm(isLinked ? t('drive.clearAllConfirm') : t('voiceRecordings.clearAllConfirm'))) return;
     onClearVoiceRecordings();
   };
+
+  // Loads Google's script ahead of the click that needs it.
+  const needsGoogle = driveAudio.status !== 'ready' && driveAudio.status !== 'working';
+  const { prepare } = driveAudio;
+  useEffect(() => { if (needsGoogle) prepare().catch(() => { /* tried again on the click */ }); }, [needsGoogle, prepare]);
+
+  const [player, setPlayer] = useState<{ noteId: string; url: string } | null>(null);
+  useEffect(() => () => { if (player) URL.revokeObjectURL(player.url); }, [player]);
+  const [loadingAudio, setLoadingAudio] = useState<string | null>(null);
+
+  // From this browser if it's here, otherwise from Google Drive.
+  const withAudio = async (recording: VoiceRecordingSummary, use: (blob: Blob) => void) => {
+    setLoadingAudio(recording.noteId);
+    try {
+      const stored = recording.hasAudio ? await onGetVoiceRecording(recording.noteId) : undefined;
+      const blob = stored?.segments.length ? audioBlob(stored) : await driveAudio.getAudio(recording);
+      if (blob) use(blob);
+    } catch (error) {
+      console.error('Failed to read voice recording:', error);
+    } finally {
+      setLoadingAudio(null);
+    }
+  };
+
+  const driveText = {
+    undecided: t('drive.stateBrowser'),
+    browser: t('drive.stateBrowser'),
+    reconnect: t('drive.stateReconnect', { email: driveAudio.email }),
+    ready: t('drive.stateReady', { email: driveAudio.email }),
+    working: t('drive.stateWorking', { email: driveAudio.email }),
+    error: t('drive.stateError', { email: driveAudio.email }),
+  }[driveAudio.status];
+  const isLinked = driveAudio.status !== 'undecided' && driveAudio.status !== 'browser';
 
   const handleDownload = async (
     noteId: string,
@@ -96,6 +133,23 @@ const VoiceRecordingsPanel: React.FC<VoiceRecordingsPanelProps> = ({
           </span>
         </div>
 
+        <div className="px-3 py-2.5 mb-3 rounded-xl border border-border-color text-xs leading-relaxed" data-drive-status={driveAudio.status}>
+          <p>{driveText}</p>
+          {driveAudio.error && <p className="mt-1 text-amber-600 dark:text-amber-400" role="alert">{t(`drive.error.${driveAudio.error}`)}</p>}
+          <div className="flex flex-wrap gap-x-3 gap-y-1 mt-1.5">
+            {needsGoogle && (
+              <button type="button" className="text-accent font-medium hover:underline" onClick={() => { void (driveAudio.status === 'error' ? driveAudio.sync() : driveAudio.connect()); }}>
+                {driveAudio.status === 'error' ? t('drive.retry') : isLinked ? t('drive.reconnect') : t('drive.connect')}
+              </button>
+            )}
+            {isLinked && (
+              <button type="button" className="hover:underline" onClick={() => { if (confirm(t('drive.disconnectConfirm'))) driveAudio.keepInBrowser(); }}>
+                {t('drive.disconnect')}
+              </button>
+            )}
+          </div>
+        </div>
+
         {recordings === null ? (
           <p className="text-xs text-text-secondary px-1">{t('common.loading')}</p>
         ) : recordings.length === 0 ? (
@@ -106,6 +160,7 @@ const VoiceRecordingsPanel: React.FC<VoiceRecordingsPanelProps> = ({
           <div className="space-y-2">
             {recordings.map(rec => {
               const title = getNoteTitle(rec.noteId);
+              const inDrive = driveAudio.isSaved(rec);
               return (
                 // content-visibility skips laying out cards scrolled out of
                 // view, so a long list opens as fast as a short one.
@@ -125,7 +180,26 @@ const VoiceRecordingsPanel: React.FC<VoiceRecordingsPanelProps> = ({
                   {rec.transcriptPreview && (
                     <p className="text-xs text-text-secondary line-clamp-3 mb-2 leading-relaxed">{rec.transcriptPreview}</p>
                   )}
+                  {(rec.hasAudio || inDrive) && (
+                    <p className="text-xs text-text-secondary mb-2">
+                      {inDrive ? t('drive.inDrive') : t('drive.inBrowser')}
+                    </p>
+                  )}
+                  {player?.noteId === rec.noteId && (
+                    <audio controls autoPlay src={player.url} className="w-full h-9 mb-2" />
+                  )}
                   <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+                    {(rec.hasAudio || inDrive) && player?.noteId !== rec.noteId && (
+                      <button
+                        type="button"
+                        disabled={loadingAudio !== null}
+                        onClick={() => withAudio(rec, blob => setPlayer({ noteId: rec.noteId, url: URL.createObjectURL(blob) }))}
+                        className="inline-flex items-center gap-1 text-xs text-accent hover:underline disabled:opacity-50"
+                      >
+                        <span aria-hidden="true">▶</span>
+                        {loadingAudio === rec.noteId ? t('common.loading') : t('voiceRecordings.play')}
+                      </button>
+                    )}
                     <button
                       type="button"
                       onClick={() => onRegenerateVoiceNote(rec.noteId)}
@@ -135,10 +209,11 @@ const VoiceRecordingsPanel: React.FC<VoiceRecordingsPanelProps> = ({
                       <ChatbotIcon className="w-3.5 h-3.5" />
                       {t('voiceRecordings.regenerate')}
                     </button>
-                    {rec.hasAudio && (
+                    {(rec.hasAudio || inDrive) && (
                       <button
                         type="button"
-                        onClick={() => handleDownload(rec.noteId, title, downloadStoredAudio)}
+                        disabled={loadingAudio !== null}
+                        onClick={() => withAudio(rec, blob => downloadAudio(blob, rec.noteId, title))}
                         className="inline-flex items-center gap-1 text-xs text-accent hover:underline"
                       >
                         <ExportIcon className="w-3.5 h-3.5" />

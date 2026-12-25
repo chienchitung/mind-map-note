@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { FileSystemTree, MindMapNode } from '../types';
 import FileExplorer from './FileExplorer';
 import OutlineView from './OutlineView';
+import type { DriveAudioControls } from '../hooks/useDriveAudio';
 import VoiceRecordingsPanel from './VoiceRecordingsPanel';
 import TrashPanel from './TrashPanel';
 import useLocalStorage from '../hooks/useLocalStorage';
@@ -28,6 +29,7 @@ interface SidebarProps {
   onOutlineNodeClick: (lineNumber: number) => void;
   voiceRecordingsBytes: number | null;
   voiceRecordings: VoiceRecordingSummary[] | null;
+  driveAudio: DriveAudioControls;
   onGetVoiceRecording: (noteId: string) => Promise<StoredVoiceRecording | undefined>;
   onDeleteVoiceRecording: (noteId: string) => Promise<void>;
   onRegenerateVoiceNote: (noteId: string) => void;
@@ -58,6 +60,7 @@ const Sidebar: React.FC<SidebarProps> = ({
   onOutlineNodeClick,
   voiceRecordingsBytes,
   voiceRecordings,
+  driveAudio,
   onGetVoiceRecording,
   onDeleteVoiceRecording,
   onRegenerateVoiceNote,
@@ -249,6 +252,7 @@ const Sidebar: React.FC<SidebarProps> = ({
           <VoiceRecordingsPanel
             voiceRecordingsBytes={voiceRecordingsBytes}
             voiceRecordings={voiceRecordings}
+            driveAudio={driveAudio}
             onGetVoiceRecording={onGetVoiceRecording}
             onDeleteVoiceRecording={onDeleteVoiceRecording}
             onRegenerateVoiceNote={onRegenerateVoiceNote}

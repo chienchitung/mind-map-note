@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import type { Page } from '@playwright/test';
-import { test, expect, openApp, importNotes, savedNotes, openNote, noteRow, editMode, markdown, richText } from './helpers';
+import { test, expect, openApp, importNotes, openMenu, savedNotes, openNote, noteRow, editMode, markdown, richText } from './helpers';
 
 // The worst thing this app could do is save one note's text into another,
 // or lose what was typed. These try to make it happen.
@@ -157,7 +157,7 @@ test('an image taken out of a note is cleaned up on leaving the note', async ({ 
   const text = `# 圖\n\n${'這篇筆記夠長，刪掉圖片只算小修改。'.repeat(20)}`;
   await importNotes(page, { 圖: text, 別篇: '# 別篇\n\n![圖](image://pic2)' }, { pic1: pixel, pic2: pixel });
   const imageIds = async () => {
-    await page.locator('header button[aria-label="選單"]').click();
+    await openMenu(page);
     await page.locator('[role=menu] button:has-text("帳號與備份")').click();
     const download = page.waitForEvent('download');
     await page.locator('button:has-text("匯出備份")').click();
@@ -175,4 +175,20 @@ test('an image taken out of a note is cleaned up on leaving the note', async ({ 
   await openNote(page, '別篇');
   await page.waitForTimeout(SAVE_DELAY);
   expect(await imageIds()).toEqual(['pic2']);
+});
+
+test('outline and mind map show plain text, and an untouched edit keeps the Markdown', async ({ page }) => {
+  const content = '# 標題\n\n- \\[9/19\\] 說書的**發展**歷程\n- 其他';
+  await importNotes(page, { 大綱: content });
+  await openNote(page, '大綱');
+  await page.locator('button:text-is("大綱")').click();
+  await expect(page.locator('.outline-view').getByText('[9/19] 說書的發展歷程', { exact: true })).toBeVisible();
+  await page.keyboard.press('Control+3');
+  const node = page.locator('foreignObject, .node').getByText('[9/19] 說書的發展歷程', { exact: true }).first();
+  await node.dblclick();
+  await expect(page.locator('foreignObject textarea')).toBeVisible();
+  await page.locator('foreignObject textarea').press('Enter');
+  await expect(page.locator('foreignObject textarea')).toHaveCount(0);
+  await page.waitForTimeout(1200);
+  expect((await savedNotes(page))['大綱']).toBe(content);
 });

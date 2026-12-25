@@ -1,6 +1,9 @@
 import React, { useState, useMemo, useEffect, useRef, useCallback, Suspense, lazy } from 'react';
 import { flushSync } from 'react-dom';
 import { ViewMode, MindMapLayout, FileSystemTree, NotesContent, Images } from './types';
+import { getVoiceRecordingSummaries, VoiceRecordingSummary } from './services/voiceRecordingStorage';
+import { CloudUser, listCloudTranscripts, signOut as cloudSignOut } from './services/cloudSync';
+import { clearDeviceData, isSavingStopped, leaveToSignIn } from './services/localData';
 import { useHistory } from './hooks/useHistory';
 import { useFileSystem } from './hooks/useFileSystem';
 import useLocalStorage from './hooks/useLocalStorage';
@@ -20,9 +23,11 @@ import { saveNoteVersion } from './services/noteVersionStorage';
 import Sidebar from './components/Sidebar';
 import type { ChatMessage } from './components/AIPanel';
 import SettingsModal from './components/SettingsModal';
+import DrivePromptModal from './components/DrivePromptModal';
 import AccountModal from './components/AccountModal';
 import CloudConflictModal from './components/CloudConflictModal';
 import { useCloudSync } from './hooks/useCloudSync';
+import { useDriveAudio } from './hooks/useDriveAudio';
 import { useTranscriptSync } from './hooks/useTranscriptSync';
 import { useSettingsSync, markSettingsChanged } from './hooks/useSettingsSync';
 import SearchPalette from './components/SearchPalette';
@@ -85,11 +90,18 @@ const useDebounce = <T,>(value: T, delay: number): T => {
 };
 
 
-const BACKUP_REMINDER_AFTER_DAYS = 14;
-const BACKUP_REMINDER_AFTER_MS = BACKUP_REMINDER_AFTER_DAYS * 24 * 60 * 60 * 1000;
-const BACKUP_REMINDER_SNOOZE_MS = 7 * 24 * 60 * 60 * 1000;
+// Whether the cloud has every voice-note transcript this device has.
+const transcriptsSaved = async (recordings: VoiceRecordingSummary[]): Promise<boolean> => {
+  if (recordings.every(recording => !recording.transcriptPreview)) return true;
+  try {
+    const cloud = new Map((await listCloudTranscripts()).map(entry => [entry.noteId, entry.recordedAt]));
+    return recordings.every(({ noteId, createdAt, transcriptPreview }) => !transcriptPreview || (cloud.get(noteId) ?? -1) >= createdAt);
+  } catch {
+    return false;
+  }
+};
 
-const App: React.FC = () => {
+const App: React.FC<{ signedInUser: CloudUser }> = ({ signedInUser }) => {
   const { t, language } = useTranslation();
   const { tree, notes, images, externalChange, createNode, updateNote, saveNoteImmediately, renameNode, deleteNode, restoreNode, permanentlyDeleteNode, moveNode, addImage, restoreFromBackup, storageError, dismissStorageError } = useFileSystem();
   
@@ -292,12 +304,6 @@ const App: React.FC = () => {
   const [isHelpModalOpen, setIsHelpModalOpen] = useState(false);
   const [isVersionHistoryOpen, setIsVersionHistoryOpen] = useState(false);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
-  // Notes exist only in this browser, so nudge toward a backup once there's
-  // real content and none has been exported for a while.
-  const [lastBackupAt, setLastBackupAt] = useLocalStorage<number | null>('mind-map-last-backup-at', null);
-  const [firstUsedAt, setFirstUsedAt] = useLocalStorage<number | null>('mind-map-first-used-at', null);
-  const [backupReminderSnoozedUntil, setBackupReminderSnoozedUntil] = useLocalStorage<number>('mind-map-backup-reminder-snoozed-until', 0);
-  const [showBackupReminder, setShowBackupReminder] = useState(false);
   const [apiKey, setApiKey] = useLocalStorage<string>('gemini-api-key', '');
   const [groqApiKey, setGroqApiKey] = useLocalStorage<string>('groq-api-key', '');
   const [transcriptionLanguage, setTranscriptionLanguage] = useLocalStorage<TranscriptionLanguage>(TRANSCRIPTION_LANGUAGE_STORAGE_KEY, 'auto');
@@ -636,29 +642,7 @@ const App: React.FC = () => {
     return () => window.removeEventListener('afterprint', cleanup);
   }, [folderPrintOverride]);
 
-  useEffect(() => {
-    if (firstUsedAt === null) {
-      setFirstUsedAt(Date.now());
-      return;
-    }
-    const now = Date.now();
-    const noteCount = Object.values(tree).filter(node => node.type === 'file' && !node.deletedAt).length;
-    if (noteCount < 2) return;
-    if (now - (lastBackupAt ?? firstUsedAt) < BACKUP_REMINDER_AFTER_MS) return;
-    if (now < backupReminderSnoozedUntil) return;
-    const timer = setTimeout(() => setShowBackupReminder(true), 3000);
-    return () => clearTimeout(timer);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  const snoozeBackupReminder = () => {
-    setShowBackupReminder(false);
-    setBackupReminderSnoozedUntil(Date.now() + BACKUP_REMINDER_SNOOZE_MS);
-  };
-
   const handleExportBackup = () => {
-    setLastBackupAt(Date.now());
-    setShowBackupReminder(false);
     // Include the active note's latest keystrokes even if the typing-pause
     // debounce hasn't flushed them into `notes` yet.
     const notesToExport = getNotesForExport();
@@ -709,7 +693,68 @@ const App: React.FC = () => {
       : snapshot.notes;
     return { tree: snapshot.tree, notes: notesWithTyping, images: snapshot.images };
   }, []);
-  const cloudSync = useCloudSync({ tree, notes, images, getSnapshot: getCloudSnapshot, onRestore: restoreWorkspace });
+  const handleSessionEnded = useCallback(() => leaveToSignIn('expired'), []);
+  const cloudSync = useCloudSync({ signedInUser, tree, notes, images, getSnapshot: getCloudSnapshot, onRestore: restoreWorkspace, onSessionEnded: handleSessionEnded });
+  const isSigningOutRef = useRef(false);
+  // Audio that is only on this device would be gone for good: asks first.
+  const confirmLosingAudio = async (recordings: VoiceRecordingSummary[]): Promise<boolean> => {
+    await driveAudio.sync();
+    const count = recordings.filter(recording => recording.hasAudio && !driveAudio.isSaved(recording)).length;
+    return count === 0 || window.confirm(t('cloud.signOutAudioConfirm', { count }));
+  };
+  // Signing out leaves nothing of the account's on this device. What only
+  // exists here (unsaved notes, audio) is asked about first.
+  const handleSignOut = async () => {
+    if (isSigningOutRef.current) return;
+    if (voiceNotePipeline.state.stage !== 'idle') {
+      setActionMessage({ text: t('cloud.signOutVoiceBusy'), variant: 'warning' });
+      return;
+    }
+    isSigningOutRef.current = true;
+    try {
+      const recordings = await getVoiceRecordingSummaries();
+      setActionMessage({ text: t('cloud.signOutWorking'), variant: 'success' });
+      if (!await confirmLosingAudio(recordings)) {
+        setActionMessage(null);
+        return;
+      }
+      if (!(await cloudSync.saveEverything() && await transcriptsSaved(recordings)) && !window.confirm(t('cloud.signOutUnsavedConfirm'))) {
+        setActionMessage(null);
+        return;
+      }
+      await cloudSignOut();
+      await clearDeviceData();
+      leaveToSignIn('signedOut');
+    } catch (error) {
+      console.error('Sign-out failed:', error);
+      // Still signed in if the server couldn't be reached. Past that point
+      // the page has to go, as nothing is saved any more.
+      if (isSavingStopped()) leaveToSignIn('clearFailed');
+      else setActionMessage({ text: t('cloud.signOutFailed'), variant: 'warning' });
+    } finally {
+      isSigningOutRef.current = false;
+    }
+  };
+  // null: the user changed their mind.
+  const handleDeleteAccount = async (): Promise<boolean | null> => {
+    try {
+      if (!await confirmLosingAudio(await getVoiceRecordingSummaries())) return null;
+    } catch (error) {
+      console.error('Failed to read voice recordings:', error);
+      return false;
+    }
+    const deleted = await cloudSync.deleteAccount();
+    if (deleted) {
+      try {
+        await clearDeviceData();
+        leaveToSignIn('deleted');
+      } catch (error) {
+        console.error('Clearing this device failed:', error);
+        leaveToSignIn('clearFailed');
+      }
+    }
+    return deleted;
+  };
   const [isAccountOpen, setIsAccountOpen] = useState(false);
   const localNoteCount = useMemo(
     () => Object.values(tree).filter(node => node.type === 'file' && !node.deletedAt).length,
@@ -821,6 +866,14 @@ const App: React.FC = () => {
     tree,
     refreshRecordings: voiceRecordingsStorage.refreshRecordings,
   });
+
+  const driveAudio = useDriveAudio({
+    user: cloudSync.user,
+    recordings: voiceRecordingsStorage.recordings,
+    getNoteTitle: (noteId) => tree[noteId]?.name,
+  });
+  const [isDrivePromptClosed, setIsDrivePromptClosed] = useState(false);
+  const [isDriveReminderClosed, setIsDriveReminderClosed] = useState(false);
 
   // Creates a new note from the AI-generated Markdown once the record →
   // transcribe → generate pipeline finishes, naming it after the note's own
@@ -1112,6 +1165,7 @@ const App: React.FC = () => {
       onOutlineNodeClick={handleOutlineNodeClick}
       voiceRecordingsBytes={voiceRecordingsStorage.totalBytes}
       voiceRecordings={voiceRecordingsStorage.recordings}
+      driveAudio={driveAudio}
       onGetVoiceRecording={voiceRecordingsStorage.getRecording}
       onRegenerateVoiceNote={handleRegenerateVoiceNote}
       onDeleteVoiceRecording={async (noteId) => {
@@ -1150,6 +1204,8 @@ const App: React.FC = () => {
     </Suspense>
   );
 
+  const showDriveReminder = driveAudio.status === 'reconnect' && driveAudio.unsavedCount > 0 && !isDriveReminderClosed;
+
   const mobileHeader = (
     <MobileHeader
       title={activeNoteId ? activeNoteName : 'MindMapNote'}
@@ -1185,12 +1241,11 @@ const App: React.FC = () => {
           user={cloudSync.user}
           status={cloudSync.status}
           onOpenAccount={() => setIsAccountOpen(true)}
-          onSignOut={cloudSync.signOut}
+          onSignOut={() => { void handleSignOut(); }}
           onOpenSettings={() => setIsSettingsOpen(true)}
           onShowHelp={() => setIsHelpModalOpen(true)}
           theme={theme}
           onToggleTheme={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
-          compact
         />
       )}
     />
@@ -1225,7 +1280,7 @@ const App: React.FC = () => {
         onOpenAccount={() => setIsAccountOpen(true)}
         cloudStatus={cloudSync.status}
         cloudUser={cloudSync.user}
-        onSignOut={cloudSync.signOut}
+        onSignOut={() => { void handleSignOut(); }}
         onToggleSidebar={toggleSidebar}
         onLogoClick={handleLogoClick}
       />
@@ -1391,9 +1446,8 @@ const App: React.FC = () => {
         status={cloudSync.status}
         lastSyncedAt={cloudSync.lastSyncedAt}
         errorMessage={cloudSync.errorMessage}
-        onSignedIn={(user) => { void cloudSync.connect(user); }}
-        onSignOut={cloudSync.signOut}
-        onDeleteAccount={cloudSync.deleteAccount}
+        onSignOut={() => { void handleSignOut(); }}
+        onDeleteAccount={handleDeleteAccount}
         onBackupNow={cloudSync.backupNow}
         onRestoreFromCloud={cloudSync.restoreFromCloud}
         onRestoreFromHistory={cloudSync.restoreFromHistory}
@@ -1401,6 +1455,10 @@ const App: React.FC = () => {
         onExportBackup={handleExportBackup}
         onImportBackup={(file) => { setIsAccountOpen(false); handleImportBackup(file); }}
       />
+      {driveAudio.status === 'undecided' && driveAudio.unsavedCount > 0 && !isDrivePromptClosed && !cloudSync.conflict
+        && voiceNotePipeline.state.stage === 'idle' && (
+        <DrivePromptModal drive={driveAudio} onClose={() => setIsDrivePromptClosed(true)} />
+      )}
       {cloudSync.conflict && (
         <CloudConflictModal
           reason={cloudSync.conflict.reason}
@@ -1448,21 +1506,21 @@ const App: React.FC = () => {
           stackedAboveVoicePill={!isVoiceNoteModalOpen && voiceNotePipeline.state.stage !== 'idle'}
         />
       )}
-      {(actionMessage || storageError || cloudSync.mergedCopies > 0 || (showBackupReminder && !cloudSync.user)) && (
+      {(actionMessage || storageError || cloudSync.mergedCopies > 0 || showDriveReminder) && (
         <div className="toast-stack fixed bottom-4 left-1/2 -translate-x-1/2 z-[60] w-[calc(100%-2rem)] max-w-md flex flex-col gap-2">
           {actionMessage && (
             <Toast message={actionMessage.text} variant={actionMessage.variant} onDismiss={() => setActionMessage(null)} />
           )}
+          {showDriveReminder && (
+            <Toast
+              message={t('drive.reminder', { count: driveAudio.unsavedCount })}
+              action={{ label: t('drive.reconnect'), onClick: () => { void driveAudio.connect(); } }}
+              onDismiss={() => setIsDriveReminderClosed(true)}
+            />
+          )}
           {storageError && <Toast message={storageError} onDismiss={dismissStorageError} />}
           {cloudSync.mergedCopies > 0 && (
             <Toast message={t('cloud.mergedCopies', { count: cloudSync.mergedCopies })} variant="warning" onDismiss={cloudSync.dismissMergedCopies} />
-          )}
-          {showBackupReminder && !cloudSync.user && (
-            <Toast
-              message={t('app.backupReminder', { days: BACKUP_REMINDER_AFTER_DAYS })}
-              action={{ label: t('app.backupReminderAction'), onClick: handleExportBackup }}
-              onDismiss={snoozeBackupReminder}
-            />
           )}
         </div>
       )}

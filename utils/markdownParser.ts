@@ -7,16 +7,26 @@ import { MindMapNode } from '../types';
  * running them through a Markdown renderer. Bold must be stripped before
  * italic so a leftover single `*`/`_` from an already-consumed `**`/`__`
  * pair isn't mistaken for italic markup.
+ * Backslash escapes (\[10/1\] → [10/1]) and the characters the formatted
+ * editor saves as entities (&lt;) become what they stand for; escaped marks
+ * and code are set aside first, so they're never taken for markup.
  */
 export const stripInlineMarkdown = (text: string): string => {
+  const literals: string[] = [];
+  const setAside = (literal: string) => `\uE000${literals.push(literal) - 1}\uE001`;
   return text
+    .replace(/`([^`]+?)`|\\([!-/:-@[-`{-~])/g, (_match, code?: string, escaped?: string) => setAside(code ?? escaped ?? ''))
     .replace(/\*\*(.+?)\*\*/g, '$1')
     .replace(/__(.+?)__/g, '$1')
     .replace(/~~(.+?)~~/g, '$1')
-    .replace(/`([^`]+?)`/g, '$1')
     .replace(/\*(.+?)\*/g, '$1')
     .replace(/(?<![A-Za-z0-9])_(.+?)_(?![A-Za-z0-9])/g, '$1')
-    .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1');
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+    .replace(/&nbsp;/g, ' ')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&amp;/g, '&')
+    .replace(/\uE000(\d+)\uE001/g, (_match, index: string) => literals[Number(index)]);
 };
 
 /**

@@ -17,6 +17,11 @@ const KEYS: Record<string, string[]> = {
   user_settings: ['user_id'],
 };
 
+// What the database fills in for columns left out.
+const DEFAULTS: Record<string, Row> = {
+  user_settings: { gemini_api_key: '', groq_api_key: '', transcription_language: 'auto', theme: '' },
+};
+
 const base64url = (value: object) => Buffer.from(JSON.stringify(value)).toString('base64url');
 
 export class FakeCloud {
@@ -167,7 +172,7 @@ export class FakeCloud {
         const body = request.postDataJSON() as Row | Row[];
         const saved: Row[] = [];
         for (const item of Array.isArray(body) ? body : [body]) {
-          const row = { updated_at: this.now(), ...item, user_id: userId };
+          const row = { ...DEFAULTS[table], updated_at: this.now(), ...item, user_id: userId };
           const existing = this.tables[table].find(other => KEYS[table].every(key => other[key] === (row as Row)[key]));
           if (!existing) {
             this.tables[table].push(row);

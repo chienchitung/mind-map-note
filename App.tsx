@@ -7,7 +7,7 @@ import { clearDeviceData, isSavingStopped, leaveToSignIn } from './services/loca
 import { useHistory } from './hooks/useHistory';
 import { useFileSystem } from './hooks/useFileSystem';
 import useLocalStorage from './hooks/useLocalStorage';
-import { useTheme } from './hooks/useTheme';
+import { useTheme, type ThemeChoice } from './hooks/useTheme';
 import { useIsMobile } from './hooks/useMediaQuery';
 import { useVoiceNotePipeline, VoiceRecordingData } from './hooks/useVoiceNotePipeline';
 import { useVoiceRecordingsStorage } from './hooks/useVoiceRecordingsStorage';
@@ -29,7 +29,7 @@ import CloudConflictModal from './components/CloudConflictModal';
 import { useCloudSync } from './hooks/useCloudSync';
 import { useDriveAudio } from './hooks/useDriveAudio';
 import { useTranscriptSync } from './hooks/useTranscriptSync';
-import { useSettingsSync, markSettingsChanged } from './hooks/useSettingsSync';
+import { useSettingsSync, markSettingsChanged, markThemeChanged } from './hooks/useSettingsSync';
 import SearchPalette from './components/SearchPalette';
 import { markdownToPlainText } from './utils/markdownToPlainText';
 import Toast from './components/Toast';
@@ -273,6 +273,7 @@ const App: React.FC<{ signedInUser: CloudUser; busyRef: React.RefObject<boolean>
   const [viewMode, setViewMode] = useLocalStorage<ViewMode>('mind-map-view-mode', ViewMode.Editor);
   const [mindMapLayout, setMindMapLayout] = useLocalStorage<MindMapLayout>('mind-map-layout', MindMapLayout.MindMap);
   const { theme, themeChoice, setThemeChoice } = useTheme();
+  const chooseTheme = (choice: ThemeChoice) => { markThemeChanged(); setThemeChoice(choice); };
   // Non-null while a folder-wide PDF export is in flight — see
   // handleExportFolderPDF. Swaps #print-only-content's source over to the
   // combined document for the duration of the print, then clears itself.
@@ -858,6 +859,8 @@ const App: React.FC<{ signedInUser: CloudUser; busyRef: React.RefObject<boolean>
       setGroqApiKey(settings.groqApiKey);
       setTranscriptionLanguage(settings.transcriptionLanguage);
     },
+    themeChoice,
+    applyTheme: setThemeChoice,
   });
   useTranscriptSync({
     user: cloudSync.user,
@@ -1249,7 +1252,7 @@ const App: React.FC<{ signedInUser: CloudUser; busyRef: React.RefObject<boolean>
           onOpenSettings={() => setIsSettingsOpen(true)}
           onShowHelp={() => setIsHelpModalOpen(true)}
           theme={theme}
-          onToggleTheme={() => setThemeChoice(theme === 'dark' ? 'light' : 'dark')}
+          onToggleTheme={() => chooseTheme(theme === 'dark' ? 'light' : 'dark')}
         />
       )}
     />
@@ -1290,7 +1293,7 @@ const App: React.FC<{ signedInUser: CloudUser; busyRef: React.RefObject<boolean>
         onShowHelp={() => setIsHelpModalOpen(true)}
         activeNoteId={activeNoteId}
         theme={theme}
-        onThemeChange={setThemeChoice}
+        onThemeChange={chooseTheme}
         onToggleAIPanel={handleToggleAIPanel}
         isAILoading={isAILoading && !isAIPanelOpen}
         isAIPanelOpen={isAIPanelOpen}
@@ -1500,7 +1503,7 @@ const App: React.FC<{ signedInUser: CloudUser; busyRef: React.RefObject<boolean>
         isOpen={isSettingsOpen}
         onClose={() => setIsSettingsOpen(false)}
         themeChoice={themeChoice}
-        onThemeChange={setThemeChoice}
+        onThemeChange={chooseTheme}
         apiKey={apiKey}
         onSaveApiKey={(value) => { if (value !== apiKey) markSettingsChanged(); setApiKey(value); }}
         groqApiKey={groqApiKey}

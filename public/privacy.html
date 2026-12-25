@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>隱私權政策 · MindMapNote</title>
+<link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+<style>
+  :root { color-scheme: light dark; --text: #1d1d1f; --soft: #6e6e73; --bg: #fff; --line: #e3e3e6; --accent: #0066cc; }
+  @media (prefers-color-scheme: dark) { :root { --text: #f5f5f7; --soft: #a1a1a6; --bg: #1c1c1e; --line: #3a3a3c; --accent: #4da3ff; } }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.75 -apple-system, BlinkMacSystemFont, "PingFang TC", "Noto Sans TC", "Segoe UI", sans-serif; }
+  main { max-width: 42rem; margin: 0 auto; padding: 2.5rem 1.25rem 4rem; }
+  h1 { font-size: 1.75rem; line-height: 1.3; margin: 0 0 .25rem; }
+  h2 { font-size: 1.15rem; margin: 2rem 0 .5rem; }
+  p, ul { margin: .5rem 0; } ul { padding-left: 1.25rem; }
+  a { color: var(--accent); } .soft { color: var(--soft); font-size: .875rem; }
+  hr { border: 0; border-top: 1px solid var(--line); margin: 3rem 0; }
+</style>
+</head>
+<body>
+<main>
+<h1>MindMapNote 隱私權政策</h1>
+<p class="soft">最後更新：2026 年 12 月 25 日 · <a href="#en">English</a> · <a href="/">回到 MindMapNote</a></p>
+<p>MindMapNote 是一個用 Markdown 寫筆記、自動整理成心智圖的網頁工具。這份政策說明它會處理哪些資料、存在哪裡，以及你可以怎麼刪除。</p>
+
+<h2>我們儲存的資料</h2>
+<ul>
+<li><strong>帳號資料</strong>：電子郵件、名稱；使用 Google 登入時，還有 Google 提供的大頭貼網址。只用來登入和顯示你的帳號。</li>
+<li><strong>你的內容</strong>：筆記、資料夾、圖片、語音筆記的逐字稿、設定，以及你自己填入的 Gemini、Groq API 金鑰。用來在你的裝置之間同步。</li>
+</ul>
+<p>這些資料存在你的瀏覽器和 Neon 代管的雲端資料庫。每個帳號只能讀寫自己的資料。資料沒有做端對端加密，管理資料庫的人在技術上能夠讀取。</p>
+
+<h2>錄音檔與 Google 雲端硬碟</h2>
+<p>錄音檔存在你錄音的瀏覽器裡。只有在你主動連結 Google 雲端硬碟後，瀏覽器才會把錄音檔直接上傳到<strong>你自己的</strong>雲端硬碟。</p>
+<ul>
+<li>我們只申請 <code>drive.file</code> 權限，只能存取 MindMapNote 自己建立的檔案，看不到你的其他檔案。</li>
+<li>這個權限只用來備份、列出、播放、下載，以及依你的操作刪除你的錄音檔；也會讀取你連結的 Google 帳號電子郵件，用來顯示連結的是哪個帳號。</li>
+<li>錄音備份不會經過我們的伺服器，存取權杖只留在你的瀏覽器。</li>
+<li>你可以在「錄音」分頁中斷連結，也可以到 <a href="https://myaccount.google.com/connections">Google 帳戶的連結設定</a>撤銷權限。</li>
+</ul>
+<p>MindMapNote 使用及傳輸從 Google API 取得的資訊時，會遵守 <a href="https://developers.google.com/terms/api-services-user-data-policy">Google API 服務使用者資料政策</a>，包括「有限使用」的規定。我們不會出售這些資料，不會用於廣告，也不會用來訓練 AI 模型。</p>
+
+<h2>會收到資料的其他服務</h2>
+<ul>
+<li><strong>Google Gemini</strong>：使用 AI 學習夥伴時，會收到目前的筆記內容和你的提問；使用語音筆記時，會收到逐字稿。</li>
+<li><strong>Groq</strong>：使用語音筆記時，音檔會先經過我們在 Render 上的伺服器轉檔，再送到 Groq 轉成逐字稿。伺服器處理完就刪除音檔；運作紀錄只會留下檔名、檔案大小、語言和處理狀態等資訊，不含錄音和逐字稿內容。</li>
+<li><strong>Neon</strong>：登入與雲端資料庫。</li>
+<li><strong>Vercel</strong>：網站代管與瀏覽量統計。</li>
+</ul>
+<p>不使用 AI 或語音功能，就不會有資料送到 Gemini 或 Groq。我們不會出售你的資料。</p>
+
+<h2>保留與刪除</h2>
+<ul>
+<li>雲端除了目前的筆記，還會保留最近 30 份較早的備份，因此刪除的筆記可能會在舊備份中再保留一段時間。</li>
+<li>登出會清除那台裝置上的資料，雲端資料會保留。</li>
+<li>在「帳號與備份」選擇「刪除帳號」，會刪除雲端資料庫裡的所有資料和帳號。你 Google 雲端硬碟裡的錄音檔屬於你，不會被刪除，需要時請自行到雲端硬碟刪除。</li>
+</ul>
+
+<h2>政策更新與聯絡方式</h2>
+<p>政策有變動時，會更新這一頁和上方的日期。有任何問題，請到 <a href="https://github.com/chienchitung/mind-map-note/issues">GitHub 專案頁面</a>提出。那裡是公開的，請不要張貼個人資料。</p>
+
+<hr />
+<div lang="en" id="en">
+<h1>MindMapNote Privacy Policy</h1>
+<p class="soft">Last updated: 25 December 2026</p>
+<p>MindMapNote is a web tool for writing Markdown notes and seeing them as mind maps.</p>
+<h2>What we store</h2>
+<ul>
+<li><strong>Account</strong>: your email and name and, with Google sign-in, your profile photo's address. Used only to sign you in and show your account.</li>
+<li><strong>Your content</strong>: notes, folders, images, voice-note transcripts, settings, and the Gemini and Groq API keys you enter. Used to sync between your devices.</li>
+</ul>
+<p>These are kept in your browser and in a cloud database hosted by Neon. Each account can only read and write its own data. The data is not end-to-end encrypted, so whoever administers the database is technically able to read it.</p>
+<h2>Recordings and Google Drive</h2>
+<p>Audio stays in the browser it was recorded in. Only if you link Google Drive does your browser upload it, directly to <strong>your own</strong> Drive.</p>
+<ul>
+<li>We request only the <code>drive.file</code> permission, which reaches files MindMapNote created and nothing else in your Drive.</li>
+<li>It is used only to back up, list, play, download and, when you ask, delete your recordings, and to read the linked Google account's email so we can show which account is linked.</li>
+<li>These backups don't pass through our servers, and the access token stays in your browser.</li>
+<li>You can unlink in the Recordings tab, or revoke access in your <a href="https://myaccount.google.com/connections">Google Account</a>.</li>
+</ul>
+<p>MindMapNote's use and transfer of information received from Google APIs adheres to the <a href="https://developers.google.com/terms/api-services-user-data-policy">Google API Services User Data Policy</a>, including the Limited Use requirements. We do not sell this data, use it for advertising, or use it to train AI models.</p>
+<h2>Other services that receive data</h2>
+<ul>
+<li><strong>Google Gemini</strong>: the current note and your questions when you use the AI study partner; the transcript when you use voice notes.</li>
+<li><strong>Groq</strong>: audio for transcription when you use voice notes. It first passes through our server on Render for conversion, which deletes the audio once processed. Its operation logs hold details such as file name, size, language and status, but not the audio or transcript.</li>
+<li><strong>Neon</strong>: sign-in and the cloud database.</li>
+<li><strong>Vercel</strong>: hosting and page-view statistics.</li>
+</ul>
+<p>If you don't use the AI or voice features, nothing is sent to Gemini or Groq. We do not sell your data.</p>
+<h2>Keeping and deleting</h2>
+<ul>
+<li>The cloud also keeps the 30 most recent earlier backups, so a deleted note may remain in an older backup for a while.</li>
+<li>Signing out clears the data on that device; the cloud copy stays.</li>
+<li>Delete account, under Account &amp; backup, erases everything in the cloud database and the account. Recordings in your Google Drive are yours and are not deleted.</li>
+</ul>
+<h2>Changes and contact</h2>
+<p>Changes are posted on this page with a new date. For questions, open an issue on <a href="https://github.com/chienchitung/mind-map-note/issues">GitHub</a>. Issues are public, so please don't include personal data.</p>
+</div>
+</main>
+</body>
+</html>

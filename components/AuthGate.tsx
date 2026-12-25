@@ -140,6 +140,7 @@ const AuthGate: React.FC = () => {
                         {notice && <p className="text-sm text-text-main text-center px-4 py-2.5 rounded-xl bg-secondary" role="status">{t(`gate.${notice}`)}</p>}
                         {!notice && hasUnownedNotes() && <p className="text-sm text-text-main text-center px-4 py-2.5 rounded-xl bg-secondary">{t('gate.existingNotes')}</p>}
                         <SignInForm onSignedIn={enter} />
+                        <a href="/privacy.html" className="text-xs text-text-secondary text-center hover:underline">{t('gate.privacy')}</a>
                     </>
                 )}
                 {state.step === 'other-account' && (

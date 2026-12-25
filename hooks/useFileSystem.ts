@@ -114,7 +114,7 @@ const purgeNodesFromState = (
 
     // Best-effort cleanup of any voice recording saved against a deleted
     // note — IndexedDB deletes on a missing key are silent no-ops.
-    nodesToDelete.forEach(id => { void deleteVoiceRecording(id); });
+    nodesToDelete.forEach(id => { void deleteVoiceRecording(id, 'note'); });
     void deleteNoteVersions([...nodesToDelete]).catch(error => console.warn('Failed to delete note versions:', error));
 
     rootIds.forEach(rootId => {

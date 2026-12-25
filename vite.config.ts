@@ -50,7 +50,7 @@ export default defineConfig(() => {
             // Notes/images/tree live in localStorage, not the service worker
             // cache — this just precaches the app shell (JS/CSS/HTML) so the
             // app itself still loads with no network connection.
-            globPatterns: ['**/*.{js,css,html,svg,png,ico}'],
+            globPatterns: ['**/*.{js,css,html,svg,png,ico}', '**/poppins-*.woff2'],
           },
         }),
       ],

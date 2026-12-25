@@ -116,11 +116,11 @@ const AuthGate: React.FC = () => {
         <main className="min-h-screen flex items-center justify-center bg-primary px-5 py-10 font-sans">
             <div className="w-full max-w-sm flex flex-col gap-4">
                 <div className="flex flex-col items-center gap-3 text-center mb-2">
-                    <div className="w-12 h-12 rounded-2xl bg-accent flex items-center justify-center">
-                        <LogoIcon className="w-7 h-7 text-white" />
+                    <div className="w-12 h-12 logo-tile">
+                        <LogoIcon className="w-full h-full" />
                     </div>
-                    <h1 className="text-2xl tracking-tight">
-                        <span className="font-semibold text-text-main">MindMap</span><span className="font-medium text-accent">Note</span>
+                    <h1 className="wordmark text-2xl tracking-tight">
+                        <span className="text-text-main">MindMap</span><span className="text-accent">Note</span>
                     </h1>
                     {state.step === 'form' && <p className="text-sm text-text-secondary leading-relaxed">{t('gate.intro')}</p>}
                 </div>

@@ -6,13 +6,14 @@ import type { BrowserContext, Route } from '@playwright/test';
 // tested separately, in database/test.
 
 type Row = Record<string, unknown>;
-interface User { id: string; email: string; password: string; name: string }
+interface User { id: string; email: string; password: string; name: string; unverified?: boolean }
 
 const KEYS: Record<string, string[]> = {
   workspaces: ['user_id'],
   workspace_history: ['id'],
   workspace_images: ['user_id', 'image_id'],
   voice_transcripts: ['user_id', 'note_id'],
+  deleted_recordings: ['user_id', 'note_id'],
   user_settings: ['user_id'],
 };
 
@@ -20,6 +21,10 @@ const base64url = (value: object) => Buffer.from(JSON.stringify(value)).toString
 
 export class FakeCloud {
   users: User[] = [];
+  // Codes "emailed" for a forgotten password, by address.
+  codes = new Map<string, string>();
+  // Neon Auth's "Verify at Sign-up".
+  verifyEmails = false;
   tables: Record<string, Row[]> = Object.fromEntries(Object.keys(KEYS).map(name => [name, []]));
   private clock = Date.now();
   private nextId = 1;
@@ -74,17 +79,40 @@ export class FakeCloud {
             }
             const account = { id: `user-${this.nextId++}`, email, password: String(body.password), name: String(body.name ?? '') };
             this.users.push(account);
+            if (this.verifyEmails) {
+              Object.assign(account, { unverified: true });
+              this.codes.set(email, String(100_000 + this.nextId++));
+              return reply(200, { token: null, user: signedIn(account).body.user });
+            }
             userId = account.id;
             return reply(200, signedIn(account).body, signedIn(account).headers);
           }
           case 'sign-in/email': {
             const account = this.users.find(candidate => candidate.email === email && candidate.password === body.password);
             if (!account) return reply(401, { code: 'INVALID_EMAIL_OR_PASSWORD', message: 'Invalid email or password' });
+            if (account.unverified) return reply(403, { code: 'EMAIL_NOT_VERIFIED', message: 'Email not verified' });
             userId = account.id;
             return reply(200, signedIn(account).body, signedIn(account).headers);
           }
+          case 'email-otp/verify-email': {
+            const account = this.users.find(candidate => candidate.email === email);
+            if (!account || this.codes.get(email) !== (body as { otp?: string }).otp) return reply(400, { code: 'INVALID_OTP', message: 'Invalid OTP' });
+            account.unverified = false;
+            userId = account.id;
+            return reply(200, { status: true, ...signedIn(account).body }, signedIn(account).headers);
+          }
           case 'get-session':
             return user ? reply(200, signedIn(user).body, signedIn(user).headers) : reply(200, null);
+          case 'email-otp/send-verification-otp':
+            if (this.users.some(candidate => candidate.email === email)) this.codes.set(email, String(100_000 + this.nextId++));
+            return reply(200, { success: true });
+          case 'email-otp/reset-password': {
+            const account = this.users.find(candidate => candidate.email === email);
+            if (!account || this.codes.get(email) !== (body as { otp?: string }).otp) return reply(400, { code: 'INVALID_OTP', message: 'Invalid OTP' });
+            this.codes.delete(email);
+            account.password = String(body.password);
+            return reply(200, { success: true });
+          }
           case 'sign-out':
             userId = null;
             return reply(200, { success: true });

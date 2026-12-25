@@ -22,6 +22,7 @@ BEGIN
         INSERT INTO public.workspaces (data) VALUES (jsonb_build_object('owner', t));
         INSERT INTO public.workspace_images (image_id, data_url) VALUES ('i', t);
         INSERT INTO public.voice_transcripts (note_id, recorded_at, transcript) VALUES ('n', 1, t);
+        INSERT INTO public.deleted_recordings (note_id, with_note) VALUES ('n', false);
         INSERT INTO public.user_settings (gemini_api_key) VALUES (t);
     END LOOP;
 
@@ -29,6 +30,7 @@ BEGIN
     ASSERT (SELECT array_agg(user_id) FROM public.workspaces) = ARRAY[b], 'sees other notes';
     ASSERT (SELECT array_agg(user_id) FROM public.workspace_images) = ARRAY[b], 'sees other images';
     ASSERT (SELECT array_agg(user_id) FROM public.voice_transcripts) = ARRAY[b], 'sees other transcripts';
+    ASSERT (SELECT array_agg(user_id) FROM public.deleted_recordings) = ARRAY[b], 'sees other deletions';
     ASSERT (SELECT array_agg(user_id) FROM public.user_settings) = ARRAY[b], 'sees other API keys';
     UPDATE public.workspaces SET data = '{}' WHERE user_id = a;
     GET DIAGNOSTICS n = ROW_COUNT; ASSERT n = 0, 'changed other notes';
@@ -71,6 +73,7 @@ BEGIN
         UNION ALL SELECT user_id FROM public.workspace_history
         UNION ALL SELECT user_id FROM public.workspace_images
         UNION ALL SELECT user_id FROM public.voice_transcripts
-        UNION ALL SELECT user_id FROM public.user_settings) r) = ARRAY[a, a, a, a], 'wrong rows deleted';
+        UNION ALL SELECT user_id FROM public.deleted_recordings
+        UNION ALL SELECT user_id FROM public.user_settings) r) = ARRAY[a, a, a, a, a], 'wrong rows deleted';
 END $$;
 \echo 'database checks passed'

@@ -4,19 +4,21 @@ interface IconProps {
     className?: string;
 }
 
-// The app's mark: an "M" (for MindMap) drawn as three connected nodes — the
-// brand's initial and the product's own node-graph language in one glyph.
+// The app's mark: an M folded from a strip of paper. Sits on a .logo-tile, which it fills;
+// the same drawing as public/favicon.svg.
 export const LogoIcon: React.FC<IconProps> = ({ className }) => (
     <svg
         xmlns="http://www.w3.org/2000/svg"
-        viewBox="0 0 24 24"
+        viewBox="0 0 32 32"
         className={className}
         fill="none"
+        strokeWidth="5"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        aria-hidden="true"
     >
-        <path d="M5,19 L5,6 L12,13 L19,6 L19,19" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
-        <circle cx="5" cy="6" r="1.6" fill="currentColor" />
-        <circle cx="12" cy="13" r="1.6" fill="currentColor" />
-        <circle cx="19" cy="6" r="1.6" fill="currentColor" />
+        <path d="M16,18.5L22.3,10.2V23.5" stroke="#a9d1ff" />
+        <path d="M9.7,23.5V10.2L16,18.5" stroke="#ffffff" />
     </svg>
 );
 

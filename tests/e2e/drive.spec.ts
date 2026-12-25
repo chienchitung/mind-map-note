@@ -127,3 +127,56 @@ test('permission refused, then given, then run out', async ({ browser }) => {
   await page.locator('button:has-text("重新連結")').first().click();
   await expect.poll(() => drive.audio().length).toBe(2);
 });
+
+// Another device with the same recording, audio included.
+const secondDevice = async (browser: Browser, cloud: FakeCloud, drive: FakeDrive) => {
+  const page = await device(browser, cloud, drive);
+  await expect.poll(async () => Object.keys(await savedNotes(page)), { timeout: 20_000 }).toContain('會議');
+  await addRecording(page);
+  await prompt(page).locator('button:has-text("只存在這個瀏覽器")').click();
+  await openRecordings(page);
+  await expect(page.locator('button:has-text("播放")')).toBeVisible();
+  return page;
+};
+const recordingCount = (page: Page) => page.evaluate(() => new Promise<number>(resolve => {
+  const open = indexedDB.open('mind-map-voice-recordings', 1);
+  open.onsuccess = () => {
+    const count = open.result.transaction('recordings').objectStore('recordings').count();
+    count.onsuccess = () => { open.result.close(); resolve(count.result); };
+  };
+}));
+
+test('a recording deleted on one device goes from the others too, and stays gone', async ({ browser }) => {
+  const { cloud, drive, page } = await setup(browser);
+  await prompt(page).locator('button:has-text("連結 Google 雲端硬碟")').click();
+  await expect.poll(() => drive.audio().length).toBe(1);
+  await expect.poll(() => cloud.tables.voice_transcripts.length).toBe(1);
+  const second = await secondDevice(browser, cloud, drive);
+
+  await openRecordings(page);
+  await page.locator('button:text-is("刪除")').click();
+  await expect.poll(() => cloud.tables.voice_transcripts.length).toBe(0);
+  await expect.poll(() => cloud.tables.deleted_recordings.map(row => row.with_note)).toEqual([false]);
+
+  await second.reload();
+  await expect.poll(() => recordingCount(second), { timeout: 20_000 }).toBe(0);
+  await expect(second.locator('button:has-text("播放")')).toHaveCount(0);
+  await second.waitForTimeout(2500);
+  expect(cloud.tables.voice_transcripts).toEqual([]);
+  expect(Object.keys(await savedNotes(second))).toContain('會議');
+});
+
+test('deleted along with its note elsewhere: kept where the note is still there', async ({ browser }) => {
+  const { cloud, drive, page } = await setup(browser);
+  await prompt(page).locator('button:has-text("只存在這個瀏覽器")').click();
+  await expect.poll(() => cloud.tables.voice_transcripts.length).toBe(1);
+  // As if an out-of-date device had emptied its trash.
+  const userId = cloud.users[0].id;
+  const noteId = cloud.tables.voice_transcripts[0].note_id;
+  cloud.tables.voice_transcripts = [];
+  cloud.tables.deleted_recordings.push({ user_id: userId, note_id: noteId, with_note: true });
+  await page.reload();
+  await expect.poll(() => cloud.tables.voice_transcripts.length, { timeout: 20_000 }).toBe(1);
+  expect(await recordingCount(page)).toBe(1);
+  expect(drive.files).toEqual([]);
+});

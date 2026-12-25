@@ -1,26 +1,21 @@
 import React, { useState } from 'react';
 import { GoogleIcon } from './icons';
+import PasswordReset from './PasswordReset';
 import Spinner from './Spinner';
+import VerifyEmail from './VerifyEmail';
 import { inputClass } from './AccountModal';
 import { useTranslation } from '../contexts/LanguageContext';
-import { CloudUser, authErrorKey, signInWithEmail, signInWithGoogle, signUpWithEmail } from '../services/cloudSync';
+import { CloudUser, describeAuthError, isUnverifiedEmail, sendVerifyCode, signInWithEmail, signInWithGoogle, signUpWithEmail } from '../services/cloudSync';
 
 // Sign in or create an account, with Google or an email and password.
 const SignInForm: React.FC<{ onSignedIn: (user: CloudUser) => void | Promise<void> }> = ({ onSignedIn }) => {
     const { t } = useTranslation();
-    const [mode, setMode] = useState<'sign-in' | 'sign-up'>('sign-in');
+    const [mode, setMode] = useState<'sign-in' | 'sign-up' | 'reset' | 'verify'>('sign-in');
     const [email, setEmail] = useState('');
     const [password, setPassword] = useState('');
     const [name, setName] = useState('');
     const [formError, setFormError] = useState<string | null>(null);
     const [busy, setBusy] = useState(false);
-
-    const describeAuthError = (error: unknown) => {
-        const key = authErrorKey(error);
-        if (key) return t(key as Parameters<typeof t>[0]);
-        const message = error instanceof Error ? error.message : String(error);
-        return t('cloud.errorGeneric', { message });
-    };
 
     const handleSubmit = async (event: React.FormEvent) => {
         event.preventDefault();
@@ -34,11 +29,21 @@ const SignInForm: React.FC<{ onSignedIn: (user: CloudUser) => void | Promise<voi
             const signedIn = mode === 'sign-up'
                 ? await signUpWithEmail(email.trim(), password, name.trim() || email.split('@')[0])
                 : await signInWithEmail(email.trim(), password);
+            if (!signedIn && mode === 'sign-up') {
+                setMode('verify');
+                return;
+            }
             if (!signedIn) throw new Error(t('cloud.errorNoSession'));
             setPassword('');
             await onSignedIn(signedIn);
         } catch (error) {
-            setFormError(describeAuthError(error));
+            if (isUnverifiedEmail(error)) {
+                // Signed up earlier without entering the code.
+                sendVerifyCode(email.trim()).catch(reason => console.warn('Sending the code failed:', reason));
+                setMode('verify');
+            } else {
+                setFormError(describeAuthError(error));
+            }
         } finally {
             setBusy(false);
         }
@@ -54,6 +59,13 @@ const SignInForm: React.FC<{ onSignedIn: (user: CloudUser) => void | Promise<voi
             setBusy(false);
         }
     };
+
+    if (mode === 'verify') {
+        return <VerifyEmail email={email.trim()} password={password} onSignedIn={onSignedIn} onBack={() => setMode('sign-in')} />;
+    }
+    if (mode === 'reset') {
+        return <PasswordReset initialEmail={email} onSignedIn={onSignedIn} onBack={() => { setMode('sign-in'); setFormError(null); }} />;
+    }
 
     return (
         <>
@@ -75,6 +87,9 @@ const SignInForm: React.FC<{ onSignedIn: (user: CloudUser) => void | Promise<voi
                 )}
                 <input className={inputClass} type="email" required autoComplete="email" placeholder={t('cloud.emailPlaceholder')} value={email} onChange={e => setEmail(e.target.value)} aria-label={t('cloud.emailPlaceholder')} />
                 <input className={inputClass} type="password" required autoComplete={mode === 'sign-up' ? 'new-password' : 'current-password'} placeholder={mode === 'sign-up' ? t('cloud.newPasswordPlaceholder') : t('cloud.passwordPlaceholder')} value={password} onChange={e => setPassword(e.target.value)} aria-label={t('cloud.passwordPlaceholder')} />
+                {mode === 'sign-in' && (
+                    <button type="button" className="self-end -my-1 py-1 text-sm text-accent hover:underline" onClick={() => setMode('reset')}>{t('reset.link')}</button>
+                )}
                 {formError && <p className="text-sm text-amber-600 dark:text-amber-400" role="alert">{formError}</p>}
                 <button type="submit" disabled={busy} className="w-full flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-medium rounded-xl bg-accent text-white hover:opacity-90 transition-opacity duration-150 ease-apple disabled:opacity-50">
                     {busy && <Spinner className="w-4 h-4" />}

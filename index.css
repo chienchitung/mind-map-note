@@ -47,6 +47,23 @@
   -webkit-tap-highlight-color: transparent;
 }
 
+/* The MindMapNote wordmark, in the same type as Data Machi's. Served from
+   here rather than from Google Fonts. */
+@font-face {
+  font-family: Poppins;
+  font-weight: 600;
+  font-display: swap;
+  src: url('@fontsource/poppins/files/poppins-latin-600-normal.woff2') format('woff2');
+}
+.logo-tile {
+  border-radius: 25%;
+  background: linear-gradient(#2492ff, #0066d6);
+}
+.wordmark {
+  font-family: Poppins, -apple-system, BlinkMacSystemFont, Arial, sans-serif;
+  font-weight: 600;
+}
+
 body {
   background-color: var(--color-primary);
   color: var(--color-text-main);

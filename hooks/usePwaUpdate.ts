@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { registerSW } from 'virtual:pwa-register';
 
-interface PwaUpdateState {
+export interface PwaUpdateState {
   // True once a new service worker has finished installing and is sitting
   // there waiting (registerType: 'prompt' in vite.config.ts — it does NOT
   // activate itself) — the moment to show the user an "update available"
@@ -28,7 +28,8 @@ const UPDATE_CHECK_INTERVAL_MS = 45 * 60 * 1000; // 45 minutes
 // node_modules/vite-plugin-pwa for onNeedRefresh's exact semantics) so the
 // UI can render its own update prompt instead of the update happening
 // invisibly. registerSW() must only be called once per page load — this
-// hook is meant to be used from exactly one place (App.tsx).
+// hook is meant to be used from exactly one place (AuthGate.tsx, which
+// also covers the sign-in page).
 export const usePwaUpdate = (): PwaUpdateState => {
   const [updateAvailable, setUpdateAvailable] = useState(false);
   const [updating, setUpdating] = useState(false);

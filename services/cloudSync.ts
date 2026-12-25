@@ -23,7 +23,8 @@ import { translate, type TranslationKey } from '../i18n/translations';
 import { writeDeviceUser } from './localData';
 
 // The public Neon database URL (not a connection string: it carries no
-// credentials). The SDK derives the Auth and Data API URLs from it.
+// credentials). The SDK derives the Data API URL from it; signing in goes
+// through this site instead (api/auth.ts), for Safari to keep the session.
 const NEON_URL = (import.meta.env.VITE_NEON_URL as string | undefined)
     || 'https://ep-still-violet-bimz7c8u.c-5.ap-southeast-1.aws.neon.tech/neondb';
 
@@ -71,7 +72,7 @@ let clientPromise: Promise<NeonClient> | null = null;
 const getClient = (): Promise<NeonClient> => {
     if (!clientPromise) {
         clientPromise = import('@neon/neon-js')
-            .then(({ createClient }) => createClient(NEON_URL))
+            .then(({ createClient }) => createClient(NEON_URL, { auth: { url: `${window.location.origin}/api/auth` } }))
             .catch(error => {
                 clientPromise = null;
                 throw error;
@@ -105,6 +106,8 @@ const toUser = (user: any): CloudUser | null =>
 export const getCurrentUser = async (): Promise<CloudUser | null> => {
     const client = await getClient();
     const result = await client.auth.getSession();
+    // Only these mean there is no session; anything else is a passing fault.
+    if (result?.error && ![400, 401].includes(result.error.status)) throw result.error;
     const user = result?.data?.session ? toUser(result.data.user) : null;
     setSignedInFlag(Boolean(user));
     if (!user) writeDeviceUser(null);

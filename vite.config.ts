@@ -1,5 +1,5 @@
 import path from 'path';
-import { defineConfig } from 'vite';
+import { defineConfig, loadEnv } from 'vite';
 import react from '@vitejs/plugin-react';
 import { VitePWA } from 'vite-plugin-pwa';
 
@@ -9,12 +9,23 @@ import { VitePWA } from 'vite-plugin-pwa';
 // Instead each user supplies their own key at runtime via the in-app
 // Settings modal, stored in their browser and, if signed in, their account.
 // See services/geminiChatService.ts and hooks/useLocalStorage.ts.
-export default defineConfig(() => {
+export default defineConfig(({ mode }) => {
+    // What api/auth.ts does on Vercel.
+    const neonUrl = loadEnv(mode, process.cwd()).VITE_NEON_URL || 'https://ep-still-violet-bimz7c8u.c-5.ap-southeast-1.aws.neon.tech/neondb';
+    const proxy = {
+      '/api/auth': {
+        target: neonUrl.replace('.', '.neonauth.'),
+        changeOrigin: true,
+        rewrite: (url: string) => url.replace(/^\/api\/auth/, '/auth'),
+      },
+    };
     return {
       server: {
         port: 3000,
         host: '0.0.0.0',
+        proxy,
       },
+      preview: { proxy },
       plugins: [
         react(),
         VitePWA({

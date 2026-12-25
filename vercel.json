@@ -1,5 +1,6 @@
 {
   "git": { "deploymentEnabled": { "claude/*": false } },
+  "rewrites": [{ "source": "/api/auth/:path*", "destination": "/api/auth?path=:path*" }],
   "headers": [
     {
       "source": "/(.*)",

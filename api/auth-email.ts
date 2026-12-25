@@ -4,10 +4,8 @@
 // GMAIL_APP_PASSWORD there (see .env.example).
 import nodemailer from 'nodemailer';
 import { renderEmail } from './_emailTemplate.js';
+import { AUTH_URL } from './_neon.js';
 import { verifyWebhook, type AuthEvent } from './_webhook.js';
-
-const AUTH_URL = process.env.NEON_AUTH_BASE_URL
-    || 'https://ep-still-violet-bimz7c8u.neonauth.c-5.ap-southeast-1.aws.neon.tech/neondb/auth';
 
 export async function POST(request: Request): Promise<Response> {
     const rawBody = await request.text();

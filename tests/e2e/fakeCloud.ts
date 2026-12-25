@@ -41,6 +41,8 @@ export class FakeCloud {
   async connect(context: BrowserContext) {
     let userId: string | null = null;
 
+    // Not set up to keep Google Drive linked; see FakeDrive.keepsLinks.
+    await context.route('**/api/drive', route => route.fulfill({ json: { status: 'off' } }));
     await context.route(/\.neon\.tech\/|\/api\/auth\//, async route => {
       const request = route.request();
       const url = new URL(request.url());

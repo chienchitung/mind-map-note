@@ -1477,7 +1477,7 @@ const App: React.FC<{ signedInUser: CloudUser; busyRef: React.RefObject<boolean>
         onExportBackup={handleExportBackup}
         onImportBackup={(file) => { setIsAccountOpen(false); handleImportBackup(file); }}
       />
-      {driveAudio.status === 'undecided' && driveAudio.unsavedCount > 0 && !isDrivePromptClosed && !cloudSync.conflict
+      {driveAudio.status === 'undecided' && !driveAudio.checking && driveAudio.unsavedCount > 0 && !isDrivePromptClosed && !cloudSync.conflict
         && voiceNotePipeline.state.stage === 'idle' && (
         <DrivePromptModal drive={driveAudio} onClose={() => setIsDrivePromptClosed(true)} />
       )}

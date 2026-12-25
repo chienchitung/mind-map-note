@@ -5,12 +5,10 @@
 //
 // Not a plain rewrite, because Neon Auth refuses the forwarded-host header
 // that Vercel adds to those.
-const AUTH_URL = process.env.NEON_AUTH_BASE_URL
-    || 'https://ep-still-violet-bimz7c8u.neonauth.c-5.ap-southeast-1.aws.neon.tech/neondb/auth';
+import { AUTH_URL, authCookies } from './_neon.js';
 
 const REQUEST_HEADERS = ['authorization', 'content-type', 'user-agent', 'x-neon-client-info'];
 const RESPONSE_HEADERS = ['content-type', 'set-auth-jwt', 'set-auth-token', 'x-neon-ret-request-id'];
-const COOKIE_PREFIX = '__Secure-neon-auth';
 
 // First-party now, so it needn't be sent along from other sites.
 const ownCookie = (cookie: string) =>
@@ -29,8 +27,8 @@ const forward = async (request: Request): Promise<Response> => {
     });
     // As the browser gave it: Neon Auth turns away other sites by it.
     headers.set('origin', request.headers.get('origin') ?? url.origin);
-    const cookies = (request.headers.get('cookie') ?? '').split(/;\s*/).filter(cookie => cookie.startsWith(COOKIE_PREFIX));
-    if (cookies.length > 0) headers.set('cookie', cookies.join('; '));
+    const cookies = authCookies(request);
+    if (cookies) headers.set('cookie', cookies);
 
     let answer: Response;
     try {

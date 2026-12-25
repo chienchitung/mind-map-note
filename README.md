@@ -83,7 +83,7 @@ uvicorn main:app --reload --port 8000
 
 前端開發網址是 `http://localhost:3000`，預設會連到 `http://localhost:8000`；若後端跑在別的位置，複製一份 `.env.example` 成 `.env` 並修改 `VITE_BACKEND_URL`。正式部署時，後端可部署到 [Render](https://render.com/)（見專案根目錄的 `render.yaml`），前端則設定 `VITE_BACKEND_URL` 指向部署後的後端網址，並在後端的 `ALLOWED_ORIGINS` 設定前端的完整網址（例如 `https://mindmapnote.vercel.app`）。
 
-錄音備份到 Google 雲端硬碟需要一個 Google OAuth 用戶端 ID（`VITE_GOOGLE_CLIENT_ID`，不是密鑰）：在 Google Cloud 啟用 Google Drive API、於 OAuth 同意畫面加入 `drive.file` 範圍，並把網站網址加進「已授權的 JavaScript 來源」。
+錄音備份到 Google 雲端硬碟需要一個 Google OAuth 用戶端 ID（`VITE_GOOGLE_CLIENT_ID`，不是密鑰）：在 Google Cloud 啟用 Google Drive API、於 OAuth 同意畫面加入 `drive.file` 範圍，並把網站網址加進「已授權的 JavaScript 來源」。想讓使用者只需連結一次，再把同一個用戶端的密鑰設為 Vercel 環境變數 `GOOGLE_CLIENT_SECRET`（只放在 Vercel），並把同意畫面發布為正式版（測試狀態下授權 7 天就會失效）；沒有設定時，每小時要重新授權一次。
 
 ### 其他指令
 

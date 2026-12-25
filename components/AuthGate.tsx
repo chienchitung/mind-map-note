@@ -3,8 +3,10 @@ import App from '../App';
 import { LogoIcon } from './icons';
 import SignInForm from './SignInForm';
 import Spinner from './Spinner';
+import UpdateAvailablePill from './UpdateAvailablePill';
 import { useTranslation } from '../contexts/LanguageContext';
 import { deviceDataOwner } from '../hooks/useCloudSync';
+import { usePwaUpdate } from '../hooks/usePwaUpdate';
 import { useTheme } from '../hooks/useTheme';
 import { CloudUser, getCurrentUser, hasSignedInBefore, signOut } from '../services/cloudSync';
 import {
@@ -39,6 +41,7 @@ const AuthGate: React.FC = () => {
     const [notice] = useState<SignInNotice | null>(takeSignInNotice);
     const [busy, setBusy] = useState(false);
     const [failed, setFailed] = useState(false);
+    const pwaUpdate = usePwaUpdate();
 
     useEffect(() => followSignOutInOtherTabs(), []);
 
@@ -85,7 +88,23 @@ const AuthGate: React.FC = () => {
         document.body.classList.add(theme);
     }, [state.step, theme]);
 
-    if (state.step === 'app') return <App signedInUser={state.user} />;
+    // A new version is applied right away while the sign-in page is untouched:
+    // there is nothing to lose, and someone who never signs in would otherwise
+    // stay on the old one. Once they've begun, it's offered as in the app.
+    const touchedRef = useRef(false);
+    useEffect(() => {
+        const touch = () => { touchedRef.current = true; };
+        const events = ['pointerdown', 'keydown', 'input'];
+        events.forEach(name => window.addEventListener(name, touch, { capture: true }));
+        return () => events.forEach(name => window.removeEventListener(name, touch, { capture: true }));
+    }, []);
+    const { updateAvailable, updating, applyUpdate } = pwaUpdate;
+    useEffect(() => {
+        const untouched = state.step === 'form' && !notice && !touchedRef.current;
+        if (updateAvailable && !updating && untouched) applyUpdate();
+    }, [updateAvailable, updating, applyUpdate, state.step, notice]);
+
+    if (state.step === 'app') return <App signedInUser={state.user} pwaUpdate={pwaUpdate} />;
 
     const replaceOtherAccount = async (user: CloudUser) => {
         setBusy(true);
@@ -159,6 +178,7 @@ const AuthGate: React.FC = () => {
                     </>
                 )}
             </div>
+            {updateAvailable && state.step !== 'checking' && <UpdateAvailablePill updating={updating} onClick={applyUpdate} />}
         </main>
     );
 };

@@ -11,7 +11,7 @@ import { useTheme } from './hooks/useTheme';
 import { useIsMobile } from './hooks/useMediaQuery';
 import { useVoiceNotePipeline, VoiceRecordingData } from './hooks/useVoiceNotePipeline';
 import { useVoiceRecordingsStorage } from './hooks/useVoiceRecordingsStorage';
-import { usePwaUpdate } from './hooks/usePwaUpdate';
+import type { PwaUpdateState } from './hooks/usePwaUpdate';
 import Header from './components/Header';
 import Editor, { type EditMode, type EditorHandle } from './components/Editor';
 import MobileHeader from './components/MobileHeader';
@@ -102,7 +102,7 @@ const transcriptsSaved = async (recordings: VoiceRecordingSummary[]): Promise<bo
   }
 };
 
-const App: React.FC<{ signedInUser: CloudUser }> = ({ signedInUser }) => {
+const App: React.FC<{ signedInUser: CloudUser; pwaUpdate: PwaUpdateState }> = ({ signedInUser, pwaUpdate }) => {
   const { t, language } = useTranslation();
   const { tree, notes, images, externalChange, createNode, updateNote, saveNoteImmediately, renameNode, deleteNode, restoreNode, permanentlyDeleteNode, moveNode, addImage, restoreFromBackup, storageError, dismissStorageError } = useFileSystem();
   
@@ -931,7 +931,6 @@ const App: React.FC<{ signedInUser: CloudUser }> = ({ signedInUser }) => {
     onError: handleVoiceNoteError,
     insertImage: addImage,
   });
-  const pwaUpdate = usePwaUpdate();
 
   // Gated the same way as the AI panel: rather than opening the recorder and
   // only then discovering a key is missing, send the user straight to

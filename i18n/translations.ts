@@ -111,7 +111,12 @@ const zh = {
   // --- settings modal ---
   'settings.title': '設定',
   'settings.language': '語言',
-  'settings.languageDescription': '切換介面顯示語言，AI 生成的新筆記與對話也會使用這個語言（原始錄音逐字稿不受影響，永遠維持原本語言）。',
+  'settings.auto': '自動',
+  'settings.theme': '外觀',
+  'settings.themeDescription': '選「自動」會跟著裝置的淺色或深色設定。',
+  'settings.themeLight': '淺色',
+  'settings.themeDark': '深色',
+  'settings.languageDescription': '選「自動」會跟著裝置的語言，AI 生成的新筆記與對話也會使用這個語言（原始錄音逐字稿不受影響，永遠維持原本語言）。',
   'settings.languageZh': '繁體中文',
   'settings.languageEn': 'English',
   'settings.aiPartnerSectionTitle': 'AI 學習夥伴',
@@ -676,7 +681,12 @@ const en: Record<TranslationKey, string> = {
   // --- settings modal ---
   'settings.title': 'Settings',
   'settings.language': 'Language',
-  'settings.languageDescription': 'Switches the interface language. New AI-generated notes and chat replies will also use this language (the raw recording transcript is unaffected and always keeps its original spoken language).',
+  'settings.auto': 'Automatic',
+  'settings.theme': 'Appearance',
+  'settings.themeDescription': "Automatic follows your device's light or dark setting.",
+  'settings.themeLight': 'Light',
+  'settings.themeDark': 'Dark',
+  'settings.languageDescription': 'Automatic follows your device\'s language. New AI-generated notes and chat replies will also use this language (the raw recording transcript is unaffected and always keeps its original spoken language).',
   'settings.languageZh': '繁體中文',
   'settings.languageEn': 'English',
   'settings.aiPartnerSectionTitle': 'AI Study Partner',
@@ -1133,19 +1143,28 @@ export const translations = { zh, en } as const;
 
 const STORAGE_KEY = 'mind-map-language';
 
+export type Language = 'zh' | 'en';
+export type LanguageChoice = 'auto' | Language;
+
+// Anything but an explicit choice follows the device: Chinese if that's its
+// language, otherwise English. public/legal.js does the same.
+export const resolveLanguage = (choice: unknown, deviceLanguage: string): Language => {
+    if (choice === 'zh' || choice === 'en') return choice;
+    return /^zh\b/i.test(deviceLanguage) ? 'zh' : 'en';
+};
+
 // Non-reactive language read for plain (non-component) modules — services
 // and utils that need a translated error message can't call the
 // useTranslation() hook, so they read localStorage directly instead. It's
 // still always current since it's read fresh on each call, just without
 // the React re-render subscription useTranslation() provides.
-export const getCurrentLanguage = (): 'zh' | 'en' => {
+export const getCurrentLanguage = (): Language => {
     if (typeof window === 'undefined') return 'zh';
     try {
         const stored = window.localStorage.getItem(STORAGE_KEY);
-        const parsed = stored ? JSON.parse(stored) : null;
-        return parsed === 'en' ? 'en' : 'zh';
+        return resolveLanguage(stored ? JSON.parse(stored) : null, navigator.language);
     } catch {
-        return 'zh';
+        return resolveLanguage(null, navigator.language);
     }
 };
 

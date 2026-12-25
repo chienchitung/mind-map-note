@@ -1,11 +1,14 @@
 import React, { useState, useEffect } from 'react';
 import { XIcon, KeyIcon, SettingsIcon } from './icons';
 import { useTranslation } from '../contexts/LanguageContext';
+import type { ThemeChoice } from '../hooks/useTheme';
 import type { TranscriptionLanguage } from '../utils/transcriptionLanguage';
 
 interface SettingsModalProps {
   isOpen: boolean;
   onClose: () => void;
+  themeChoice: ThemeChoice;
+  onThemeChange: (choice: ThemeChoice) => void;
   apiKey: string;
   onSaveApiKey: (key: string) => void;
   groqApiKey: string;
@@ -14,9 +17,36 @@ interface SettingsModalProps {
   onSaveTranscriptionLanguage: (language: TranscriptionLanguage) => void;
 }
 
+interface SegmentedChoiceProps<T extends string> {
+  label: string;
+  value: T;
+  onChange: (value: T) => void;
+  options: [T, string][];
+}
+
+const SegmentedChoice = <T extends string>({ label, value, onChange, options }: SegmentedChoiceProps<T>) => (
+  <div role="group" aria-label={label} className="flex rounded-full bg-secondary p-1 w-fit">
+    {options.map(([option, text]) => (
+      <button
+        key={option}
+        type="button"
+        onClick={() => onChange(option)}
+        aria-pressed={value === option}
+        className={`px-4 py-1.5 text-sm font-medium rounded-full transition-all duration-150 ease-apple ${
+          value === option ? 'bg-accent text-white shadow-apple-xs' : 'text-text-secondary hover:text-text-main'
+        }`}
+      >
+        {text}
+      </button>
+    ))}
+  </div>
+);
+
 const SettingsModal: React.FC<SettingsModalProps> = ({
   isOpen,
   onClose,
+  themeChoice,
+  onThemeChange,
   apiKey,
   onSaveApiKey,
   groqApiKey,
@@ -24,7 +54,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
   transcriptionLanguage,
   onSaveTranscriptionLanguage,
 }) => {
-  const { language, setLanguage, t } = useTranslation();
+  const { languageChoice, setLanguageChoice, t } = useTranslation();
   const [draftKey, setDraftKey] = useState(apiKey);
   const [isRevealed, setIsRevealed] = useState(false);
   const [draftGroqKey, setDraftGroqKey] = useState(groqApiKey);
@@ -75,28 +105,25 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
         <section>
           <h3 className="text-sm font-semibold text-text-main mb-2">{t('settings.language')}</h3>
           <p className="text-sm text-text-secondary mb-3 leading-relaxed">{t('settings.languageDescription')}</p>
-          <div className="flex rounded-full bg-secondary p-1 w-fit">
-            <button
-              type="button"
-              onClick={() => setLanguage('zh')}
-              aria-pressed={language === 'zh'}
-              className={`px-4 py-1.5 text-sm font-medium rounded-full transition-all duration-150 ease-apple ${
-                language === 'zh' ? 'bg-accent text-white shadow-apple-xs' : 'text-text-secondary hover:text-text-main'
-              }`}
-            >
-              {t('settings.languageZh')}
-            </button>
-            <button
-              type="button"
-              onClick={() => setLanguage('en')}
-              aria-pressed={language === 'en'}
-              className={`px-4 py-1.5 text-sm font-medium rounded-full transition-all duration-150 ease-apple ${
-                language === 'en' ? 'bg-accent text-white shadow-apple-xs' : 'text-text-secondary hover:text-text-main'
-              }`}
-            >
-              {t('settings.languageEn')}
-            </button>
-          </div>
+          <SegmentedChoice
+            label={t('settings.language')}
+            value={languageChoice}
+            onChange={setLanguageChoice}
+            options={[['auto', t('settings.auto')], ['zh', t('settings.languageZh')], ['en', t('settings.languageEn')]]}
+          />
+        </section>
+
+        <div className="h-px bg-border-color my-6"></div>
+
+        <section>
+          <h3 className="text-sm font-semibold text-text-main mb-2">{t('settings.theme')}</h3>
+          <p className="text-sm text-text-secondary mb-3 leading-relaxed">{t('settings.themeDescription')}</p>
+          <SegmentedChoice
+            label={t('settings.theme')}
+            value={themeChoice}
+            onChange={onThemeChange}
+            options={[['auto', t('settings.auto')], ['light', t('settings.themeLight')], ['dark', t('settings.themeDark')]]}
+          />
         </section>
 
         <div className="h-px bg-border-color my-6"></div>

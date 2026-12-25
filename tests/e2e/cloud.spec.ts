@@ -152,7 +152,7 @@ test('offline: a signed-in device opens its notes, and cannot sign out halfway',
   const page = await signedInDevice(browser, cloud);
   await importNotes(page, { 離線: '# 離線\n\n- 打得開' });
   await expect.poll(() => cloudNotes(cloud), { timeout: 20_000 }).toContain('打得開');
-  await page.route(/\.neon\.tech\//, route => route.abort());
+  await page.route(/\.neon\.tech\/|\/api\/auth\//, route => route.abort());
   await page.reload();
   await expect(page.locator('header')).toBeVisible();
   await write(page, '離線', '# 離線\n\n- 離線時寫的');
@@ -161,9 +161,23 @@ test('offline: a signed-in device opens its notes, and cannot sign out halfway',
   await expect(page.getByText('登出失敗')).toBeVisible({ timeout: 30_000 });
   expect((await savedNotes(page))['離線']).toContain('離線時寫的');
 
-  await page.unroute(/\.neon\.tech\//);
+  await page.unroute(/\.neon\.tech\/|\/api\/auth\//);
   await lookAt(page);
   await expect.poll(() => cloudNotes(cloud), { timeout: 20_000 }).toContain('離線時寫的');
+});
+
+test('a fault while checking the session does not sign out', async ({ browser }) => {
+  const cloud = new FakeCloud();
+  const page = await signedInDevice(browser, cloud);
+  await importNotes(page, { 保持: '# 保持\n\n- 登入' });
+  await expect.poll(() => cloudNotes(cloud), { timeout: 20_000 }).toContain('登入');
+  let asked = 0;
+  await page.route(/get-session/, route => { asked += 1; return route.fulfill({ status: 502, contentType: 'application/json', body: '{"code":"UNAVAILABLE"}' }); });
+  await page.reload();
+  await expect.poll(() => asked, { timeout: 20_000 }).toBeGreaterThan(0);
+  await page.waitForTimeout(2000);
+  await expect(page.locator('main')).not.toContainText('登入已過期');
+  expect(Object.keys(await savedNotes(page))).toContain('保持');
 });
 
 test('an ended session asks to sign in again and keeps what was not saved yet', async ({ browser }) => {

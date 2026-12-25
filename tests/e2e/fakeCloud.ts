@@ -41,7 +41,7 @@ export class FakeCloud {
   async connect(context: BrowserContext) {
     let userId: string | null = null;
 
-    await context.route(/\.neon\.tech\//, async route => {
+    await context.route(/\.neon\.tech\/|\/api\/auth\//, async route => {
       const request = route.request();
       const url = new URL(request.url());
       const reply = (status: number, body: unknown, headers: Record<string, string> = {}) => route.fulfill({

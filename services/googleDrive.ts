@@ -12,7 +12,8 @@ const API = 'https://www.googleapis.com/drive/v3';
 const UPLOAD_API = 'https://www.googleapis.com/upload/drive/v3';
 const FOLDER_NAME = 'MindMapNote 錄音';
 const FOLDER_MIME = 'application/vnd.google-apps.folder';
-// Kept for the tab only: Google's permission lasts about an hour.
+// Google's permission lasts about an hour; kept that long, so closing the
+// page doesn't end it early.
 const TOKEN_KEY = 'mind-map-drive-token';
 
 export type DriveErrorCode = 'expired' | 'closed' | 'popupBlocked' | 'denied' | 'full' | 'notEnabled' | 'failed';
@@ -55,13 +56,13 @@ export const loadGoogleScript = (): Promise<void> => {
 
 interface Token { userId: string; value: string; expiresAt: number }
 export const forgetToken = () => {
-    try { sessionStorage.removeItem(TOKEN_KEY); } catch { /* unavailable */ }
+    try { localStorage.removeItem(TOKEN_KEY); } catch { /* unavailable */ }
 };
 onDeviceCleared(forgetToken);
 
 export const currentToken = (userId: string): Token | null => {
     try {
-        const token = JSON.parse(sessionStorage.getItem(TOKEN_KEY) ?? 'null') as Token | null;
+        const token = JSON.parse(localStorage.getItem(TOKEN_KEY) ?? 'null') as Token | null;
         return token && token.userId === userId && token.expiresAt > Date.now() ? token : null;
     } catch {
         return null;
@@ -93,7 +94,7 @@ export const requestPermission = async (userId: string, loginHint?: string): Pro
         value: response.access_token,
         expiresAt: Date.now() + (Number(response.expires_in) || 3600) * 1000 - 60_000,
     };
-    sessionStorage.setItem(TOKEN_KEY, JSON.stringify(token));
+    localStorage.setItem(TOKEN_KEY, JSON.stringify(token));
 };
 
 const call = async (userId: string, url: string, init: RequestInit = {}): Promise<Response> => {

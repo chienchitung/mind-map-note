@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import type { DriveAudioControls } from '../hooks/useDriveAudio';
+import AudioPlayer from './AudioPlayer';
 import { ExportIcon, TrashIcon, ChatbotIcon } from './icons';
 import type { StoredVoiceRecording, VoiceRecordingSummary } from '../services/voiceRecordingStorage';
 import { extensionForMimeType } from '../services/groqTranscriptionService';
@@ -186,7 +187,7 @@ const VoiceRecordingsPanel: React.FC<VoiceRecordingsPanelProps> = ({
                     </p>
                   )}
                   {player?.noteId === rec.noteId && (
-                    <audio controls autoPlay src={player.url} className="w-full h-9 mb-2" />
+                    <AudioPlayer key={player.url} src={player.url} />
                   )}
                   <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
                     {(rec.hasAudio || inDrive) && player?.noteId !== rec.noteId && (

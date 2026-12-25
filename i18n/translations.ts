@@ -234,6 +234,13 @@ const zh = {
 
   // --- voice recordings panel ---
   'voiceRecordings.play': '播放',
+  'player.label': '播放錄音',
+  'player.position': '播放位置',
+  'player.pause': '暫停',
+  'player.back': '倒退 15 秒',
+  'player.forward': '快轉 15 秒',
+  'player.speed': '播放速度 {{speed}} 倍',
+  'player.failed': '這個錄音無法在此瀏覽器播放，可以下載音檔後再播放。',
   'drive.promptTitle': "要把錄音檔備份到你的 Google 雲端硬碟嗎？",
   'drive.promptBody': "連結後，錄音檔會自動上傳到你自己的雲端硬碟，換裝置或重新登入都聽得到。會使用你的 Google 儲存空間。",
   'drive.promptPermission': "MindMapNote 只能存取自己建立的檔案，看不到你雲端硬碟裡的其他檔案。",
@@ -820,6 +827,13 @@ const en: Record<TranslationKey, string> = {
 
   // --- voice recordings panel ---
   'voiceRecordings.play': 'Play',
+  'player.label': 'Recording player',
+  'player.position': 'Playback position',
+  'player.pause': 'Pause',
+  'player.back': 'Back 15 seconds',
+  'player.forward': 'Forward 15 seconds',
+  'player.speed': 'Playback speed {{speed}}×',
+  'player.failed': "This recording can't be played in this browser. You can download the audio instead.",
   'drive.promptTitle': "Back up recordings to your Google Drive?",
   'drive.promptBody': "Once linked, audio uploads to your own Drive automatically, so you can hear it on any device and after signing in again. It uses your Google storage.",
   'drive.promptPermission': "MindMapNote can only reach files it created itself, not anything else in your Drive.",

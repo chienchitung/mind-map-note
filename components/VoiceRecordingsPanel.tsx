@@ -144,7 +144,7 @@ const VoiceRecordingsPanel: React.FC<VoiceRecordingsPanelProps> = ({
               </button>
             )}
             {isLinked && (
-              <button type="button" className="hover:underline" onClick={() => { if (confirm(t('drive.disconnectConfirm'))) driveAudio.keepInBrowser(); }}>
+              <button type="button" className="hover:underline" onClick={() => { if (confirm(t('drive.disconnectConfirm'))) void driveAudio.keepInBrowser(); }}>
                 {t('drive.disconnect')}
               </button>
             )}

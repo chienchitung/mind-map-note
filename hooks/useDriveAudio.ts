@@ -2,8 +2,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { CloudUser } from '../services/cloudSync';
 import { isSavingStopped } from '../services/localData';
 import {
-    currentToken, downloadDriveAudio, DriveAudio, DriveError, DriveErrorCode, forgetToken, getDriveEmail, listDriveAudio,
-    loadGoogleScript, requestPermission, trashDriveAudio, uploadDriveAudio,
+    currentToken, downloadDriveAudio, DriveAudio, DriveError, DriveErrorCode, forgetToken, listDriveAudio,
+    loadGoogleScript, renewPermission, requestPermission, trashDriveAudio, unlinkDrive, uploadDriveAudio,
 } from '../services/googleDrive';
 import { extensionForMimeType } from '../services/groqTranscriptionService';
 import { getVoiceRecording, getVoiceRecordingSummaries, onVoiceRecordingsDeleted, VoiceRecordingSummary } from '../services/voiceRecordingStorage';
@@ -52,7 +52,10 @@ interface UseDriveAudioOptions {
 export const useDriveAudio = ({ user, recordings, getNoteTitle }: UseDriveAudioOptions) => {
     const userId = user.id;
     const [state, setState] = useState<SavedState>(() => readState(userId));
-    const [connected, setConnected] = useState(() => currentToken(userId) !== null);
+    // Taken to be so until Google or the server says otherwise.
+    const [connected, setConnected] = useState(() => state.choice === 'drive');
+    // Whether the account is linked already isn't known yet.
+    const [checking, setChecking] = useState(!state.choice);
     const [working, setWorking] = useState(false);
     const [error, setError] = useState<DriveErrorCode | null>(null);
     const [files, setFiles] = useState<DriveAudio[]>([]);
@@ -118,10 +121,6 @@ export const useDriveAudio = ({ user, recordings, getNoteTitle }: UseDriveAudioO
     // Brings Drive up to date with this device; resolves when done or failed.
     const sync = useCallback((): Promise<void> => {
         if (readState(userId).choice !== 'drive') return Promise.resolve();
-        if (!currentToken(userId)) {
-            setConnected(false);
-            return Promise.resolve();
-        }
         againRef.current = true;
         runningRef.current ??= (async () => {
             setWorking(true);
@@ -132,6 +131,7 @@ export const useDriveAudio = ({ user, recordings, getNoteTitle }: UseDriveAudioO
                     if (navigator.locks) await navigator.locks.request('mind-map-drive', syncOnce);
                     else await syncOnce();
                 }
+                setConnected(true);
                 setError(null);
             } catch (reason) {
                 fail(reason);
@@ -142,6 +142,19 @@ export const useDriveAudio = ({ user, recordings, getNoteTitle }: UseDriveAudioO
         })();
         return runningRef.current;
     }, [userId, syncOnce, fail]);
+
+    // A device new to the account uses the link made on another.
+    useEffect(() => {
+        if (readState(userId).choice) return;
+        renewPermission(userId)
+            .then(email => {
+                if (email === null || readState(userId).choice) return;
+                update(() => ({ choice: 'drive', email }));
+                setConnected(true);
+            })
+            .catch(reason => console.warn('Google Drive:', reason))
+            .finally(() => setChecking(false));
+    }, [userId, update]);
 
     // At startup, and whenever a recording is added.
     const audioKey = (recordings ?? []).filter(recording => recording.hasAudio).map(keyOf).join();
@@ -169,16 +182,18 @@ export const useDriveAudio = ({ user, recordings, getNoteTitle }: UseDriveAudioO
     useEffect(() => {
         const token = connected ? currentToken(userId) : null;
         if (!token) return;
-        const timer = setTimeout(() => setConnected(false), token.expiresAt - Date.now());
+        // Renews it, or finds that it has to be asked for again.
+        const timer = setTimeout(() => { void sync(); }, token.expiresAt - Date.now());
         return () => clearTimeout(timer);
-    }, [connected, userId]);
+    }, [connected, userId, sync]);
 
+    // Found out ahead of the click: linked already, on another device.
+    const linkedEmailRef = useRef<string | null>(null);
     const authorize = useCallback(async () => {
         // An email account's address may not be a Google one, so it's only
         // suggested when its photo shows it is.
         const hint = readState(userId).email || (/googleusercontent\.com/.test(user.image) ? user.email : undefined);
-        await requestPermission(userId, hint);
-        const email = await getDriveEmail(userId);
+        const email = linkedEmailRef.current !== null && currentToken(userId) ? linkedEmailRef.current : await requestPermission(userId, hint);
         update(() => ({ choice: 'drive', email }));
         setError(null);
         setConnected(true);
@@ -196,19 +211,27 @@ export const useDriveAudio = ({ user, recordings, getNoteTitle }: UseDriveAudioO
         }
     }, [authorize, sync, fail]);
 
-    const keepInBrowser = useCallback(() => {
+    // For the whole account, if it was linked.
+    const keepInBrowser = useCallback(async () => {
+        try {
+            if (readState(userId).choice === 'drive') await unlinkDrive();
+        } catch (reason) {
+            fail(reason);
+            return;
+        }
         forgetToken();
+        linkedEmailRef.current = null;
         setConnected(false);
         setError(null);
         setFiles([]);
         update(() => ({ choice: 'browser' }));
-    }, [update]);
+    }, [userId, update, fail]);
 
     // Audio made on another device. Call it from a click: it may have to
     // ask Google again first.
     const getAudio = useCallback(async (recording: VoiceRecordingSummary): Promise<Blob | null> => {
         try {
-            if (!currentToken(userId)) await authorize();
+            if (!connected) await authorize();
             const find = () => filesRef.current.find(file => !file.trashed && file.noteId === recording.noteId && file.recordedAt === recording.createdAt);
             let file = find();
             if (!file) {
@@ -222,7 +245,7 @@ export const useDriveAudio = ({ user, recordings, getNoteTitle }: UseDriveAudioO
             fail(reason);
             return null;
         }
-    }, [userId, authorize, fail]);
+    }, [userId, connected, authorize, fail]);
 
     // As last recorded, so it's right straight after a sync too.
     const isSaved = useCallback((recording: VoiceRecordingSummary) => {
@@ -236,13 +259,20 @@ export const useDriveAudio = ({ user, recordings, getNoteTitle }: UseDriveAudioO
         : working ? 'working'
         : error ? 'error' : 'ready';
 
+    // Ready for a click on "link": Google's script, and whether the server
+    // keeps links, are both needed the moment it comes.
+    const prepare = useCallback(async () => {
+        await Promise.all([loadGoogleScript(), renewPermission(userId).then(email => { linkedEmailRef.current = email; }).catch(() => { /* asks Google instead */ })]);
+    }, [userId]);
+
     return {
         status,
+        checking,
         email: state.email ?? '',
         error,
         clearError: () => setError(null),
         unsavedCount: (recordings ?? []).filter(recording => recording.hasAudio && !(state.choice === 'drive' && state.saved.includes(keyOf(recording)))).length,
-        prepare: loadGoogleScript,
+        prepare,
         connect,
         keepInBrowser,
         sync,

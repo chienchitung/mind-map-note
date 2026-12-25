@@ -11,15 +11,31 @@ export class FakeDrive {
   // Set to turn away the permission already given.
   expired = false;
 
+  // Whether the site's server keeps the link (api/drive.ts), and has it.
+  keepsLinks = false;
+  linked = false;
+
   audio = () => this.files.filter(file => file.appProperties.mmnNote);
 
   async connect(context: BrowserContext) {
+    await context.route('**/api/drive', route => {
+      if (!this.keepsLinks) return route.fulfill({ json: { status: 'off' } });
+      if (route.request().method() === 'DELETE') this.linked = false;
+      else if ((route.request().postDataJSON() as { code?: string }).code === 'code') this.linked = true;
+      if (!this.linked) return route.fulfill({ json: { status: 'unlinked' } });
+      this.expired = false;
+      return route.fulfill({ json: { status: 'linked', accessToken: 'fake', expiresIn: 3600, email: 'drive@example.com' } });
+    });
     await context.route('https://accounts.google.com/gsi/client', route => route.fulfill({
       contentType: 'text/javascript',
       body: `window.google = { accounts: { oauth2: { initTokenClient: config => ({ requestAccessToken: async () => {
         const answer = await (await fetch('https://www.googleapis.com/fake-permission')).text();
         if (answer === 'close') return config.error_callback({ type: 'popup_closed' });
         config.callback({ access_token: 'fake', expires_in: 3600, scope: answer === 'untick' ? 'openid' : config.scope });
+      } }), initCodeClient: config => ({ requestCode: async () => {
+        const answer = await (await fetch('https://www.googleapis.com/fake-permission')).text();
+        if (answer === 'close') return config.error_callback({ type: 'popup_closed' });
+        config.callback({ code: 'code' });
       } }) } } };`,
     }));
     await context.route('https://www.googleapis.com/**', async route => {

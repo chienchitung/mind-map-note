@@ -128,6 +128,42 @@ test('permission refused, then given, then run out', async ({ browser }) => {
   await expect.poll(() => drive.audio().length).toBe(2);
 });
 
+test('linked for good: asked once, on one device', async ({ browser }) => {
+  const cloud = new FakeCloud();
+  const drive = new FakeDrive();
+  drive.keepsLinks = true;
+  const page = await device(browser, cloud, drive);
+  await importNotes(page, { 會議: '# 會議\n\n- 重點' });
+  await expect.poll(() => JSON.stringify(cloud.tables.workspaces), { timeout: 20_000 }).toContain('重點');
+  await addRecording(page);
+  await prompt(page).locator('button:has-text("連結 Google 雲端硬碟")').click();
+  await expect.poll(() => drive.audio().length).toBe(1);
+
+  // The hour is over: goes on by itself, page open or opened again.
+  drive.expired = true;
+  await addRecording(page, 'note2');
+  await expect.poll(() => drive.audio().length).toBe(2);
+  await page.evaluate(() => localStorage.removeItem('mind-map-drive-token'));
+  await addRecording(page, 'note3');
+  await expect.poll(() => drive.audio().length).toBe(3);
+
+  // Another device needs only the sign-in.
+  const second = await device(browser, cloud, drive);
+  await openRecordings(second);
+  await expect(state(second)).toHaveAttribute('data-drive-status', 'ready');
+  await expect(state(second)).toContainText('drive@example.com');
+  await addRecording(second, 'note4');
+  await expect(prompt(second)).toHaveCount(0);
+  await expect.poll(() => drive.audio().length).toBe(4);
+  expect(drive.requests).toBe(1);
+
+  // Unlinking there is for the account.
+  catchDialogs(second, true);
+  await second.locator('button:has-text("中斷連結")').click();
+  await expect(state(second)).toHaveAttribute('data-drive-status', 'browser');
+  expect(drive.linked).toBe(false);
+});
+
 // Another device with the same recording, audio included.
 const secondDevice = async (browser: Browser, cloud: FakeCloud, drive: FakeDrive) => {
   const page = await device(browser, cloud, drive);

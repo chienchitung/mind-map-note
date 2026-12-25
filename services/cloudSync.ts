@@ -15,11 +15,13 @@
 //   user_settings      the account's own AI API keys and transcription
 //                      language, so they follow it to every device; kept
 //                      apart from workspaces so no history copy holds keys
+//   drive_links        the link to Google Drive, used by api/drive.ts only
 //
 // The SDK is loaded on first use, so it doesn't delay opening the app.
 import type { ThemeChoice } from '../hooks/useTheme';
 import type { FileSystemTree, NotesContent, Images } from '../types';
 import { translate, type TranslationKey } from '../i18n/translations';
+import { unlinkDrive } from './googleDrive';
 import { writeDeviceUser } from './localData';
 
 // The public Neon database URL (not a connection string: it carries no
@@ -180,6 +182,8 @@ export const signOut = async (): Promise<void> => {
 // the caller's own account). Notes on this device are left alone.
 export const deleteAccount = async (): Promise<void> => {
     const client = await getClient();
+    // While there is still an account to look the link up by.
+    await unlinkDrive().catch(error => console.warn('Google Drive was not unlinked:', error));
     const { error } = await client.rpc('delete_my_account');
     throwIfError(error);
     setSignedInFlag(false);

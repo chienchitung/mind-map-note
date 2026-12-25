@@ -29,7 +29,7 @@
 <ul>
 <li>我們只申請 <code>drive.file</code> 權限，只能存取 MindMapNote 自己建立的檔案，看不到你的其他檔案。</li>
 <li>這個權限只用來備份、列出、播放、下載，以及依你的操作刪除你的錄音檔；也會讀取你連結的 Google 帳號電子郵件，用來顯示連結的是哪個帳號。</li>
-<li>錄音備份不會經過我們的伺服器，存取權杖只留在你的瀏覽器。</li>
+<li>錄音備份不會經過我們的伺服器。為了讓你不用反覆授權，Google 給的長期授權會加密後存在雲端資料庫，只用來替你的瀏覽器取得約一小時有效的權限。中斷連結或刪除帳號時，會撤銷並刪除這份授權。</li>
 <li>你可以在「錄音」分頁中斷連結，也可以到 <a href="https://myaccount.google.com/connections">Google 帳戶的連結設定</a>撤銷權限。</li>
 </ul>
 <p>MindMapNote 使用及傳輸從 Google API 取得的資訊時，會遵守 <a href="https://developers.google.com/terms/api-services-user-data-policy">Google API 服務使用者資料政策</a>，包括「有限使用」的規定。我們不會出售這些資料，不會用於廣告，也不會用來訓練 AI 模型。</p>
@@ -87,7 +87,7 @@
 <ul>
 <li>We request only the <code>drive.file</code> permission, which reaches files MindMapNote created and nothing else in your Drive.</li>
 <li>It is used only to back up, list, play, download and, when you ask, delete your recordings, and to read the linked Google account's email so we can show which account is linked.</li>
-<li>These backups don't pass through our servers, and the access token stays in your browser.</li>
+<li>These backups don't pass through our servers. So that you needn't give permission again and again, Google's long-lived authorization is stored encrypted in the cloud database and used only to get your browser permissions that last about an hour. Unlinking, or deleting your account, revokes and deletes it.</li>
 <li>You can unlink in the Recordings tab, or revoke access in your <a href="https://myaccount.google.com/connections">Google Account</a>.</li>
 </ul>
 <p>MindMapNote's use and transfer of information received from Google APIs adheres to the <a href="https://developers.google.com/terms/api-services-user-data-policy">Google API Services User Data Policy</a>, including the Limited Use requirements. We do not sell this data, use it for advertising, or use it to train AI models.</p>

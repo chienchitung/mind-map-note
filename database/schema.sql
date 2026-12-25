@@ -90,6 +90,16 @@ CREATE TABLE IF NOT EXISTS public.user_settings (
 ALTER TABLE public.user_settings ADD COLUMN IF NOT EXISTS theme text NOT NULL DEFAULT ''
     CONSTRAINT user_settings_theme_check CHECK (theme IN ('', 'auto', 'light', 'dark'));
 
+-- The account's link to its owner's Google Drive (api/drive.ts). The token is
+-- encrypted with a key only the site's server has.
+CREATE TABLE IF NOT EXISTS public.drive_links (
+    user_id       text        NOT NULL DEFAULT auth.user_id(),
+    refresh_token text        NOT NULL,
+    email         text        NOT NULL DEFAULT '',
+    updated_at    timestamptz NOT NULL DEFAULT now(),
+    CONSTRAINT drive_links_pkey PRIMARY KEY (user_id)
+);
+
 -- Everyone reaches only their own rows; history is read-only.
 ALTER TABLE public.workspaces        ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.workspace_history ENABLE ROW LEVEL SECURITY;
@@ -97,11 +107,14 @@ ALTER TABLE public.workspace_images  ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.voice_transcripts ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.deleted_recordings ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.user_settings     ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.drive_links       ENABLE ROW LEVEL SECURITY;
 
 REVOKE ALL ON public.workspaces, public.workspace_history, public.workspace_images,
-    public.voice_transcripts, public.deleted_recordings, public.user_settings FROM PUBLIC, authenticated;
+    public.voice_transcripts, public.deleted_recordings, public.user_settings,
+    public.drive_links FROM PUBLIC, authenticated;
 GRANT SELECT, INSERT, UPDATE, DELETE ON public.workspaces, public.workspace_images,
-    public.voice_transcripts, public.deleted_recordings, public.user_settings TO authenticated;
+    public.voice_transcripts, public.deleted_recordings, public.user_settings,
+    public.drive_links TO authenticated;
 GRANT SELECT ON public.workspace_history TO authenticated;
 
 DROP POLICY IF EXISTS workspaces_own ON public.workspaces;
@@ -126,6 +139,10 @@ CREATE POLICY deleted_recordings_own ON public.deleted_recordings FOR ALL TO aut
 
 DROP POLICY IF EXISTS user_settings_own ON public.user_settings;
 CREATE POLICY user_settings_own ON public.user_settings FOR ALL TO authenticated
+    USING (auth.user_id() = user_id) WITH CHECK (auth.user_id() = user_id);
+
+DROP POLICY IF EXISTS drive_links_own ON public.drive_links;
+CREATE POLICY drive_links_own ON public.drive_links FOR ALL TO authenticated
     USING (auth.user_id() = user_id) WITH CHECK (auth.user_id() = user_id);
 
 -- Before each save, keeps the copy being replaced, and stamps the new one.
@@ -172,6 +189,7 @@ BEGIN
   DELETE FROM public.voice_transcripts WHERE user_id = uid;
   DELETE FROM public.deleted_recordings WHERE user_id = uid;
   DELETE FROM public.user_settings WHERE user_id = uid;
+  DELETE FROM public.drive_links WHERE user_id = uid;
   -- Sessions and linked Google/email logins go with it (ON DELETE CASCADE).
   DELETE FROM neon_auth."user" WHERE id = uid::uuid;
 END;

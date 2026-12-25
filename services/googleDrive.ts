@@ -30,7 +30,12 @@ interface GoogleIdentity {
         client_id: string; scope: string; login_hint?: string; prompt?: string;
         callback: (response: TokenResponse) => void;
         error_callback: (error: { type: string }) => void;
-    }) => { requestAccessToken: () => void } } };
+    }) => { requestAccessToken: () => void };
+    initCodeClient: (config: {
+        client_id: string; scope: string; login_hint?: string; ux_mode: 'popup';
+        callback: (response: { code?: string; scope?: string; error?: string }) => void;
+        error_callback: (error: { type: string }) => void;
+    }) => { requestCode: () => void } } };
 }
 const identity = () => (window as unknown as { google?: GoogleIdentity }).google?.accounts?.oauth2;
 
@@ -69,11 +74,73 @@ export const currentToken = (userId: string): Token | null => {
     }
 };
 
-// Opens Google's window. Call it from a click.
-export const requestPermission = async (userId: string, loginHint?: string): Promise<void> => {
+const saveToken = (userId: string, value: string, expiresIn?: number | string) => {
+    if (isSavingStopped()) throw new DriveError('failed');
+    const token: Token = { userId, value, expiresAt: Date.now() + (Number(expiresIn) || 3600) * 1000 - 60_000 };
+    localStorage.setItem(TOKEN_KEY, JSON.stringify(token));
+};
+
+// The site's server keeps the link for the account (api/drive.ts), once it
+// is set up to; until then ("off") permission is asked for every hour here.
+interface ServerAnswer {
+    status: 'off' | 'linked' | 'unlinked' | 'denied' | 'failed';
+    detail?: DriveErrorCode; accessToken?: string; expiresIn?: number; email?: string;
+}
+let serverKeepsLinks: boolean | null = null;
+const askServer = async (method: 'POST' | 'DELETE', body = {}): Promise<ServerAnswer> => {
+    let response: Response;
+    try {
+        response = await fetch('/api/drive', { method, headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+    } catch {
+        throw new DriveError('failed', 'offline');
+    }
+    // No such address when developing.
+    if (response.status !== 404 && !response.ok) throw new DriveError('failed', `server ${response.status}`);
+    const answer: ServerAnswer = response.ok ? await response.json() : { status: 'off' };
+    serverKeepsLinks = answer.status !== 'off';
+    return answer;
+};
+
+let renewing: Promise<string | null> | null = null;
+// A fresh permission without asking anyone, if the account is linked: the
+// linked Google account's email, or null.
+export const renewPermission = (userId: string): Promise<string | null> => {
+    if (serverKeepsLinks === false) return Promise.resolve(null);
+    renewing ??= askServer('POST').then(answer => {
+        if (answer.status !== 'linked' || !answer.accessToken) return null;
+        saveToken(userId, answer.accessToken, answer.expiresIn);
+        return answer.email ?? '';
+    }).finally(() => { renewing = null; });
+    return renewing;
+};
+
+export const unlinkDrive = async (): Promise<void> => {
+    if (serverKeepsLinks !== false) await askServer('DELETE');
+};
+
+const windowError = (error: { type: string }) => new DriveError(error.type === 'popup_failed_to_open' ? 'popupBlocked' : 'closed', error.type);
+
+// Opens Google's window. Call it from a click. Returns the email of the
+// Google account chosen.
+export const requestPermission = async (userId: string, loginHint?: string): Promise<string> => {
     if (!identity()) await loadGoogleScript();
     const oauth = identity();
     if (!oauth) throw new DriveError('failed', 'script');
+    if (serverKeepsLinks) {
+        const { code, error } = await new Promise<{ code?: string; error?: string }>((resolve, reject) => {
+            oauth.initCodeClient({
+                client_id: CLIENT_ID, scope: SCOPE, login_hint: loginHint, ux_mode: 'popup',
+                callback: resolve,
+                error_callback: reason => reject(windowError(reason)),
+            }).requestCode();
+        });
+        if (!code) throw new DriveError('denied', error);
+        const answer = await askServer('POST', { code });
+        if (answer.status === 'denied') throw new DriveError('denied');
+        if (answer.status !== 'linked' || !answer.accessToken) throw new DriveError(answer.detail ?? 'failed', answer.status);
+        saveToken(userId, answer.accessToken, answer.expiresIn);
+        return answer.email ?? '';
+    }
     const response = await new Promise<TokenResponse>((resolve, reject) => {
         oauth.initTokenClient({
             client_id: CLIENT_ID,
@@ -81,29 +148,26 @@ export const requestPermission = async (userId: string, loginHint?: string): Pro
             login_hint: loginHint,
             prompt: '',
             callback: resolve,
-            error_callback: error => reject(new DriveError(error.type === 'popup_failed_to_open' ? 'popupBlocked' : 'closed', error.type)),
+            error_callback: error => reject(windowError(error)),
         }).requestAccessToken();
     });
     // The user can leave the Drive box unticked and still press Continue.
     if (response.error || !response.access_token || !response.scope?.split(' ').includes(SCOPE)) {
         throw new DriveError('denied', response.error);
     }
-    if (isSavingStopped()) throw new DriveError('failed');
-    const token: Token = {
-        userId,
-        value: response.access_token,
-        expiresAt: Date.now() + (Number(response.expires_in) || 3600) * 1000 - 60_000,
-    };
-    localStorage.setItem(TOKEN_KEY, JSON.stringify(token));
+    saveToken(userId, response.access_token, response.expires_in);
+    return getDriveEmail(userId);
 };
 
-const call = async (userId: string, url: string, init: RequestInit = {}): Promise<Response> => {
+const call = async (userId: string, url: string, init: RequestInit = {}, isRetry = false): Promise<Response> => {
+    if (!currentToken(userId)) await renewPermission(userId);
     const token = currentToken(userId);
     if (!token) throw new DriveError('expired');
     const response = await fetch(url, { ...init, headers: { ...init.headers, Authorization: `Bearer ${token.value}` } });
     if (response.ok) return response;
     if (response.status === 401) {
         forgetToken();
+        if (!isRetry) return call(userId, url, init, true);
         throw new DriveError('expired');
     }
     const body = await response.text();
@@ -113,7 +177,7 @@ const call = async (userId: string, url: string, init: RequestInit = {}): Promis
 };
 const json = (body: unknown): RequestInit => ({ headers: { 'Content-Type': 'application/json; charset=UTF-8' }, body: JSON.stringify(body) });
 
-export const getDriveEmail = async (userId: string): Promise<string> => {
+const getDriveEmail = async (userId: string): Promise<string> => {
     const response = await call(userId, `${API}/about?fields=user(emailAddress)`);
     return ((await response.json()) as { user?: { emailAddress?: string } }).user?.emailAddress ?? '';
 };

@@ -2,14 +2,15 @@ import React, { useState } from 'react';
 import { GoogleIcon } from './icons';
 import PasswordReset from './PasswordReset';
 import Spinner from './Spinner';
+import VerifyEmail from './VerifyEmail';
 import { inputClass } from './AccountModal';
 import { useTranslation } from '../contexts/LanguageContext';
-import { CloudUser, describeAuthError, signInWithEmail, signInWithGoogle, signUpWithEmail } from '../services/cloudSync';
+import { CloudUser, describeAuthError, isUnverifiedEmail, sendVerifyCode, signInWithEmail, signInWithGoogle, signUpWithEmail } from '../services/cloudSync';
 
 // Sign in or create an account, with Google or an email and password.
 const SignInForm: React.FC<{ onSignedIn: (user: CloudUser) => void | Promise<void> }> = ({ onSignedIn }) => {
     const { t } = useTranslation();
-    const [mode, setMode] = useState<'sign-in' | 'sign-up' | 'reset'>('sign-in');
+    const [mode, setMode] = useState<'sign-in' | 'sign-up' | 'reset' | 'verify'>('sign-in');
     const [email, setEmail] = useState('');
     const [password, setPassword] = useState('');
     const [name, setName] = useState('');
@@ -28,11 +29,21 @@ const SignInForm: React.FC<{ onSignedIn: (user: CloudUser) => void | Promise<voi
             const signedIn = mode === 'sign-up'
                 ? await signUpWithEmail(email.trim(), password, name.trim() || email.split('@')[0])
                 : await signInWithEmail(email.trim(), password);
+            if (!signedIn && mode === 'sign-up') {
+                setMode('verify');
+                return;
+            }
             if (!signedIn) throw new Error(t('cloud.errorNoSession'));
             setPassword('');
             await onSignedIn(signedIn);
         } catch (error) {
-            setFormError(describeAuthError(error));
+            if (isUnverifiedEmail(error)) {
+                // Signed up earlier without entering the code.
+                sendVerifyCode(email.trim()).catch(reason => console.warn('Sending the code failed:', reason));
+                setMode('verify');
+            } else {
+                setFormError(describeAuthError(error));
+            }
         } finally {
             setBusy(false);
         }
@@ -49,6 +60,9 @@ const SignInForm: React.FC<{ onSignedIn: (user: CloudUser) => void | Promise<voi
         }
     };
 
+    if (mode === 'verify') {
+        return <VerifyEmail email={email.trim()} password={password} onSignedIn={onSignedIn} onBack={() => setMode('sign-in')} />;
+    }
     if (mode === 'reset') {
         return <PasswordReset initialEmail={email} onSignedIn={onSignedIn} onBack={() => { setMode('sign-in'); setFormError(null); }} />;
     }

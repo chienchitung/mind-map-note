@@ -221,6 +221,23 @@ test('the terms and privacy policy can be read without signing in', async ({ bro
   await expect(heading).toHaveText('MindMapNote Privacy Policy');
 });
 
+test('signing up with a code: also when left and signed in later', async ({ browser }) => {
+  const cloud = new FakeCloud();
+  cloud.verifyEmails = true;
+  const page = await device(browser, cloud);
+  await signUp(page);
+  await expect(page.locator('main')).toContainText('確認電子郵件');
+  await page.locator('button:text-is("返回登入")').click();
+  await signIn(page);
+  const code = page.locator('input[autocomplete=one-time-code]');
+  await code.fill('000000');
+  await page.locator('button:has-text("完成註冊")').click();
+  await expect(page.locator('main [role=alert]')).toContainText('驗證碼不正確');
+  await code.fill(cloud.codes.get(EMAIL)!);
+  await page.locator('button:has-text("完成註冊")').click();
+  await appReady(page);
+});
+
 test('forgotten password: a code by email sets a new one', async ({ browser }) => {
   const cloud = new FakeCloud();
   await signedInDevice(browser, cloud);

@@ -116,6 +116,8 @@ export const signInWithEmail = async (email: string, password: string): Promise<
     return getCurrentUser();
 };
 
+// null when the address has to be confirmed first (see verifyEmail), which
+// Neon Auth asks for once "Verify at Sign-up" is on.
 export const signUpWithEmail = async (email: string, password: string, name: string): Promise<CloudUser | null> => {
     const client = await getClient();
     await client.auth.signUp.email({ email, password, name });
@@ -129,6 +131,23 @@ export const signInWithGoogle = async (): Promise<void> => {
     setSignedInFlag(true);
     const callbackURL = window.location.origin + window.location.pathname;
     await client.auth.signIn.social({ provider: 'google', callbackURL, errorCallbackURL: callbackURL });
+};
+
+// Whether signing in failed only because the address isn't confirmed yet.
+export const isUnverifiedEmail = (error: unknown): boolean =>
+    (error as { code?: string } | null)?.code === 'email_not_confirmed';
+
+export const sendVerifyCode = async (email: string): Promise<void> => {
+    const client = await getClient();
+    const { error } = await client.auth.emailOtp.sendVerificationOtp({ email, type: 'email-verification' });
+    if (error) throw error;
+};
+
+export const verifyEmail = async (email: string, otp: string, password: string): Promise<CloudUser | null> => {
+    const client = await getClient();
+    const { error } = await client.auth.emailOtp.verifyEmail({ email, otp });
+    if (error) throw error;
+    return (await getCurrentUser()) ?? signInWithEmail(email, password);
 };
 
 // Forgotten password: emails a six-digit code, valid for five minutes. The

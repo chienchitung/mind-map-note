@@ -8,6 +8,7 @@
 2. 在 SQL Editor 貼上並執行 `schema.sql`。重複執行是安全的，不會刪除資料表或資料。
 3. 在 Data API 頁面重新整理 schema cache。
 4. 在 Neon Auth 設定 Google 登入，並把網站網址加入信任的網域。
+   （選用）自訂驗證碼信件：在 Vercel 設定 `GMAIL_USER`、`GMAIL_APP_PASSWORD` 後，把 Neon Auth 的 `send.otp` webhook 指到 `https://<網站>/api/auth-email`。
 5. 前端設定 `VITE_NEON_URL`（格式見 `.env.example`）後重新部署。
 
 這些步驟只會重建結構。筆記資料要靠 Neon 自己的還原功能，或 App 內匯出的備份檔。

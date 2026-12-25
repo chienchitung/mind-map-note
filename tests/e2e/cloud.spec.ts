@@ -209,10 +209,16 @@ test("another account never sees this device's notes", async ({ browser }) => {
 
 test('the terms and privacy policy can be read without signing in', async ({ browser }) => {
   const page = await device(browser, new FakeCloud());
+  const heading = page.locator('h1:visible');
   await page.locator('a:has-text("隱私權政策")').click();
-  await expect(page.locator('h1').first()).toHaveText('MindMapNote 隱私權政策');
+  await expect(heading).toHaveText('MindMapNote 隱私權政策');
   await page.locator('a:text-is("服務條款")').click();
-  await expect(page.locator('h1').first()).toHaveText('MindMapNote 服務條款');
+  await expect(heading).toHaveText('MindMapNote 服務條款');
+  // A language picked here carries over to the other page.
+  await page.locator('a:text-is("English")').click();
+  await expect(heading).toHaveText('MindMapNote Terms of Service');
+  await page.locator('a:text-is("Privacy Policy"):visible').first().click();
+  await expect(heading).toHaveText('MindMapNote Privacy Policy');
 });
 
 test('wrong password shows an error and stays signed out', async ({ browser }) => {

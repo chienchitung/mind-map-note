@@ -5,6 +5,7 @@ import SignInForm from './SignInForm';
 import Spinner from './Spinner';
 import { useTranslation } from '../contexts/LanguageContext';
 import { deviceDataOwner } from '../hooks/useCloudSync';
+import { useTheme } from '../hooks/useTheme';
 import { CloudUser, getCurrentUser, hasSignedInBefore, signOut } from '../services/cloudSync';
 import {
     clearDeviceData, followSignOutInOtherTabs, hasUnownedNotes, readDeviceUser, SignInNotice, takeSignInNotice, writeDeviceUser,
@@ -33,6 +34,7 @@ const secondaryButton = 'w-full px-4 py-2.5 text-sm font-medium rounded-xl bg-se
 // session and comes back here if it has ended.
 const AuthGate: React.FC = () => {
     const { t } = useTranslation();
+    const { theme } = useTheme();
     const [state, setState] = useState<GateState>(initialState);
     const [notice] = useState<SignInNotice | null>(takeSignInNotice);
     const [busy, setBusy] = useState(false);
@@ -79,10 +81,9 @@ const AuthGate: React.FC = () => {
     // The app sets its own theme class; this page has to do it itself.
     useEffect(() => {
         if (state.step === 'app') return;
-        const dark = document.documentElement.classList.contains('dark');
         document.body.classList.remove('light', 'dark');
-        document.body.classList.add(dark ? 'dark' : 'light');
-    }, [state.step]);
+        document.body.classList.add(theme);
+    }, [state.step, theme]);
 
     if (state.step === 'app') return <App signedInUser={state.user} />;
 

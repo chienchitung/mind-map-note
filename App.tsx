@@ -7,6 +7,7 @@ import { clearDeviceData, isSavingStopped, leaveToSignIn } from './services/loca
 import { useHistory } from './hooks/useHistory';
 import { useFileSystem } from './hooks/useFileSystem';
 import useLocalStorage from './hooks/useLocalStorage';
+import { useTheme } from './hooks/useTheme';
 import { useIsMobile } from './hooks/useMediaQuery';
 import { useVoiceNotePipeline, VoiceRecordingData } from './hooks/useVoiceNotePipeline';
 import { useVoiceRecordingsStorage } from './hooks/useVoiceRecordingsStorage';
@@ -273,7 +274,7 @@ const App: React.FC<{ signedInUser: CloudUser }> = ({ signedInUser }) => {
   // layout — same reasoning as Editor.tsx's own rich/plain mode toggle.
   const [viewMode, setViewMode] = useLocalStorage<ViewMode>('mind-map-view-mode', ViewMode.Editor);
   const [mindMapLayout, setMindMapLayout] = useLocalStorage<MindMapLayout>('mind-map-layout', MindMapLayout.MindMap);
-  const [theme, setTheme] = useLocalStorage<'light' | 'dark'>('theme', 'light');
+  const { theme, themeChoice, setThemeChoice } = useTheme();
   // Non-null while a folder-wide PDF export is in flight — see
   // handleExportFolderPDF. Swaps #print-only-content's source over to the
   // combined document for the duration of the print, then clears itself.
@@ -1245,7 +1246,7 @@ const App: React.FC<{ signedInUser: CloudUser }> = ({ signedInUser }) => {
           onOpenSettings={() => setIsSettingsOpen(true)}
           onShowHelp={() => setIsHelpModalOpen(true)}
           theme={theme}
-          onToggleTheme={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
+          onToggleTheme={() => setThemeChoice(theme === 'dark' ? 'light' : 'dark')}
         />
       )}
     />
@@ -1271,7 +1272,7 @@ const App: React.FC<{ signedInUser: CloudUser }> = ({ signedInUser }) => {
         onShowHelp={() => setIsHelpModalOpen(true)}
         activeNoteId={activeNoteId}
         theme={theme}
-        onThemeChange={setTheme}
+        onThemeChange={setThemeChoice}
         onToggleAIPanel={handleToggleAIPanel}
         isAILoading={isAILoading && !isAIPanelOpen}
         isAIPanelOpen={isAIPanelOpen}
@@ -1480,6 +1481,8 @@ const App: React.FC<{ signedInUser: CloudUser }> = ({ signedInUser }) => {
       <SettingsModal
         isOpen={isSettingsOpen}
         onClose={() => setIsSettingsOpen(false)}
+        themeChoice={themeChoice}
+        onThemeChange={setThemeChoice}
         apiKey={apiKey}
         onSaveApiKey={(value) => { if (value !== apiKey) markSettingsChanged(); setApiKey(value); }}
         groqApiKey={groqApiKey}

@@ -1,8 +1,8 @@
-import React, { createContext, useContext, useCallback, useMemo } from 'react';
+import React, { createContext, useContext, useCallback, useEffect, useMemo, useState } from 'react';
 import useLocalStorage from '../hooks/useLocalStorage';
-import { translations, TranslationKey } from '../i18n/translations';
+import { translations, resolveLanguage, type Language, type LanguageChoice, type TranslationKey } from '../i18n/translations';
 
-export type Language = 'zh' | 'en';
+export type { Language, LanguageChoice };
 
 // Simple `{{name}}` placeholder interpolation — the only substitution style
 // this app's strings need (counts, seconds remaining, etc.), so a full i18n
@@ -12,7 +12,9 @@ type TranslateParams = Record<string, string | number>;
 
 interface LanguageContextValue {
   language: Language;
-  setLanguage: (language: Language) => void;
+  // What the user picked: 'auto' follows the device's language.
+  languageChoice: LanguageChoice;
+  setLanguageChoice: (choice: LanguageChoice) => void;
   t: (key: TranslationKey, params?: TranslateParams) => string;
 }
 
@@ -26,7 +28,19 @@ const interpolate = (template: string, params?: TranslateParams): string => {
 };
 
 export const LanguageProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [language, setLanguage] = useLocalStorage<Language>('mind-map-language', 'zh');
+  const [languageChoice, setLanguageChoice] = useLocalStorage<LanguageChoice>('mind-map-language', 'auto');
+  const [deviceLanguage, setDeviceLanguage] = useState(() => navigator.language);
+  const language = resolveLanguage(languageChoice, deviceLanguage);
+
+  useEffect(() => {
+    const update = () => setDeviceLanguage(navigator.language);
+    window.addEventListener('languagechange', update);
+    return () => window.removeEventListener('languagechange', update);
+  }, []);
+
+  useEffect(() => {
+    document.documentElement.lang = language === 'zh' ? 'zh-Hant' : 'en';
+  }, [language]);
 
   const t = useCallback((key: TranslationKey, params?: TranslateParams): string => {
     const dict = translations[language] ?? translations.zh;
@@ -34,7 +48,7 @@ export const LanguageProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     return interpolate(template, params);
   }, [language]);
 
-  const value = useMemo(() => ({ language, setLanguage, t }), [language, setLanguage, t]);
+  const value = useMemo(() => ({ language, languageChoice, setLanguageChoice, t }), [language, languageChoice, setLanguageChoice, t]);
 
   return <LanguageContext.Provider value={value}>{children}</LanguageContext.Provider>;
 };

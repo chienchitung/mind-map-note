@@ -134,8 +134,8 @@ const Header: React.FC<HeaderProps> = ({
             <div className="w-7 h-7 rounded-[9px] bg-accent flex items-center justify-center flex-shrink-0">
               <LogoIcon className="w-[18px] h-[18px] text-white" />
             </div>
-            <h1 className="hidden md:block text-[15px] md:text-base whitespace-nowrap tracking-tight leading-none">
-              <span className="font-semibold text-text-main">MindMap</span><span className="font-medium text-accent">Note</span>
+            <h1 className="wordmark hidden md:block text-[15px] md:text-base whitespace-nowrap tracking-tight leading-none">
+              <span className="text-text-main">MindMap</span><span className="text-accent">Note</span>
             </h1>
         </button>
           <button

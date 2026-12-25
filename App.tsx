@@ -11,7 +11,6 @@ import { useTheme } from './hooks/useTheme';
 import { useIsMobile } from './hooks/useMediaQuery';
 import { useVoiceNotePipeline, VoiceRecordingData } from './hooks/useVoiceNotePipeline';
 import { useVoiceRecordingsStorage } from './hooks/useVoiceRecordingsStorage';
-import type { PwaUpdateState } from './hooks/usePwaUpdate';
 import Header from './components/Header';
 import Editor, { type EditMode, type EditorHandle } from './components/Editor';
 import MobileHeader from './components/MobileHeader';
@@ -36,7 +35,6 @@ import { markdownToPlainText } from './utils/markdownToPlainText';
 import Toast from './components/Toast';
 import Spinner from './components/Spinner';
 import VoiceNoteStatusPill from './components/VoiceNoteStatusPill';
-import UpdateAvailablePill from './components/UpdateAvailablePill';
 // Keep this small modal in the entry bundle: an old tab should never need
 // to fetch a deleted hashed chunk just to open the recorder.
 import VoiceNoteModal from './components/VoiceNoteModal';
@@ -102,7 +100,7 @@ const transcriptsSaved = async (recordings: VoiceRecordingSummary[]): Promise<bo
   }
 };
 
-const App: React.FC<{ signedInUser: CloudUser; pwaUpdate: PwaUpdateState }> = ({ signedInUser, pwaUpdate }) => {
+const App: React.FC<{ signedInUser: CloudUser; busyRef: React.RefObject<boolean> }> = ({ signedInUser, busyRef }) => {
   const { t, language } = useTranslation();
   const { tree, notes, images, externalChange, createNode, updateNote, saveNoteImmediately, renameNode, deleteNode, restoreNode, permanentlyDeleteNode, moveNode, addImage, restoreFromBackup, storageError, dismissStorageError } = useFileSystem();
   
@@ -931,6 +929,12 @@ const App: React.FC<{ signedInUser: CloudUser; pwaUpdate: PwaUpdateState }> = ({
     onError: handleVoiceNoteError,
     insertImage: addImage,
   });
+  // A recording and the AI conversations live only in this tab's memory, so
+  // a new version mustn't reload it (see useAutoUpdate).
+  useEffect(() => {
+    busyRef.current = voiceNotePipeline.state.stage !== 'idle' || isAILoading || chatMessages.length > 0
+      || Object.values(chatSessionsByNoteRef.current).some(chat => chat.messages.length > 0);
+  });
 
   // Gated the same way as the AI panel: rather than opening the recorder and
   // only then discovering a key is missing, send the user straight to
@@ -1500,13 +1504,6 @@ const App: React.FC<{ signedInUser: CloudUser; pwaUpdate: PwaUpdateState }> = ({
       )}
       {!isVoiceNoteModalOpen && voiceNotePipeline.state.stage !== 'idle' && (
         <VoiceNoteStatusPill state={voiceNotePipeline.state} onClick={() => setIsVoiceNoteModalOpen(true)} />
-      )}
-      {pwaUpdate.updateAvailable && (
-        <UpdateAvailablePill
-          updating={pwaUpdate.updating}
-          onClick={pwaUpdate.applyUpdate}
-          stackedAboveVoicePill={!isVoiceNoteModalOpen && voiceNotePipeline.state.stage !== 'idle'}
-        />
       )}
       {(actionMessage || storageError || cloudSync.mergedCopies > 0 || showDriveReminder) && (
         <div className="toast-stack fixed bottom-4 left-1/2 -translate-x-1/2 z-[60] w-[calc(100%-2rem)] max-w-md flex flex-col gap-2">

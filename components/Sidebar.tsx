@@ -6,7 +6,7 @@ import type { DriveAudioControls } from '../hooks/useDriveAudio';
 import VoiceRecordingsPanel from './VoiceRecordingsPanel';
 import TrashPanel from './TrashPanel';
 import useLocalStorage from '../hooks/useLocalStorage';
-import { PlusIcon, FolderPlusIcon, MoreIcon, ChevronDoubleDownIcon, ChevronDoubleUpIcon, SortIcon, CheckIcon } from './icons';
+import { PlusIcon, FolderPlusIcon, ExpandAllIcon, CollapseAllIcon, SortIcon, CheckIcon } from './icons';
 import { DEFAULT_FILE_SORT, defaultDirectionFor, type FileSort, type FileSortDirection, type FileSortKey } from '../utils/fileSort';
 import type { StoredVoiceRecording, VoiceRecordingSummary } from '../services/voiceRecordingStorage';
 import { useTranslation } from '../contexts/LanguageContext';
@@ -68,27 +68,42 @@ const Sidebar: React.FC<SidebarProps> = ({
 }) => {
   const { t } = useTranslation();
   const [activeTab, setActiveTab] = useLocalStorage<SidebarTab>('mind-map-sidebar-tab', 'files');
-  // Which folders are collapsed, persisted across refreshes — a folder not
-  // in this list is expanded by default.
-  const [collapsedFolderIds, setCollapsedFolderIds] = useLocalStorage<string[]>('mind-map-collapsed-folders', []);
-  const collapsedFolderIdSet = useMemo(() => new Set(collapsedFolderIds), [collapsedFolderIds]);
-  const handleToggleFolder = useCallback((folderId: string) => {
-    setCollapsedFolderIds(current => (
-      current.includes(folderId) ? current.filter(id => id !== folderId) : [...current, folderId]
-    ));
-  }, [setCollapsedFolderIds]);
-  const handleExpandAll = useCallback(() => setCollapsedFolderIds([]), [setCollapsedFolderIds]);
-  const handleCollapseAll = useCallback(() => {
-    // The root node is a folder in the data model but never rendered as its
-    // own collapsible row (FileExplorer renders its children directly), so
-    // it's excluded here rather than persisted as a meaningless entry.
-    setCollapsedFolderIds(Object.values(tree).filter(node => node.type === 'folder' && node.id !== 'root').map(node => node.id));
-  }, [setCollapsedFolderIds, tree]);
+  // Folders are collapsed until opened; the open ones are remembered.
+  const [expandedFolderIds, setExpandedFolderIds] = useLocalStorage<string[]>('mind-map-expanded-folders', []);
+  const expandedFolderIdSet = useMemo(() => new Set(expandedFolderIds), [expandedFolderIds]);
+  const handleToggleFolder = (folderId: string) => setExpandedFolderIds(current => (
+    current.includes(folderId) ? current.filter(id => id !== folderId) : [...current, folderId]
+  ));
+  // Every folder in the list (not the trash), however deep.
+  const folderIds = useMemo(() => {
+    const ids: string[] = [];
+    const walk = (id: string) => tree[id]?.childrenIds.forEach(childId => {
+      if (tree[childId]?.type !== 'folder') return;
+      ids.push(childId);
+      walk(childId);
+    });
+    walk('root');
+    return ids;
+  }, [tree]);
+  const isAnyFolderOpen = folderIds.some(id => expandedFolderIdSet.has(id));
+  const toggleAllLabel = t(isAnyFolderOpen ? 'sidebar.collapseAll' : 'sidebar.expandAll');
 
-  // A single filter-menu icon (rather than dedicated expand/collapse-all
-  // buttons) keeps this whole toolbar to one row — see its own comment
-  // below for why it lives here instead of inside FileExplorer.
-  const [isFolderMenuOpen, setIsFolderMenuOpen] = useState(false);
+  // A note opened from elsewhere (search, a link, a recording) is shown in
+  // the list. Not the one already open at the start: that begins collapsed.
+  const shownNoteIdRef = useRef(activeNoteId);
+  useEffect(() => {
+    if (shownNoteIdRef.current === activeNoteId) return;
+    shownNoteIdRef.current = activeNoteId;
+    const closed: string[] = [];
+    let folderId = activeNoteId ? tree[activeNoteId]?.parentId : null;
+    while (folderId && folderId !== 'root') {
+      if (!expandedFolderIdSet.has(folderId)) closed.push(folderId);
+      folderId = tree[folderId]?.parentId;
+    }
+    if (closed.length > 0) setExpandedFolderIds([...expandedFolderIds, ...closed]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeNoteId]);
+
   const [justCreatedNodeId, setJustCreatedNodeId] = useState<string | null>(null);
   const clearJustCreatedNodeId = useCallback(() => setJustCreatedNodeId(null), []);
 
@@ -116,17 +131,6 @@ const Sidebar: React.FC<SidebarProps> = ({
     mode: fileSort.key === 'manual' ? sortKeyLabel.manual : `${sortKeyLabel[fileSort.key]} · ${directionLabel(fileSort.direction)}`,
   });
   const sortMenuItemClass = 'w-full text-left px-3 py-1.5 text-sm rounded-xl hover:bg-accent hover:text-white transition-colors duration-150 ease-apple flex items-center gap-2';
-  const folderMenuRef = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!isFolderMenuOpen) return;
-    const handleClickOutside = (event: MouseEvent) => {
-      if (folderMenuRef.current && !folderMenuRef.current.contains(event.target as Node)) {
-        setIsFolderMenuOpen(false);
-      }
-    };
-    document.addEventListener('mousedown', handleClickOutside);
-    return () => document.removeEventListener('mousedown', handleClickOutside);
-  }, [isFolderMenuOpen]);
 
   const tabClass = (tab: SidebarTab) =>
     `flex-auto min-w-0 truncate px-2 py-1.5 text-sm font-medium rounded-full transition-all duration-150 ease-apple ${
@@ -200,33 +204,11 @@ const Sidebar: React.FC<SidebarProps> = ({
             <button onClick={() => setJustCreatedNodeId(onCreateNode('folder', 'root'))} className="p-1.5 rounded-full hover:bg-secondary transition-all duration-150 ease-apple active:scale-90 text-text-secondary" title={t('sidebar.newFolder')} aria-label={t('sidebar.newFolder')}>
               <FolderPlusIcon className="w-4 h-4" />
             </button>
-            <div className="relative" ref={folderMenuRef}>
-              <button
-                onClick={() => setIsFolderMenuOpen(open => !open)}
-                className={`p-1.5 rounded-full hover:bg-secondary transition-all duration-150 ease-apple active:scale-90 ${isFolderMenuOpen ? 'bg-secondary text-text-main' : 'text-text-secondary'}`}
-                title={t('sidebar.folderViewOptions')}
-                aria-label={t('sidebar.folderViewOptions')}
-                aria-expanded={isFolderMenuOpen}
-              >
-                <MoreIcon className="w-4 h-4" />
+            {folderIds.length > 0 && (
+              <button onClick={() => setExpandedFolderIds(isAnyFolderOpen ? [] : folderIds)} className="p-1.5 rounded-full hover:bg-secondary transition-all duration-150 ease-apple active:scale-90 text-text-secondary" title={toggleAllLabel} aria-label={toggleAllLabel}>
+                {isAnyFolderOpen ? <CollapseAllIcon className="w-4 h-4" /> : <ExpandAllIcon className="w-4 h-4" />}
               </button>
-              {isFolderMenuOpen && (
-                <div className="glass-surface-solid absolute right-0 top-full mt-1.5 z-30 w-44 border border-border-color/70 rounded-2xl shadow-apple-md py-1.5 px-1.5 text-text-main">
-                  <button
-                    onClick={() => { handleExpandAll(); setIsFolderMenuOpen(false); }}
-                    className="w-full text-left px-3 py-1.5 text-sm rounded-xl hover:bg-accent hover:text-white transition-colors duration-150 ease-apple flex items-center gap-2"
-                  >
-                    <ChevronDoubleDownIcon className="w-4 h-4" /> <span>{t('sidebar.expandAll')}</span>
-                  </button>
-                  <button
-                    onClick={() => { handleCollapseAll(); setIsFolderMenuOpen(false); }}
-                    className="w-full text-left px-3 py-1.5 text-sm rounded-xl hover:bg-accent hover:text-white transition-colors duration-150 ease-apple flex items-center gap-2"
-                  >
-                    <ChevronDoubleUpIcon className="w-4 h-4" /> <span>{t('sidebar.collapseAll')}</span>
-                  </button>
-                </div>
-              )}
-            </div>
+            )}
           </div>
         )}
       </div>
@@ -242,7 +224,7 @@ const Sidebar: React.FC<SidebarProps> = ({
             onExportFolderMarkdown={onExportFolderMarkdown}
             onExportFolderMarkdownZip={onExportFolderMarkdownZip}
             onExportFolderPDF={onExportFolderPDF}
-            collapsedFolderIds={collapsedFolderIdSet}
+            expandedFolderIds={expandedFolderIdSet}
             onToggleFolder={handleToggleFolder}
             autoRenameNodeId={justCreatedNodeId}
             onAutoRenameHandled={clearJustCreatedNodeId}

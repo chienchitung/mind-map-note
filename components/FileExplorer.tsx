@@ -2,7 +2,7 @@ import React, { useState, useRef, useEffect, useContext, useMemo, useCallback } 
 import { looksLikeMarkdown, markdownToPlainText } from '../utils/markdownToPlainText';
 import { sortChildIds, formatShortDate, formatFullDate, type FileSort, type FileSortKey } from '../utils/fileSort';
 import { FileSystemTree, FileSystemNode } from '../types';
-import { FolderIcon, FileIcon, ChevronRightIcon, PencilIcon, TrashIcon, XIcon, ExportIcon, DocumentIcon, ArchiveIcon } from './icons';
+import { FolderIcon, FolderOpenIcon, FileIcon, ChevronRightIcon, PencilIcon, TrashIcon, XIcon, ExportIcon, DocumentIcon, ArchiveIcon } from './icons';
 import { useTranslation } from '../contexts/LanguageContext';
 
 // A modal component for moving a node to a new folder.
@@ -128,11 +128,9 @@ interface FileExplorerProps {
   onExportFolderMarkdown: (folderId: string) => void;
   onExportFolderMarkdownZip: (folderId: string) => void;
   onExportFolderPDF: (folderId: string) => void;
-  // Folder ids the user has explicitly collapsed — a folder not in this set
-  // is expanded by default, including one just created. Owned by Sidebar
-  // (persisted to localStorage) so it survives a page refresh and so its
-  // "expand all"/"collapse all" filter-menu can drive it too.
-  collapsedFolderIds: Set<string>;
+  // Folders not in this set are collapsed. Owned by Sidebar, which remembers
+  // it and has the button for opening or closing them all.
+  expandedFolderIds: Set<string>;
   onToggleFolder: (folderId: string) => void;
   autoRenameNodeId?: string | null;
   // Called once the auto-rename has started, so a later remount (switching
@@ -149,7 +147,7 @@ interface IFileExplorerContext {
   onContextMenu: (event: React.MouseEvent, nodeId: string) => void;
   draggingNodeId: string | null;
   setDraggingNodeId: (id: string | null) => void;
-  collapsedFolderIds: Set<string>;
+  expandedFolderIds: Set<string>;
   onToggleFolder: (folderId: string) => void;
   sort: FileSort;
   selectedIds: Set<string>;
@@ -208,14 +206,23 @@ const Node: React.FC<{
   if (!context) throw new Error("Node must be used within a FileExplorerContext");
   const { t, language } = useTranslation();
 
-  const { renamingNodeId, setRenamingNodeId, onRenameNode, onDeleteNode, onContextMenu, draggingNodeId, setDraggingNodeId, collapsedFolderIds, onToggleFolder, sort, selectedIds, handleSelectionClick, idsToDrag, draggingIds, setDraggingIds, moveNodes } = context;
+  const { renamingNodeId, setRenamingNodeId, onRenameNode, onDeleteNode, onContextMenu, draggingNodeId, setDraggingNodeId, expandedFolderIds, onToggleFolder, sort, selectedIds, handleSelectionClick, idsToDrag, draggingIds, setDraggingIds, moveNodes } = context;
   const locale = language === 'en' ? 'en-US' : 'zh-TW';
 
-  // Not in collapsedFolderIds means expanded — so a brand-new folder starts
-  // expanded without needing an explicit entry. See collapsedFolderIds'
-  // own comment on FileExplorerProps for why this lives in Sidebar instead
-  // of as local state here (persistence + the expand/collapse-all buttons).
-  const isExpanded = node.type === 'folder' && !collapsedFolderIds.has(node.id);
+  const isExpanded = node.type === 'folder' && expandedFolderIds.has(node.id);
+  // What a closed folder holds: how many notes, and whether the open one.
+  const closedContents = useMemo(() => {
+    if (node.type !== 'folder' || isExpanded) return null;
+    let count = 0;
+    let hasActive = false;
+    const walk = (id: string) => tree[id]?.childrenIds.forEach(childId => {
+      if (tree[childId]?.type === 'file') count += 1;
+      if (childId === activeNoteId) hasActive = true;
+      walk(childId);
+    });
+    walk(node.id);
+    return { count, hasActive };
+  }, [node, isExpanded, tree, activeNoteId]);
   const [name, setName] = useState(node.name);
   const [isHovering, setIsHovering] = useState(false);
   // Which reorder/reparent zone the drag is currently hovering over this
@@ -387,10 +394,13 @@ const Node: React.FC<{
         onDrop={handleDrop}
       >
         {node.type === 'folder' && (
-          <ChevronRightIcon className={`w-4 h-4 mr-1 flex-shrink-0 transition-transform duration-150 ease-apple ${isExpanded ? 'rotate-90' : ''}`} />
+          // The click is handled by the row; this makes it reachable by keyboard.
+          <button type="button" className="mr-1 flex-shrink-0 rounded" aria-expanded={isExpanded} aria-label={t(isExpanded ? 'fileExplorer.collapseFolder' : 'fileExplorer.expandFolder', { name: node.name })}>
+            <ChevronRightIcon className={`w-4 h-4 transition-transform duration-150 ease-apple ${isExpanded ? 'rotate-90' : ''}`} />
+          </button>
         )}
-        <div className="w-5 h-5 mr-2 flex-shrink-0">
-          {node.type === 'folder' ? <FolderIcon /> : <FileIcon />}
+        <div className={`w-5 h-5 mr-2 flex-shrink-0 ${closedContents?.hasActive ? 'text-accent' : ''}`}>
+          {node.type !== 'folder' ? <FileIcon /> : isExpanded ? <FolderOpenIcon /> : <FolderIcon />}
         </div>
         {isRenaming ? (
           <input
@@ -426,11 +436,16 @@ const Node: React.FC<{
             className="bg-primary border border-accent rounded-md px-1.5 py-0.5 w-full text-text-main"
           />
         ) : (
-          <span className={`truncate flex-grow cursor-pointer text-[13px] ${isActive ? '' : 'text-text-main/90'}`}>{node.name}</span>
+          <span className={`truncate flex-grow cursor-pointer text-[13px] ${isActive ? '' : closedContents?.hasActive ? 'text-accent font-medium' : 'text-text-main/90'}`}>{node.name}</span>
         )}
         {shownTime !== undefined && !isHovering && !isRenaming && (
           <span className={`flex-shrink-0 ml-2 text-[11px] tabular-nums ${isActive ? 'text-white/75' : 'text-text-secondary/70'}`}>
             {formatShortDate(shownTime, locale)}
+          </span>
+        )}
+        {closedContents && closedContents.count > 0 && !isHovering && !isRenaming && (
+          <span className="flex-shrink-0 ml-2 mr-1 text-[11px] tabular-nums text-text-secondary" title={t('fileExplorer.noteCount', { count: closedContents.count })}>
+            {closedContents.count}
           </span>
         )}
         {isHovering && !isRenaming && (
@@ -461,7 +476,7 @@ const Node: React.FC<{
 
 const FileExplorer: React.FC<FileExplorerProps> = (props) => {
   const { t } = useTranslation();
-  const { tree, activeNoteId, onSelectNote, onRenameNode, onDeleteNode, onMoveNode, onExportFolderMarkdown, onExportFolderMarkdownZip, onExportFolderPDF, collapsedFolderIds, onToggleFolder, sort } = props;
+  const { tree, activeNoteId, onSelectNote, onRenameNode, onDeleteNode, onMoveNode, onExportFolderMarkdown, onExportFolderMarkdownZip, onExportFolderPDF, expandedFolderIds, onToggleFolder, sort } = props;
   const rootNode = tree['root'];
 
   const [renamingNodeId, setRenamingNodeId] = useState<string | null>(null);
@@ -487,11 +502,11 @@ const FileExplorer: React.FC<FileExplorerProps> = (props) => {
     const order: string[] = [];
     const walk = (ids: string[]) => sortChildIds(tree, ids, sort).forEach(id => {
       order.push(id);
-      if (tree[id].type === 'folder' && !collapsedFolderIds.has(id)) walk(tree[id].childrenIds);
+      if (tree[id].type === 'folder' && expandedFolderIds.has(id)) walk(tree[id].childrenIds);
     });
     if (rootNode) walk(rootNode.childrenIds);
     return order;
-  }, [tree, sort, collapsedFolderIds, rootNode]);
+  }, [tree, sort, expandedFolderIds, rootNode]);
 
   // Drop selected ids that no longer exist (deleted, trashed elsewhere).
   useEffect(() => {
@@ -671,7 +686,7 @@ const FileExplorer: React.FC<FileExplorerProps> = (props) => {
   const closeContextMenu = () => setContextMenu(null);
 
   const contextNode = contextMenu ? tree[contextMenu.nodeId] : null;
-  const contextValue: IFileExplorerContext = { renamingNodeId, setRenamingNodeId, onRenameNode, onDeleteNode, onContextMenu: handleContextMenu, draggingNodeId, setDraggingNodeId, collapsedFolderIds, onToggleFolder, sort, selectedIds, handleSelectionClick, idsToDrag, draggingIds, setDraggingIds, moveNodes };
+  const contextValue: IFileExplorerContext = { renamingNodeId, setRenamingNodeId, onRenameNode, onDeleteNode, onContextMenu: handleContextMenu, draggingNodeId, setDraggingNodeId, expandedFolderIds, onToggleFolder, sort, selectedIds, handleSelectionClick, idsToDrag, draggingIds, setDraggingIds, moveNodes };
 
   // Only nested items (not already at root) need a way back out — dropping
   // a folder's contents anywhere but onto another folder previously did

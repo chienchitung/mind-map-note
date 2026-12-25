@@ -10,12 +10,15 @@
 //                      any restored copy still finds its pictures
 //   voice_transcripts  voice-note transcripts, one row per note (the audio
 //                      itself stays on the device)
+//   deleted_recordings which notes' recordings were deleted, so every other
+//                      device deletes its copy too
 //   user_settings      the account's own AI API keys and transcription
 //                      language, so they follow it to every device; kept
 //                      apart from workspaces so no history copy holds keys
 //
 // The SDK is loaded on first use, so it doesn't delay opening the app.
 import type { FileSystemTree, NotesContent, Images } from '../types';
+import { translate, type TranslationKey } from '../i18n/translations';
 import { writeDeviceUser } from './localData';
 
 // The public Neon database URL (not a connection string: it carries no
@@ -128,6 +131,20 @@ export const signInWithGoogle = async (): Promise<void> => {
     await client.auth.signIn.social({ provider: 'google', callbackURL, errorCallbackURL: callbackURL });
 };
 
+// Forgotten password: emails a six-digit code, valid for five minutes. The
+// server answers the same whether or not the address has an account.
+export const sendResetCode = async (email: string): Promise<void> => {
+    const client = await getClient();
+    const { error } = await client.auth.emailOtp.sendVerificationOtp({ email, type: 'forget-password' });
+    if (error) throw error;
+};
+
+export const resetPassword = async (email: string, otp: string, password: string): Promise<void> => {
+    const client = await getClient();
+    const { error } = await client.auth.emailOtp.resetPassword({ email, otp, password });
+    if (error) throw error;
+};
+
 export const signOut = async (): Promise<void> => {
     const client = await getClient();
     await client.auth.signOut();
@@ -147,10 +164,25 @@ export const deleteAccount = async (): Promise<void> => {
     await client.auth.signOut().catch(() => {});
 };
 
-// Maps the SDK's normalized auth error codes to translation keys.
-export const authErrorKey = (error: unknown): string | null => {
-    const code = (error as { code?: string } | null)?.code;
+// Maps the SDK's normalized auth error codes to translation keys. The code
+// checks have no normalized code, so the server's own is read for those.
+const authErrorKey = (error: unknown): TranslationKey | null => {
+    const { code, error: body } = (error ?? {}) as { code?: string; error?: { code?: string } };
+    switch (body?.code) {
+        case 'INVALID_OTP':
+            return 'cloud.errorCodeInvalid';
+        case 'OTP_EXPIRED':
+            return 'cloud.errorCodeExpired';
+        case 'TOO_MANY_ATTEMPTS':
+            return 'cloud.errorCodeAttempts';
+    }
     switch (code) {
+        case 'INVALID_OTP':
+            return 'cloud.errorCodeInvalid';
+        case 'OTP_EXPIRED':
+            return 'cloud.errorCodeExpired';
+        case 'TOO_MANY_ATTEMPTS':
+            return 'cloud.errorCodeAttempts';
         case 'invalid_credentials':
         case 'user_not_found':
             return 'cloud.errorInvalidCredentials';
@@ -166,6 +198,11 @@ export const authErrorKey = (error: unknown): string | null => {
         default:
             return null;
     }
+};
+
+export const describeAuthError = (error: unknown, fallback: TranslationKey = 'cloud.errorGeneric'): string => {
+    const key = authErrorKey(error);
+    return key ? translate(key) : translate(fallback, { message: error instanceof Error ? error.message : String((error as { message?: string } | null)?.message ?? error) });
 };
 
 const throwIfError = (error: { message?: string } | null) => {
@@ -361,6 +398,39 @@ export const deleteCloudTranscripts = async (noteIds: string[]): Promise<void> =
     const client = await getClient();
     const { error } = await client.from('voice_transcripts').delete().in('note_id', noteIds);
     throwIfError(error);
+};
+
+// A recording deleted on one of the account's devices.
+export interface DeletedRecording {
+    noteId: string;
+    // Deleted along with its note, not on its own: another device where the
+    // note is still there (restored meanwhile, say) then keeps its copy.
+    withNote: boolean;
+}
+
+export const listDeletedRecordings = async (): Promise<DeletedRecording[]> => {
+    const client = await getClient();
+    const deleted: DeletedRecording[] = [];
+    const pageSize = 1000;
+    for (let from = 0; ; from += pageSize) {
+        const { data, error } = await client.from('deleted_recordings').select('note_id, with_note').order('note_id').range(from, from + pageSize - 1);
+        throwIfError(error);
+        (data ?? []).forEach((row: { note_id: string; with_note: boolean }) => deleted.push({ noteId: row.note_id, withNote: row.with_note }));
+        if (!data || data.length < pageSize) return deleted;
+    }
+};
+
+// Tells the other devices, then deletes the cloud transcripts.
+export const reportDeletedRecordings = async (recordings: DeletedRecording[]): Promise<void> => {
+    const client = await getClient();
+    // Deleting the note later mustn't soften an earlier deletion of its own.
+    for (const withNote of [true, false]) {
+        const rows = recordings.filter(recording => recording.withNote === withNote).map(({ noteId }) => ({ note_id: noteId, with_note: withNote }));
+        if (rows.length === 0) continue;
+        const { error } = await client.from('deleted_recordings').upsert(rows, { onConflict: 'user_id,note_id', ignoreDuplicates: withNote });
+        throwIfError(error);
+    }
+    await deleteCloudTranscripts(recordings.map(recording => recording.noteId));
 };
 
 export interface CloudSettings {

@@ -13,6 +13,7 @@ const KEYS: Record<string, string[]> = {
   workspace_history: ['id'],
   workspace_images: ['user_id', 'image_id'],
   voice_transcripts: ['user_id', 'note_id'],
+  deleted_recordings: ['user_id', 'note_id'],
   user_settings: ['user_id'],
 };
 
@@ -20,6 +21,8 @@ const base64url = (value: object) => Buffer.from(JSON.stringify(value)).toString
 
 export class FakeCloud {
   users: User[] = [];
+  // Codes "emailed" for a forgotten password, by address.
+  codes = new Map<string, string>();
   tables: Record<string, Row[]> = Object.fromEntries(Object.keys(KEYS).map(name => [name, []]));
   private clock = Date.now();
   private nextId = 1;
@@ -85,6 +88,16 @@ export class FakeCloud {
           }
           case 'get-session':
             return user ? reply(200, signedIn(user).body, signedIn(user).headers) : reply(200, null);
+          case 'email-otp/send-verification-otp':
+            if (this.users.some(candidate => candidate.email === email)) this.codes.set(email, String(100_000 + this.nextId++));
+            return reply(200, { success: true });
+          case 'email-otp/reset-password': {
+            const account = this.users.find(candidate => candidate.email === email);
+            if (!account || this.codes.get(email) !== (body as { otp?: string }).otp) return reply(400, { code: 'INVALID_OTP', message: 'Invalid OTP' });
+            this.codes.delete(email);
+            account.password = String(body.password);
+            return reply(200, { success: true });
+          }
           case 'sign-out':
             userId = null;
             return reply(200, { success: true });

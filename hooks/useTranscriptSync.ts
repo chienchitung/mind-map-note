@@ -1,27 +1,41 @@
 import { useEffect, useRef } from 'react';
 import { FileSystemTree } from '../types';
-import { CloudUser, deleteCloudTranscripts, downloadTranscript, listCloudTranscripts, uploadTranscript } from '../services/cloudSync';
-import { getVoiceRecording, onVoiceRecordingsDeleted, putVoiceRecording, VoiceRecordingSummary } from '../services/voiceRecordingStorage';
+import {
+    CloudUser, deleteCloudTranscripts, DeletedRecording, downloadTranscript, listCloudTranscripts, listDeletedRecordings,
+    reportDeletedRecordings, uploadTranscript,
+} from '../services/cloudSync';
+import { isSavingStopped } from '../services/localData';
+import { deleteVoiceRecording, getVoiceRecording, onVoiceRecordingsDeleted, putVoiceRecording, VoiceRecordingSummary } from '../services/voiceRecordingStorage';
 
-// Transcripts deleted on this device that the cloud may still have: kept
-// until they're deleted there too, so a sync never brings them back.
+// Recordings deleted on this device that the cloud hasn't been told about
+// yet, so a sync never brings them back.
 const DELETED_KEY = 'mind-map-deleted-transcripts';
 const SYNC_DELAY_MS = 1500;
 
-const readDeleted = (): string[] => {
+const readDeleted = (): DeletedRecording[] => {
     try {
-        return JSON.parse(localStorage.getItem(DELETED_KEY) ?? '[]') as string[];
+        // Earlier versions kept only the note ids.
+        return (JSON.parse(localStorage.getItem(DELETED_KEY) ?? '[]') as (DeletedRecording | string)[])
+            .map(entry => (typeof entry === 'string' ? { noteId: entry, withNote: true } : entry));
     } catch {
         return [];
     }
 };
-const writeDeleted = (ids: string[]) => {
+const writeDeleted = (deleted: DeletedRecording[]) => {
+    if (isSavingStopped()) return;
     try {
-        if (ids.length) localStorage.setItem(DELETED_KEY, JSON.stringify(ids));
+        if (deleted.length) localStorage.setItem(DELETED_KEY, JSON.stringify(deleted));
         else localStorage.removeItem(DELETED_KEY);
     } catch {
         // Storage full: at worst a deleted transcript comes back once.
     }
+};
+
+const reportDeleted = async (deleted: DeletedRecording[]) => {
+    if (deleted.length === 0) return;
+    await reportDeletedRecordings(deleted);
+    // Any deleted meanwhile stay, for the next time.
+    writeDeleted(readDeleted().filter(entry => !deleted.some(sent => sent.noteId === entry.noteId && sent.withNote === entry.withNote)));
 };
 
 interface UseTranscriptSyncOptions {
@@ -36,7 +50,8 @@ interface UseTranscriptSyncOptions {
 // note: a transcript only this device has is uploaded, one only the cloud
 // has is downloaded (as a recording without audio, which the recordings
 // panel can still turn into a note again), and when both have one the
-// newer recording wins. Audio never leaves the device.
+// newer recording wins. Audio never goes this way (see useDriveAudio), but
+// a recording deleted on one device is deleted, audio too, on the others.
 export const useTranscriptSync = ({ user, recordings, tree, refreshRecordings }: UseTranscriptSyncOptions) => {
     const userRef = useRef(user);
     userRef.current = user;
@@ -48,12 +63,12 @@ export const useTranscriptSync = ({ user, recordings, tree, refreshRecordings }:
     // Deletions on this device (from the recordings panel, or a note
     // deleted for good) are passed on to the cloud.
     useEffect(() => {
-        return onVoiceRecordingsDeleted(noteIds => {
-            writeDeleted([...new Set([...readDeleted(), ...noteIds])]);
+        return onVoiceRecordingsDeleted((noteIds, reason) => {
+            if (reason === 'other-device') return;
+            const deleted = noteIds.map(noteId => ({ noteId, withNote: reason === 'note' }));
+            writeDeleted([...readDeleted().filter(entry => !(noteIds.includes(entry.noteId) && entry.withNote)), ...deleted]);
             if (!userRef.current) return;
-            deleteCloudTranscripts(noteIds)
-                .then(() => writeDeleted(readDeleted().filter(id => !noteIds.includes(id))))
-                .catch(error => console.warn('Failed to delete cloud transcripts:', error));
+            reportDeleted(deleted).catch(error => console.warn('Failed to delete cloud transcripts:', error));
         });
     }, []);
 
@@ -71,16 +86,24 @@ export const useTranscriptSync = ({ user, recordings, tree, refreshRecordings }:
             }
             runningRef.current = true;
             try {
-                const pendingDeletes = readDeleted();
-                if (pendingDeletes.length) {
-                    await deleteCloudTranscripts(pendingDeletes);
-                    writeDeleted([]);
+                await reportDeleted(readDeleted());
+                const deleted = new Map((await listDeletedRecordings()).map(entry => [entry.noteId, entry.withNote]));
+                const isDeleted = (noteId: string) => deleted.get(noteId) === false
+                    || (deleted.get(noteId) === true && !treeRef.current[noteId]);
+                const gone = recordings.filter(recording => isDeleted(recording.noteId));
+                for (const { noteId } of gone) {
+                    if (isSavingStopped()) return;
+                    await deleteVoiceRecording(noteId, 'other-device');
                 }
+                if (gone.length) await refreshRecordings();
                 const cloud = new Map((await listCloudTranscripts()).map(entry => [entry.noteId, entry.recordedAt]));
                 const local = new Map(recordings.map(recording => [recording.noteId, recording]));
                 let downloaded = false;
+                // Put back by a device that hadn't heard yet.
+                await deleteCloudTranscripts([...cloud.keys()].filter(isDeleted));
 
                 for (const recording of recordings) {
+                    if (isDeleted(recording.noteId)) continue;
                     const cloudRecordedAt = cloud.get(recording.noteId);
                     if (cloudRecordedAt !== undefined && cloudRecordedAt >= recording.createdAt) continue;
                     const full = await getVoiceRecording(recording.noteId);
@@ -94,6 +117,7 @@ export const useTranscriptSync = ({ user, recordings, tree, refreshRecordings }:
                 }
 
                 for (const [noteId, recordedAt] of cloud) {
+                    if (isDeleted(noteId)) continue;
                     const mine = local.get(noteId);
                     if (mine && mine.createdAt >= recordedAt) continue;
                     if (treeRef.current[noteId]?.type !== 'file') continue;
@@ -122,7 +146,13 @@ export const useTranscriptSync = ({ user, recordings, tree, refreshRecordings }:
         };
 
         const timer = setTimeout(() => { void sync(); }, SYNC_DELAY_MS);
-        return () => clearTimeout(timer);
+        // Coming back to the app: something may have been deleted elsewhere.
+        const handleVisible = () => { if (document.visibilityState === 'visible') void sync(); };
+        document.addEventListener('visibilitychange', handleVisible);
+        return () => {
+            clearTimeout(timer);
+            document.removeEventListener('visibilitychange', handleVisible);
+        };
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [user?.id, recordings, noteIdsKey]);
 };

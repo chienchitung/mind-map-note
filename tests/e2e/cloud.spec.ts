@@ -221,6 +221,26 @@ test('the terms and privacy policy can be read without signing in', async ({ bro
   await expect(heading).toHaveText('MindMapNote Privacy Policy');
 });
 
+test('forgotten password: a code by email sets a new one', async ({ browser }) => {
+  const cloud = new FakeCloud();
+  await signedInDevice(browser, cloud);
+  const page = await device(browser, cloud);
+  await page.locator('main input[type=email]').fill(EMAIL);
+  await page.locator('button:text-is("忘記密碼？")').click();
+  await expect(page.locator('main input[type=email]')).toHaveValue(EMAIL);
+  await page.locator('button:has-text("寄送驗證碼")').click();
+  await expect(page.locator('main')).toContainText('5 分鐘內有效');
+  const save = page.locator('button:has-text("重設密碼並登入")');
+  await page.locator('input[autocomplete=one-time-code]').fill('000000');
+  await page.locator('main input[type=password]').fill('Brand-new-6789');
+  await save.click();
+  await expect(page.locator('main [role=alert]')).toContainText('驗證碼不正確');
+  await page.locator('input[autocomplete=one-time-code]').fill(cloud.codes.get(EMAIL)!);
+  await save.click();
+  await appReady(page);
+  expect(cloud.users[0].password).toBe('Brand-new-6789');
+});
+
 test('wrong password shows an error and stays signed out', async ({ browser }) => {
   const cloud = new FakeCloud();
   await signedInDevice(browser, cloud);

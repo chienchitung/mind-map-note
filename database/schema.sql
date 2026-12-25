@@ -65,6 +65,16 @@ CREATE TABLE IF NOT EXISTS public.voice_transcripts (
     CONSTRAINT voice_transcripts_pkey PRIMARY KEY (user_id, note_id)
 );
 
+-- Recordings deleted on one device, so the person's other devices delete
+-- theirs too. with_note: deleted along with its note.
+CREATE TABLE IF NOT EXISTS public.deleted_recordings (
+    user_id    text        NOT NULL DEFAULT auth.user_id(),
+    note_id    text        NOT NULL,
+    with_note  boolean     NOT NULL,
+    deleted_at timestamptz NOT NULL DEFAULT now(),
+    CONSTRAINT deleted_recordings_pkey PRIMARY KEY (user_id, note_id)
+);
+
 -- The person's own AI keys and transcription language. The keys are stored
 -- as plain text: other users can't read them, but whoever manages the
 -- database can.
@@ -82,12 +92,13 @@ ALTER TABLE public.workspaces        ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.workspace_history ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.workspace_images  ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.voice_transcripts ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.deleted_recordings ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.user_settings     ENABLE ROW LEVEL SECURITY;
 
 REVOKE ALL ON public.workspaces, public.workspace_history, public.workspace_images,
-    public.voice_transcripts, public.user_settings FROM PUBLIC, authenticated;
+    public.voice_transcripts, public.deleted_recordings, public.user_settings FROM PUBLIC, authenticated;
 GRANT SELECT, INSERT, UPDATE, DELETE ON public.workspaces, public.workspace_images,
-    public.voice_transcripts, public.user_settings TO authenticated;
+    public.voice_transcripts, public.deleted_recordings, public.user_settings TO authenticated;
 GRANT SELECT ON public.workspace_history TO authenticated;
 
 DROP POLICY IF EXISTS workspaces_own ON public.workspaces;
@@ -104,6 +115,10 @@ CREATE POLICY workspace_images_own ON public.workspace_images FOR ALL TO authent
 
 DROP POLICY IF EXISTS voice_transcripts_own ON public.voice_transcripts;
 CREATE POLICY voice_transcripts_own ON public.voice_transcripts FOR ALL TO authenticated
+    USING (auth.user_id() = user_id) WITH CHECK (auth.user_id() = user_id);
+
+DROP POLICY IF EXISTS deleted_recordings_own ON public.deleted_recordings;
+CREATE POLICY deleted_recordings_own ON public.deleted_recordings FOR ALL TO authenticated
     USING (auth.user_id() = user_id) WITH CHECK (auth.user_id() = user_id);
 
 DROP POLICY IF EXISTS user_settings_own ON public.user_settings;
@@ -152,6 +167,7 @@ BEGIN
   DELETE FROM public.workspaces WHERE user_id = uid;
   DELETE FROM public.workspace_images WHERE user_id = uid;
   DELETE FROM public.voice_transcripts WHERE user_id = uid;
+  DELETE FROM public.deleted_recordings WHERE user_id = uid;
   DELETE FROM public.user_settings WHERE user_id = uid;
   -- Sessions and linked Google/email logins go with it (ON DELETE CASCADE).
   DELETE FROM neon_auth."user" WHERE id = uid::uuid;

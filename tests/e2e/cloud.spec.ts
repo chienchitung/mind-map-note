@@ -346,3 +346,38 @@ test('deleting the account clears the cloud and this device', async ({ browser }
   expect(left.text).not.toContain('這台裝置的內容');
   expect(left.databases).toEqual([]);
 });
+
+test('a new browser waits for the account\'s notes, never showing the welcome note first', async ({ browser }) => {
+  const cloud = new FakeCloud();
+  const first = await signedInDevice(browser, cloud);
+  await importNotes(first, { 計畫: '# 計畫\n\n- 只在雲端' });
+  await expect.poll(() => JSON.stringify(cloud.tables.workspaces), { timeout: 20_000 }).toContain('只在雲端');
+
+  const page = await device(browser, cloud);
+  let fails = true;
+  await page.route(/rest\/v1\/workspaces/, async route => {
+    if (route.request().method() === 'OPTIONS') return route.fallback();
+    if (fails) return route.abort();
+    await new Promise(resolve => setTimeout(resolve, 700));
+    return route.fallback();
+  });
+  // What each frame shows in the editor.
+  await page.evaluate(() => {
+    const seen = new Set<string>();
+    Object.assign(window, { seen });
+    const look = () => {
+      const editor = document.querySelector('.rich-editor-content');
+      if (editor?.checkVisibility({ visibilityProperty: true })) seen.add(editor.textContent ?? '');
+      requestAnimationFrame(look);
+    };
+    look();
+  });
+  await signIn(page);
+  await expect(page.locator('[role=alert]')).toContainText('無法載入你的筆記');
+  fails = false;
+  await page.locator('button:text-is("再試一次")').click();
+  await expect(page.locator('[role=status]:has-text("正在載入你的筆記")')).toBeVisible();
+  await expect(page.locator('.rich-editor-content')).toContainText('只在雲端');
+  const seen = await page.evaluate(() => [...(window as unknown as { seen: Set<string> }).seen]);
+  expect(seen.filter(text => !text.includes('只在雲端'))).toEqual([]);
+});

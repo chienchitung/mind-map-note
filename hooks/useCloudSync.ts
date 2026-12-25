@@ -116,6 +116,15 @@ export const useCloudSync = ({ signedInUser: initialUser, tree, notes, images, g
     // Notes changed on both devices in the last merge (kept twice).
     const [mergedCopies, setMergedCopies] = useState(0);
 
+    // A browser new to this account has only the welcome note until the
+    // account's own notes arrive (or turn out not to exist yet).
+    const [isFirstLoad, setIsFirstLoad] = useState(() => deviceDataOwner() !== initialUser.id && isUntouchedStarter(getSnapshot()));
+    const isFirstLoadRef = useRef(isFirstLoad);
+    isFirstLoadRef.current = isFirstLoad;
+    useEffect(() => {
+        if (status === 'synced' || status === 'conflict') setIsFirstLoad(false);
+    }, [status]);
+
     const userRef = useRef<CloudUser | null>(null);
     const statusRef = useRef(status);
     statusRef.current = status;
@@ -380,6 +389,13 @@ export const useCloudSync = ({ signedInUser: initialUser, tree, notes, images, g
             confirmingRef.current = false;
         }
     }, [connect, onSessionEnded, initialUser.id]);
+    const retryFirstLoad = useCallback(() => {
+        if (userRef.current) void connect(userRef.current);
+        else {
+            setStatus('checking');
+            void confirmSession();
+        }
+    }, [connect, confirmSession]);
     useEffect(() => {
         void confirmSession();
         // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -442,7 +458,8 @@ export const useCloudSync = ({ signedInUser: initialUser, tree, notes, images, g
             }
             const current = statusRef.current;
             if (current === 'error') {
-                void upload();
+                if (isFirstLoadRef.current) retryFirstLoad();
+                else void upload();
                 return;
             }
             if (current !== 'synced') return;
@@ -463,7 +480,7 @@ export const useCloudSync = ({ signedInUser: initialUser, tree, notes, images, g
             document.removeEventListener('visibilitychange', check);
             window.removeEventListener('online', check);
         };
-    }, [upload, confirmSession]);
+    }, [upload, confirmSession, retryFirstLoad]);
 
     return {
         user,
@@ -477,6 +494,9 @@ export const useCloudSync = ({ signedInUser: initialUser, tree, notes, images, g
         keepThisDevice: () => upload(true),
         restoreFromCloud,
         restoreFromHistory,
+        isFirstLoad,
+        retryFirstLoad,
+        skipFirstLoad: () => setIsFirstLoad(false),
         mergedCopies,
         dismissMergedCopies: () => setMergedCopies(0),
         dismissConflict: () => setConflict(null),

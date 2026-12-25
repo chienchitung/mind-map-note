@@ -1257,6 +1257,21 @@ const App: React.FC<{ signedInUser: CloudUser; busyRef: React.RefObject<boolean>
 
   return (
     <div className="app-shell flex flex-col h-screen font-sans bg-primary print:h-auto print:overflow-visible print:bg-white">
+    {cloudSync.isFirstLoad && (
+      <div className="fixed inset-0 z-[70] bg-primary flex flex-col items-center justify-center gap-4 px-5 text-center">
+        {cloudSync.status === 'error' ? (
+          <>
+            <p className="text-sm text-text-main leading-relaxed" role="alert">{t('cloud.firstLoadFailed')}</p>
+            <button type="button" className="px-5 py-2.5 text-sm font-medium rounded-xl bg-accent text-white hover:opacity-90" onClick={cloudSync.retryFirstLoad}>{t('gate.retry')}</button>
+            <button type="button" className="text-sm text-text-secondary hover:underline" onClick={cloudSync.skipFirstLoad}>{t('cloud.firstLoadSkip')}</button>
+          </>
+        ) : (
+          <p className="flex items-center gap-2 text-sm text-text-secondary" role="status"><Spinner className="w-4 h-4" />{t('cloud.firstLoad')}</p>
+        )}
+      </div>
+    )}
+    {/* Only built once the notes are there, so the editor starts with them. */}
+    {!cloudSync.isFirstLoad && (
     <div className="print:hidden flex flex-col h-full relative">
       {isMobile ? mobileHeader : (
       <Header
@@ -1524,6 +1539,7 @@ const App: React.FC<{ signedInUser: CloudUser; busyRef: React.RefObject<boolean>
         </div>
       )}
     </div>
+    )}
 
     {/* Rendered only under @media print (see index.css) — window.print()
         in handleExportPDF turns this into the entire page, giving a real,

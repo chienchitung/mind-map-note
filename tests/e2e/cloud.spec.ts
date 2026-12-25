@@ -381,3 +381,46 @@ test('a new browser waits for the account\'s notes, never showing the welcome no
   const seen = await page.evaluate(() => [...(window as unknown as { seen: Set<string> }).seen]);
   expect(seen.filter(text => !text.includes('只在雲端'))).toEqual([]);
 });
+
+test('the light or dark choice follows the account, without touching the API keys', async ({ browser }) => {
+  const cloud = new FakeCloud();
+  const dark = (page: Page) => expect(page.locator('body')).toHaveClass(/dark/);
+  const light = (page: Page) => expect(page.locator('body')).not.toHaveClass(/dark/);
+  const choose = async (page: Page, name: string) => {
+    await openMenu(page);
+    await page.locator('[role=menu] button:has-text("設定")').first().click();
+    await page.locator('[role=group][aria-label="外觀"]').getByText(name, { exact: true }).click();
+    await page.keyboard.press('Escape');
+  };
+  const saved = () => cloud.tables.user_settings[0];
+
+  const first = await signedInDevice(browser, cloud);
+  await light(first);
+  await choose(first, '深色');
+  await dark(first);
+  await expect.poll(() => saved()?.theme).toBe('dark');
+
+  const second = await signedInDevice(browser, cloud);
+  await dark(second);
+  // The first device got a new key that this one hasn't seen.
+  Object.assign(saved(), { gemini_api_key: 'new-key', updated_at: new Date(Date.now() + 1000).toISOString() });
+  await choose(second, '淺色');
+  await expect.poll(() => saved().theme).toBe('light');
+  expect(saved().gemini_api_key).toBe('new-key');
+
+  // Picked up on coming back to the first device, and kept after a reload.
+  await first.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await light(first);
+  await first.reload();
+  await appReady(first);
+  await light(first);
+});
+
+test('a theme chosen before it was synced is saved to the account', async ({ browser }) => {
+  const cloud = new FakeCloud();
+  const page = await device(browser, cloud, { theme: '"dark"' });
+  await signUp(page);
+  await appReady(page);
+  await expect.poll(() => cloud.tables.user_settings[0]?.theme).toBe('dark');
+  await expect(page.locator('body')).toHaveClass(/dark/);
+});

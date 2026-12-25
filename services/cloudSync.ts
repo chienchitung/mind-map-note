@@ -17,6 +17,7 @@
 //                      apart from workspaces so no history copy holds keys
 //
 // The SDK is loaded on first use, so it doesn't delay opening the app.
+import type { ThemeChoice } from '../hooks/useTheme';
 import type { FileSystemTree, NotesContent, Images } from '../types';
 import { translate, type TranslationKey } from '../i18n/translations';
 import { writeDeviceUser } from './localData';
@@ -456,6 +457,8 @@ export interface CloudSettings {
     geminiApiKey: string;
     groqApiKey: string;
     transcriptionLanguage: string;
+    // '' until the person has chosen one.
+    theme: '' | ThemeChoice;
     updatedAt: number;
 }
 
@@ -463,16 +466,16 @@ export const getCloudSettings = async (): Promise<CloudSettings | null> => {
     const client = await getClient();
     const { data, error } = await client
         .from('user_settings')
-        .select('gemini_api_key, groq_api_key, transcription_language, updated_at')
+        .select('gemini_api_key, groq_api_key, transcription_language, theme, updated_at')
         .maybeSingle();
     throwIfError(error);
     return data ? {
         geminiApiKey: data.gemini_api_key, groqApiKey: data.groq_api_key,
-        transcriptionLanguage: data.transcription_language, updatedAt: Date.parse(data.updated_at),
+        transcriptionLanguage: data.transcription_language, theme: data.theme, updatedAt: Date.parse(data.updated_at),
     } : null;
 };
 
-export const saveCloudSettings = async (settings: Omit<CloudSettings, 'updatedAt'>, changedAt: number): Promise<void> => {
+export const saveCloudSettings = async (settings: Omit<CloudSettings, 'theme' | 'updatedAt'>, changedAt: number): Promise<void> => {
     const client = await getClient();
     const { error } = await client.from('user_settings').upsert({
         gemini_api_key: settings.geminiApiKey,
@@ -480,6 +483,14 @@ export const saveCloudSettings = async (settings: Omit<CloudSettings, 'updatedAt
         transcription_language: settings.transcriptionLanguage,
         updated_at: new Date(changedAt).toISOString(),
     }, { onConflict: 'user_id' });
+    throwIfError(error);
+};
+
+// On its own, so switching to dark on a device that hasn't seen the newest
+// API keys yet doesn't save its old ones over them.
+export const saveCloudTheme = async (theme: ThemeChoice): Promise<void> => {
+    const client = await getClient();
+    const { error } = await client.from('user_settings').upsert({ theme }, { onConflict: 'user_id' });
     throwIfError(error);
 };
 

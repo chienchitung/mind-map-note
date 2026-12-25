@@ -75,7 +75,7 @@ CREATE TABLE IF NOT EXISTS public.deleted_recordings (
     CONSTRAINT deleted_recordings_pkey PRIMARY KEY (user_id, note_id)
 );
 
--- The person's own AI keys and transcription language. The keys are stored
+-- The person's own AI keys, transcription language and appearance. The keys are stored
 -- as plain text: other users can't read them, but whoever manages the
 -- database can.
 CREATE TABLE IF NOT EXISTS public.user_settings (
@@ -86,6 +86,9 @@ CREATE TABLE IF NOT EXISTS public.user_settings (
     updated_at             timestamptz NOT NULL DEFAULT now(),
     CONSTRAINT user_settings_pkey PRIMARY KEY (user_id)
 );
+-- Light, dark or automatic; empty until chosen.
+ALTER TABLE public.user_settings ADD COLUMN IF NOT EXISTS theme text NOT NULL DEFAULT ''
+    CONSTRAINT user_settings_theme_check CHECK (theme IN ('', 'auto', 'light', 'dark'));
 
 -- Everyone reaches only their own rows; history is read-only.
 ALTER TABLE public.workspaces        ENABLE ROW LEVEL SECURITY;

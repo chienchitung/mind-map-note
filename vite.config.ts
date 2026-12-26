@@ -55,6 +55,9 @@ export default defineConfig(({ mode }) => {
             // cache — this just precaches the app shell (JS/CSS/HTML) so the
             // app itself still loads with no network connection.
             globPatterns: ['**/*.{js,css,html,svg,png,ico}', '**/poppins-*.woff2'],
+            // Loaded by the service worker itself, not by the page.
+            globIgnores: ['sw-rescue.js'],
+            importScripts: ['sw-rescue.js'],
           },
         }),
       ],

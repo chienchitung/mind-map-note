@@ -5,6 +5,7 @@ import { ExportIcon, TrashIcon, ChatbotIcon } from './icons';
 import type { StoredVoiceRecording, VoiceRecordingSummary } from '../services/voiceRecordingStorage';
 import { extensionForMimeType } from '../services/groqTranscriptionService';
 import { downloadBlob, sanitizeFilename } from '../utils/downloadBlob';
+import { loadRecordingAudio } from '../utils/recordingAudio';
 import { useTranslation } from '../contexts/LanguageContext';
 
 interface VoiceRecordingsPanelProps {
@@ -27,17 +28,9 @@ interface VoiceRecordingsPanelProps {
 
 const formatMB = (bytes: number): string => `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 
-// A stored recording's segments are read as a single file — same
-// "concatenate only when there's more than one" approach used elsewhere,
-// since these are always plain audio (video is never persisted here).
 // Uses the note's own display name (as shown in the sidebar) as the
 // filename when it's still known; falls back to the old noteId-based name
 // for a recording whose note has since been deleted/is otherwise unnamed.
-const audioBlob = (recording: StoredVoiceRecording): Blob => (
-  recording.segments.length === 1
-    ? recording.segments[0]
-    : new Blob(recording.segments, { type: recording.segments[0]?.type || 'audio/webm' })
-);
 const downloadAudio = (blob: Blob, noteId: string, noteTitle: string | undefined) => {
   const baseName = sanitizeFilename(noteTitle || `voice-note-${noteId}`);
   downloadBlob(blob, `${baseName}.${extensionForMimeType(blob.type)}`);
@@ -87,12 +80,10 @@ const VoiceRecordingsPanel: React.FC<VoiceRecordingsPanelProps> = ({
   useEffect(() => () => { if (player) URL.revokeObjectURL(player.url); }, [player]);
   const [loadingAudio, setLoadingAudio] = useState<string | null>(null);
 
-  // From this browser if it's here, otherwise from Google Drive.
   const withAudio = async (recording: VoiceRecordingSummary, use: (blob: Blob) => void) => {
     setLoadingAudio(recording.noteId);
     try {
-      const stored = recording.hasAudio ? await onGetVoiceRecording(recording.noteId) : undefined;
-      const blob = stored?.segments.length ? audioBlob(stored) : await driveAudio.getAudio(recording);
+      const blob = await loadRecordingAudio(recording, onGetVoiceRecording, driveAudio);
       if (blob) use(blob);
     } catch (error) {
       console.error('Failed to read voice recording:', error);

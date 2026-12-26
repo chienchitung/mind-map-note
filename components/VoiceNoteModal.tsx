@@ -1,6 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { XIcon, MicIcon, StopCircleIcon, WarningIcon, UploadIcon, ExportIcon } from './icons';
 import Spinner from './Spinner';
+import ImportQueueView from './ImportQueueView';
+import type { ImportQueue } from '../hooks/useImportQueue';
+import { TRANSCRIPT_ACCEPT } from '../utils/transcriptFile';
 import type { VoiceNoteState, useVoiceNotePipeline } from '../hooks/useVoiceNotePipeline';
 import { useTranslation } from '../contexts/LanguageContext';
 
@@ -19,6 +22,15 @@ interface VoiceNoteModalProps {
   // see actions.setMicrophoneDeviceId and startRecording in
   // useVoiceNotePipeline.ts.
   microphoneDeviceId: string;
+  queue: ImportQueue;
+  // Recordings, videos and transcripts: one opens its note when done,
+  // several go through the queue.
+  onImportFiles: (files: File[]) => void;
+  onImportText: (text: string) => void;
+  // Without a Groq key only transcripts can be used.
+  canTranscribe: boolean;
+  onOpenSettings: () => void;
+  onOpenNote: (noteId: string) => void;
 }
 
 const formatDuration = (totalSeconds: number): string => {
@@ -43,13 +55,35 @@ const ProgressBar: React.FC<{ fraction: number }> = ({ fraction }) => (
   </div>
 );
 
-const VoiceNoteModal: React.FC<VoiceNoteModalProps> = ({ isOpen, onClose, state, actions, microphoneDeviceId }) => {
+const hasSegmentProgress = ({ processingPhase, totalSegments }: VoiceNoteState): boolean =>
+  (processingPhase === 'transcribing' || processingPhase === 'capturing') && totalSegments > 1;
+
+const progressLabel = (state: VoiceNoteState, t: ReturnType<typeof useTranslation>['t']): string => {
+  const { processingPhase, totalSegments: total, completedSegments: completed, rateLimitRetrySeconds, generationRetrySeconds, hasVideo } = state;
+  if (state.backendWakingUp) return t('voiceNote.backendWakingUp');
+  if (generationRetrySeconds !== null) return t('voiceNote.generationRetry', { time: formatDuration(generationRetrySeconds) });
+  if (rateLimitRetrySeconds !== null) {
+    const time = formatDuration(rateLimitRetrySeconds);
+    return total > 1 ? t('voiceNote.rateLimitMultiSegment', { time, completed, total }) : t('voiceNote.rateLimitSingle', { time });
+  }
+  switch (processingPhase) {
+    case 'proofreading': return t('voiceNote.proofreadingLabel');
+    case 'capturing': return total > 0 ? t('voiceNote.capturingScreenshotsProgress', { completed, total }) : t('voiceNote.capturingScreenshots');
+    case 'normalizing': return hasVideo ? t('voiceNote.extractingAudio') : t('voiceNote.normalizingAudio');
+    case 'uploading': return t('voiceNote.uploadingAudio');
+    case 'transcribing': return hasSegmentProgress(state) ? t('voiceNote.transcribingSegments', { completed, total }) : t('voiceNote.transcribing');
+    default: return t('voiceNote.generatingLabel');
+  }
+};
+
+const VoiceNoteModal: React.FC<VoiceNoteModalProps> = ({ isOpen, onClose, state, actions, microphoneDeviceId, queue, onImportFiles, onImportText, canTranscribe, onOpenSettings, onOpenNote }) => {
   const { t } = useTranslation();
   const [isDraggingFile, setIsDraggingFile] = useState(false);
   const [captureTabAudio, setCaptureTabAudio] = useState(false);
   const [captureVideo, setCaptureVideo] = useState(false);
   const [showDiscardConfirm, setShowDiscardConfirm] = useState(false);
   const [microphoneOptions, setMicrophoneOptions] = useState<MediaDeviceInfo[]>([]);
+  const [pastedText, setPastedText] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const { stage } = state;
@@ -80,8 +114,8 @@ const VoiceNoteModal: React.FC<VoiceNoteModalProps> = ({ isOpen, onClose, state,
   if (!isOpen) return null;
 
   const {
-    inputMode, elapsedSeconds, processingElapsedSeconds, processingPhase, totalSegments, completedSegments,
-    errorMessage, rateLimitRetrySeconds, generationRetrySeconds, backendWakingUp,
+    inputMode, elapsedSeconds, processingElapsedSeconds, totalSegments, completedSegments,
+    errorMessage,
     microphoneStatus, hasVideo, canDownload, previewUrl, awaitingVideoReview,
   } = state;
   const isBusy = stage === 'recording' || stage === 'processing';
@@ -99,16 +133,16 @@ const VoiceNoteModal: React.FC<VoiceNoteModalProps> = ({ isOpen, onClose, state,
   );
 
   const handleFileInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
+    const files = Array.from(e.target.files ?? []);
     e.target.value = ''; // allow re-selecting the same file next time
-    if (file) actions.selectFile(file);
+    if (files.length > 0) onImportFiles(files);
   };
 
   const handleFileDrop = (e: React.DragEvent<HTMLDivElement>) => {
     e.preventDefault();
     setIsDraggingFile(false);
-    const file = e.dataTransfer.files?.[0];
-    if (file) actions.selectFile(file);
+    const files = Array.from(e.dataTransfer.files);
+    if (files.length > 0) onImportFiles(files);
   };
 
   const renderDiscardConfirm = (label: string) => (
@@ -159,7 +193,12 @@ const VoiceNoteModal: React.FC<VoiceNoteModalProps> = ({ isOpen, onClose, state,
               </button>
             </div>
 
-            {inputMode === 'record' ? (
+            {inputMode === 'record' && !canTranscribe ? (
+              <>
+                <p className="text-sm text-text-secondary mb-4 leading-relaxed">{t('voiceNote.needsGroqKey')}</p>
+                <button onClick={onOpenSettings} className="px-4 py-2 text-sm font-medium rounded-full bg-accent text-white hover:opacity-90">{t('voiceNote.openSettings')}</button>
+              </>
+            ) : inputMode === 'record' ? (
               <>
                 <p className="text-sm text-text-secondary mb-4 leading-relaxed">
                   {t('voiceNote.recordDescription')}
@@ -239,11 +278,34 @@ const VoiceNoteModal: React.FC<VoiceNoteModalProps> = ({ isOpen, onClose, state,
                 <input
                   ref={fileInputRef}
                   type="file"
-                  accept="audio/*,video/*"
+                  accept={`audio/*,video/*,${TRANSCRIPT_ACCEPT}`}
+                  multiple
                   className="hidden"
                   onChange={handleFileInputChange}
                   aria-label={t('voiceNote.selectFile')}
                 />
+                {pastedText === null ? (
+                  <button onClick={() => setPastedText('')} className="mt-4 text-sm text-accent hover:underline">{t('import.paste')}</button>
+                ) : (
+                  <div className="w-full mt-4">
+                    <textarea
+                      autoFocus
+                      value={pastedText}
+                      onChange={(e) => setPastedText(e.target.value)}
+                      placeholder={t('import.pastePlaceholder')}
+                      aria-label={t('import.paste')}
+                      rows={5}
+                      className="w-full text-sm rounded-xl border border-border-color bg-secondary px-3 py-2 text-text-main resize-none focus:outline-none focus:ring-1 focus:ring-accent"
+                    />
+                    <button
+                      disabled={!pastedText.trim()}
+                      onClick={() => onImportText(pastedText)}
+                      className="mt-2 px-4 py-2 text-sm font-medium rounded-full bg-accent text-white hover:opacity-90 disabled:opacity-40"
+                    >
+                      {t('import.pasteSubmit')}
+                    </button>
+                  </div>
+                )}
               </>
             )}
           </div>
@@ -330,37 +392,9 @@ const VoiceNoteModal: React.FC<VoiceNoteModalProps> = ({ isOpen, onClose, state,
           );
         }
 
-        const showSegmentProgress = (processingPhase === 'transcribing' || processingPhase === 'capturing') && totalSegments > 1;
+        const showSegmentProgress = hasSegmentProgress(state);
         const segmentFraction = totalSegments > 0 ? completedSegments / totalSegments : 0;
-
-        let label = t('voiceNote.generatingLabel');
-        if (processingPhase === 'proofreading') label = t('voiceNote.proofreadingLabel');
-        else if (processingPhase === 'capturing') {
-          label = totalSegments > 0
-            ? t('voiceNote.capturingScreenshotsProgress', { completed: completedSegments, total: totalSegments })
-            : t('voiceNote.capturingScreenshots');
-        }
-        else if (processingPhase === 'normalizing') label = hasVideo ? t('voiceNote.extractingAudio') : t('voiceNote.normalizingAudio');
-        else if (processingPhase === 'uploading') label = t('voiceNote.uploadingAudio');
-        else if (processingPhase === 'transcribing') {
-          label = showSegmentProgress
-            ? t('voiceNote.transcribingSegments', { completed: completedSegments, total: totalSegments })
-            : t('voiceNote.transcribing');
-        }
-
-        if (rateLimitRetrySeconds !== null) {
-          label = totalSegments > 1
-            ? t('voiceNote.rateLimitMultiSegment', { seconds: rateLimitRetrySeconds, completed: completedSegments, total: totalSegments })
-            : t('voiceNote.rateLimitSingle', { seconds: rateLimitRetrySeconds });
-        }
-
-        if (generationRetrySeconds !== null) {
-          label = t('voiceNote.generationRetry', { seconds: generationRetrySeconds });
-        }
-
-        if (backendWakingUp) {
-          label = t('voiceNote.backendWakingUp');
-        }
+        const label = progressLabel(state, t);
 
         return (
           <div className="flex flex-col items-center text-center py-6">
@@ -439,8 +473,8 @@ const VoiceNoteModal: React.FC<VoiceNoteModalProps> = ({ isOpen, onClose, state,
         <button
           onClick={onClose}
           className="absolute top-4 right-4 p-1.5 rounded-full text-text-secondary hover:bg-secondary hover:text-text-main transition-colors duration-150 ease-apple z-10"
-          title={isBusy ? t('voiceNote.minimizeBackground') : t('common.close')}
-          aria-label={isBusy ? t('voiceNote.minimize') : t('common.close')}
+          title={isBusy || queue.isRunning ? t('voiceNote.minimizeBackground') : t('common.close')}
+          aria-label={isBusy || queue.isRunning ? t('voiceNote.minimize') : t('common.close')}
         >
           <XIcon className="w-5 h-5" />
         </button>
@@ -453,11 +487,14 @@ const VoiceNoteModal: React.FC<VoiceNoteModalProps> = ({ isOpen, onClose, state,
           <h2 id="voice-note-modal-title" className="text-xl font-semibold text-text-main">{t('voiceNote.title')}</h2>
         </div>
 
-        {isBusy && (
+        {(isBusy || queue.isRunning) && (
           <p className="text-xs text-text-secondary text-center -mt-1 mb-1">{t('voiceNote.canMinimizeHint')}</p>
         )}
 
-        {renderBody()}
+        {/* A recording started while a finished list was still open comes first. */}
+        {queue.items.length > 0 && (queue.isActive || stage === 'idle')
+          ? <ImportQueueView queue={queue} progressLabel={progressLabel(state, t)} onOpenNote={onOpenNote} onDone={() => { queue.clear(); onClose(); }} />
+          : renderBody()}
         </div>
       </div>
     </div>

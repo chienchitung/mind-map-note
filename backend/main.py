@@ -154,6 +154,7 @@ async def transcribe_stream(
     audio: UploadFile = File(...),
     groq_api_key: str = Form(""),
     language: str = Form("auto"),
+    skip_chunks: int = Form(0, ge=0),
 ):
     """
     Accepts one audio/video file (a live recording or an uploaded file, any
@@ -162,6 +163,10 @@ async def transcribe_stream(
     The final event carries a combined {text, segments, duration} result on
     one continuous timeline — the same shape the frontend's
     TranscriptionResult already has.
+
+    When Groq's limit needs a long wait, the "rate_limited" error carries what
+    is finished as `partial`; the browser sends the file again afterwards with
+    `skip_chunks` (and the detected language) to get the rest.
 
     Stateless: everything lives in a per-request temp dir that's removed
     once the stream ends, regardless of success or failure.
@@ -189,6 +194,7 @@ async def transcribe_stream(
             queue: asyncio.Queue = asyncio.Queue()
 
             async def run_pipeline():
+                transcription_language = language
                 loop = asyncio.get_running_loop()
                 # Render's free tier gives no APM/tracing, so these prints
                 # (timestamped, one per phase) are the only way to see where
@@ -258,7 +264,6 @@ async def transcribe_stream(
                             "total": total_chunks,
                         }))
 
-                    transcription_language = language
                     if not language or language == "auto":
                         async def on_probe_rate_limited(wait_seconds: float, attempt: int) -> None:
                             await on_rate_limited(wait_seconds, attempt, 1, 1)
@@ -273,10 +278,12 @@ async def transcribe_stream(
                         on_split_progress=emit_split_progress,
                         on_chunk_done=on_chunk_done,
                         on_rate_limited=on_rate_limited,
+                        skip_chunks=skip_chunks,
                     )
                     log(f"transcription complete, {len(result['text'])} chars, duration={result['duration']:.1f}s")
 
-                    if not result["text"].strip():
+                    # The rest of a recording may well be silent.
+                    if not result["text"].strip() and not skip_chunks:
                         await queue.put(("error", {
                             "error_type": "no_speech",
                             "message": "No speech was detected in this recording.",
@@ -296,6 +303,7 @@ async def transcribe_stream(
                         "error_type": "rate_limited",
                         "message": str(e),
                         "retry_after_seconds": e.retry_after_seconds,
+                        "partial": e.partial and {**e.partial, "language": transcription_language},
                     }))
                 except AudioProcessingError as e:
                     log(f"failed: audio processing error ({e})")

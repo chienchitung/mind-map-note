@@ -1,6 +1,6 @@
 import { translate } from '../i18n/translations';
 import { readSseStream } from '../utils/sse';
-import { MissingGroqApiKeyError, RateLimitError, InvalidGroqApiKeyError, type TranscriptionResult } from './groqTranscriptionService';
+import { MissingGroqApiKeyError, RateLimitError, InvalidGroqApiKeyError, type PartialTranscription, type TranscriptionResult } from './groqTranscriptionService';
 import { getTranscriptionLanguage } from '../utils/transcriptionLanguage';
 
 // The backend's own /audio/transcribe/stream endpoint does everything the
@@ -71,17 +71,70 @@ interface TranscribeViaBackendOptions {
     onWakeupRetry?: () => void;
 }
 
+// How often in a row a wait may bring nothing new before giving up.
+const MAX_FRUITLESS_WAITS = 8;
+const MIN_WAIT_SECONDS = 30;
+
+const wait = (seconds: number, signal?: AbortSignal): Promise<void> => new Promise((resolve, reject) => {
+    // By the clock: a page in the background runs its timers late.
+    const endAt = Date.now() + seconds * 1000;
+    const end = () => { window.clearInterval(timer); signal?.removeEventListener('abort', abort); };
+    const abort = () => { end(); reject(new DOMException('Aborted', 'AbortError')); };
+    const timer = window.setInterval(() => { if (Date.now() >= endAt) { end(); resolve(); } }, 500);
+    signal?.addEventListener('abort', abort);
+    if (signal?.aborted) abort();
+});
+
+const append = (done: TranscriptionResult, rest: TranscriptionResult): TranscriptionResult => ({
+    text: [done.text, rest.text].filter(Boolean).join(' '),
+    segments: [...done.segments, ...rest.segments.map(segment => ({ ...segment, start: segment.start + done.duration, end: segment.end + done.duration }))],
+    duration: done.duration + rest.duration,
+});
+
 /**
  * Uploads a recorded/selected audio (or video) blob to the backend and
- * returns the combined transcription result once the backend finishes
- * normalizing, splitting, and transcribing it — the backend equivalent of
- * the old client-side transcribeAudio() + audioSplitter.ts pipeline.
+ * returns the combined transcription result. When Groq's hourly or daily
+ * limit stops it partway, waits as long as Groq asks and goes on with the
+ * rest; what was finished isn't transcribed again.
  */
 export const transcribeViaBackend = async (
     audioBlob: Blob,
     filename: string,
     groqApiKey: string,
     options: TranscribeViaBackendOptions = {},
+): Promise<TranscriptionResult> => {
+    let done: TranscriptionResult = { text: '', segments: [], duration: 0 };
+    let resume: PartialTranscription | undefined;
+    let fruitlessWaits = 0;
+    for (;;) {
+        try {
+            const result = append(done, await transcribeOnce(audioBlob, filename, groqApiKey, options, resume));
+            if (!result.text.trim()) throw new Error(translate('groq.noSpeechDetected'));
+            return result;
+        } catch (error) {
+            if (!(error instanceof RateLimitError)) throw error;
+            const { partial } = error;
+            const isFurther = partial && partial.chunks > (resume?.chunks ?? 0);
+            if (partial) resume = partial;
+            if (isFurther) {
+                done = append(done, partial);
+                fruitlessWaits = 0;
+            } else if (++fruitlessWaits > MAX_FRUITLESS_WAITS) {
+                throw error;
+            }
+            const waitSeconds = Math.max(MIN_WAIT_SECONDS, Math.ceil(error.retryAfterSeconds));
+            options.onProgress?.({ phase: 'rate_limited', waitSeconds, completed: resume?.chunks, total: resume?.total });
+            await wait(waitSeconds, options.signal);
+        }
+    }
+};
+
+const transcribeOnce = async (
+    audioBlob: Blob,
+    filename: string,
+    groqApiKey: string,
+    options: TranscribeViaBackendOptions,
+    resume: PartialTranscription | undefined,
 ): Promise<TranscriptionResult> => {
     const { signal, onProgress, onWakeupRetry } = options;
 
@@ -97,7 +150,8 @@ export const transcribeViaBackend = async (
     const formData = new FormData();
     formData.append('audio', audioBlob, filename);
     formData.append('groq_api_key', groqApiKey);
-    formData.append('language', getTranscriptionLanguage());
+    formData.append('language', resume?.language || getTranscriptionLanguage());
+    if (resume) formData.append('skip_chunks', String(resume.chunks));
 
     const response = await fetch(`${BACKEND_URL}/audio/transcribe/stream`, {
         method: 'POST',
@@ -140,7 +194,7 @@ const mapBackendError = (data: any): Error => {
         case 'invalid_groq_key':
             return new InvalidGroqApiKeyError(message);
         case 'rate_limited':
-            return new RateLimitError(message, Number(data?.retry_after_seconds) || 15);
+            return Object.assign(new RateLimitError(message, Number(data?.retry_after_seconds) || 15), { partial: data?.partial ?? undefined });
         case 'no_speech':
             return new Error(translate('groq.noSpeechDetected'));
         case 'too_large':

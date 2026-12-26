@@ -14,11 +14,12 @@ import { transcribeViaBackend, MAX_BACKEND_UPLOAD_BYTES, type BackendTranscribeP
 // an already-fully-transcribed recording. See index.tsx's vite:preloadError
 // handler, which recovers *other* stale chunks via a reload — but a reload
 // here would also wipe the in-memory transcript this step depends on.
-import { generateNoteFromTranscript, proofreadNote, MissingApiKeyError, isRetryableGeminiError, extractGeminiErrorMessage } from '../services/geminiChatService';
+import { generateNoteFromTranscript, proofreadNote, MissingApiKeyError, isRetryableGeminiError, isGeminiQuotaError, extractGeminiErrorMessage } from '../services/geminiChatService';
 import { normalizeAiMarkdown } from '../utils/normalizeAiMarkdown';
 import { tablesToLists } from '../utils/markdownTables';
 import { extractShotMarkers, insertScreenshots } from '../utils/screenshotPlacement';
 import { grabVideoFrames, isSameScreen } from '../utils/videoFrames';
+import { formatTimestamp } from '../utils/transcriptFile';
 import { downloadBlob } from '../utils/downloadBlob';
 import { translate, getCurrentLanguage } from '../i18n/translations';
 import useLocalStorage from './useLocalStorage';
@@ -120,6 +121,9 @@ interface UseVoiceNotePipelineOptions {
   // the id it was stored under — see finalizeAndGenerate, which embeds
   // `image://<id>` references for each into the generated note.
   insertImage: (dataUrl: string) => string;
+  // Whether nobody is waiting for this one in particular (an import of
+  // several files): then it outlasts a used-up Gemini quota too.
+  isPatient?: () => boolean;
 }
 
 export interface StartRecordingOptions {
@@ -161,6 +165,11 @@ const MAX_GENERATION_RETRIES = 4;
 // longer budget rode it out on the same underlying model.
 const generationBackoffSeconds = (attempt: number): number => 15 * attempt;
 
+// Gemini doesn't say when a used-up quota is back; a daily one can take
+// most of a day.
+const QUOTA_RETRY_SECONDS = 600;
+const MAX_QUOTA_RETRIES = 150;
+
 const MIME_CANDIDATES = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg;codecs=opus'];
 const pickSupportedMimeType = (): string | undefined => {
   if (typeof MediaRecorder === 'undefined') return undefined;
@@ -195,19 +204,6 @@ const extensionForDownload = (mimeType: string): string => {
   return hasMp4 ? 'm4a' : 'webm';
 };
 
-// Formats a running offset (seconds) as `MM:SS`, or `HH:MM:SS` once the
-// recording passes an hour — for the per-line timestamps in the
-// downloadable transcript.
-const formatTimestamp = (totalSeconds: number): string => {
-  const wholeSeconds = Math.max(0, Math.floor(totalSeconds));
-  const hours = Math.floor(wholeSeconds / 3600);
-  const minutes = Math.floor((wholeSeconds % 3600) / 60);
-  const seconds = wholeSeconds % 60;
-  const mm = String(minutes).padStart(2, '0');
-  const ss = String(seconds).padStart(2, '0');
-  return hours > 0 ? `${hours}:${mm}:${ss}` : `${mm}:${ss}`;
-};
-
 // Turns the backend's combined TranscriptionResult into `[MM:SS] text`
 // lines — its segments already sit on one continuous timeline across the
 // whole recording (the backend combines every chunk itself), so no offset
@@ -239,7 +235,7 @@ const initialState: VoiceNoteState = {
   awaitingVideoReview: false,
 };
 
-export const useVoiceNotePipeline = ({ groqApiKey, geminiApiKey, onNoteGenerated, onError, insertImage }: UseVoiceNotePipelineOptions) => {
+export const useVoiceNotePipeline = ({ groqApiKey, geminiApiKey, onNoteGenerated, onError, insertImage, isPatient }: UseVoiceNotePipelineOptions) => {
   const [state, setState] = useState<VoiceNoteState>(initialState);
   const [microphoneDeviceId, setMicrophoneDeviceId] = useLocalStorage<string>(MICROPHONE_DEVICE_ID_STORAGE_KEY, '');
   const microphoneDeviceIdRef = useRef(microphoneDeviceId);
@@ -254,6 +250,8 @@ export const useVoiceNotePipeline = ({ groqApiKey, geminiApiKey, onNoteGenerated
   const onNoteGeneratedRef = useRef(onNoteGenerated);
   const onErrorRef = useRef(onError);
   const insertImageRef = useRef(insertImage);
+  const isPatientRef = useRef(isPatient);
+  useEffect(() => { isPatientRef.current = isPatient; }, [isPatient]);
   useEffect(() => { groqApiKeyRef.current = groqApiKey; }, [groqApiKey]);
   useEffect(() => { geminiApiKeyRef.current = geminiApiKey; }, [geminiApiKey]);
   useEffect(() => { onNoteGeneratedRef.current = onNoteGenerated; }, [onNoteGenerated]);
@@ -281,6 +279,14 @@ export const useVoiceNotePipeline = ({ groqApiKey, geminiApiKey, onNoteGenerated
   const isStillRecordingRef = useRef(false);
   const discardRef = useRef(false);
   const cancelledRef = useRef(false);
+  // Goes up with every cancel. An answer still on its way then (an AI reply
+  // can take minutes) mustn't end up in whatever was started since, which
+  // cancelledRef, cleared by then, can't tell.
+  const runRef = useRef(0);
+  const watchRun = () => {
+    const run = runRef.current;
+    return () => cancelledRef.current || runRef.current !== run;
+  };
   const finalizedRef = useRef(false);
   const elapsedTimerRef = useRef<number | null>(null);
   const processingStartedAtRef = useRef<number | null>(null);
@@ -491,10 +497,10 @@ export const useVoiceNotePipeline = ({ groqApiKey, geminiApiKey, onNoteGenerated
   // on_rate_limited) — purely cosmetic on this side: the actual wait and
   // retry already happen on the backend, this just mirrors it visually.
   const waitForRateLimitCooldown = useCallback(async (seconds: number): Promise<void> => {
-    const clampedSeconds = Math.max(1, Math.min(Math.ceil(seconds), 120));
-    const endAt = Date.now() + clampedSeconds * 1000;
+    const isGone = watchRun();
+    const endAt = Date.now() + Math.max(1, Math.ceil(seconds)) * 1000;
     while (Date.now() < endAt) {
-      if (cancelledRef.current) break;
+      if (isGone()) break;
       setState(s => ({ ...s, rateLimitRetrySeconds: Math.ceil((endAt - Date.now()) / 1000) }));
       await new Promise(resolve => setTimeout(resolve, 500));
     }
@@ -506,9 +512,10 @@ export const useVoiceNotePipeline = ({ groqApiKey, geminiApiKey, onNoteGenerated
   // distinct messaging (this one has no "N/M segments" context, since
   // transcription is already fully done by the time generation runs).
   const waitForGenerationRetryCooldown = useCallback(async (seconds: number): Promise<void> => {
+    const isGone = watchRun();
     const endAt = Date.now() + seconds * 1000;
     while (Date.now() < endAt) {
-      if (cancelledRef.current) break;
+      if (isGone()) break;
       setState(s => ({ ...s, generationRetrySeconds: Math.ceil((endAt - Date.now()) / 1000) }));
       await new Promise(resolve => setTimeout(resolve, 500));
     }
@@ -548,7 +555,8 @@ export const useVoiceNotePipeline = ({ groqApiKey, geminiApiKey, onNoteGenerated
   };
 
   const finalizeAndGenerate = useCallback(async () => {
-    if (cancelledRef.current) return;
+    const isGone = watchRun();
+    if (isGone()) return;
     const combinedTranscript = transcriptPartsRef.current.join('\n\n');
     if (!combinedTranscript.trim()) {
       handlePipelineError(new Error(translate('pipeline.noSpeechDetected')));
@@ -575,14 +583,14 @@ export const useVoiceNotePipeline = ({ groqApiKey, geminiApiKey, onNoteGenerated
             geminiApiKeyRef.current,
             hasScreenshots ? { withScreenshotAnchors: true } : undefined
           );
-          if (cancelledRef.current) return;
+          if (isGone()) return;
           // Never throws: falls back to the draft on any failure.
           setState(s => ({ ...s, processingPhase: 'proofreading' }));
           const noteMarkdown = await proofreadNote(draftMarkdown, transcriptForGeneration, geminiApiKeyRef.current);
-          if (cancelledRef.current) return;
+          if (isGone()) return;
           const listsOnly = tablesToLists(normalizeAiMarkdown(noteMarkdown), getCurrentLanguage() === 'en' ? ': ' : '：');
           const finalMarkdown = await addScreenshots(listsOnly, videoSource);
-          if (cancelledRef.current) return;
+          if (isGone()) return;
           onNoteGeneratedRef.current(finalMarkdown, {
             transcript: combinedTranscript,
             timestampedTranscript: timestampedTranscriptPartsRef.current.join('\n'),
@@ -592,7 +600,7 @@ export const useVoiceNotePipeline = ({ groqApiKey, geminiApiKey, onNoteGenerated
           resetToIdle();
           return;
         } catch (error) {
-          if (cancelledRef.current) return;
+          if (isGone()) return;
           if (error instanceof MissingApiKeyError) {
             handlePipelineError(new Error(translate('pipeline.missingGeminiKey')));
             return;
@@ -605,7 +613,13 @@ export const useVoiceNotePipeline = ({ groqApiKey, geminiApiKey, onNoteGenerated
           if (isRetryableGeminiError(error) && attempt < MAX_GENERATION_RETRIES) {
             attempt += 1;
             await waitForGenerationRetryCooldown(generationBackoffSeconds(attempt));
-            if (cancelledRef.current) return;
+            if (isGone()) return;
+            continue;
+          }
+          if (isGeminiQuotaError(error) && isPatientRef.current?.() && attempt < MAX_GENERATION_RETRIES + MAX_QUOTA_RETRIES) {
+            attempt += 1;
+            await waitForGenerationRetryCooldown(QUOTA_RETRY_SECONDS);
+            if (isGone()) return;
             continue;
           }
           // A raw ApiError's own .message is the unparsed JSON error body
@@ -619,7 +633,7 @@ export const useVoiceNotePipeline = ({ groqApiKey, geminiApiKey, onNoteGenerated
         }
       }
     } catch (error) {
-      if (cancelledRef.current) return;
+      if (isGone()) return;
       handlePipelineError(error);
     }
   }, [handlePipelineError, resetToIdle, waitForGenerationRetryCooldown]);
@@ -630,7 +644,8 @@ export const useVoiceNotePipeline = ({ groqApiKey, geminiApiKey, onNoteGenerated
   // chunks and retries rate-limited ones (see backend/audio_pipeline.py),
   // so there's only ever one request to make here regardless of length.
   const uploadAndTranscribe = useCallback(async (blobOrFile: Blob, filename: string) => {
-    if (cancelledRef.current) return;
+    const isGone = watchRun();
+    if (isGone()) return;
     setState(s => ({
       ...s, processingPhase: 'uploading', totalSegments: 0, completedSegments: 0,
       backendWakingUp: false,
@@ -642,11 +657,11 @@ export const useVoiceNotePipeline = ({ groqApiKey, geminiApiKey, onNoteGenerated
       const result = await transcribeViaBackend(blobOrFile, filename, groqApiKeyRef.current, {
         signal: controller.signal,
         onWakeupRetry: () => {
-          if (cancelledRef.current) return;
+          if (isGone()) return;
           setState(s => ({ ...s, backendWakingUp: true }));
         },
         onProgress: (progress: BackendTranscribeProgress) => {
-          if (cancelledRef.current) return;
+          if (isGone()) return;
           if (progress.phase === 'normalizing' || progress.phase === 'splitting') {
             setState(s => ({ ...s, processingPhase: 'normalizing', backendWakingUp: false }));
           } else if (progress.phase === 'transcribing') {
@@ -665,7 +680,7 @@ export const useVoiceNotePipeline = ({ groqApiKey, geminiApiKey, onNoteGenerated
           }
         },
       });
-      if (cancelledRef.current) return;
+      if (isGone()) return;
 
       transcriptPartsRef.current.push(result.text);
       timestampedTranscriptPartsRef.current.push(...buildTimestampedLines(result));
@@ -682,7 +697,7 @@ export const useVoiceNotePipeline = ({ groqApiKey, geminiApiKey, onNoteGenerated
       finalizedRef.current = true;
       await finalizeAndGenerate();
     } catch (error) {
-      if (cancelledRef.current) return;
+      if (isGone()) return;
       handlePipelineError(error);
     }
   }, [finalizeAndGenerate, handlePipelineError, waitForRateLimitCooldown]);
@@ -1104,6 +1119,10 @@ export const useVoiceNotePipeline = ({ groqApiKey, geminiApiKey, onNoteGenerated
   // extracts the audio track from a video file exactly like it does for a
   // recorded one (see backend/audio_pipeline.py's normalize_audio).
   const selectFile = useCallback(async (file: File) => {
+    // First of all, or a refused file would leave the last one's here.
+    transcriptPartsRef.current = [];
+    timestampedTranscriptPartsRef.current = [];
+    audioSegmentsRef.current = [];
     setState(s => ({ ...s, errorMessage: '' }));
     if (!isSupportedMediaFile(file)) {
       handlePipelineError(new Error(translate('pipeline.unsupportedFileFormat')));
@@ -1118,9 +1137,6 @@ export const useVoiceNotePipeline = ({ groqApiKey, geminiApiKey, onNoteGenerated
 
     cancelledRef.current = false;
     finalizedRef.current = false;
-    transcriptPartsRef.current = [];
-    timestampedTranscriptPartsRef.current = [];
-    audioSegmentsRef.current = [];
     rawRecordingBlobRef.current = null;
     uploadedFileRef.current = file;
     hasVideoRef.current = fileIsVideo;
@@ -1167,6 +1183,7 @@ export const useVoiceNotePipeline = ({ groqApiKey, geminiApiKey, onNoteGenerated
   // transcription/generation), since both need to do the same cleanup.
   const cancel = useCallback(() => {
     cancelledRef.current = true;
+    runRef.current += 1;
     isStillRecordingRef.current = false;
     discardRef.current = true;
     recordingStartedAtRef.current = null;
@@ -1230,17 +1247,19 @@ export const useVoiceNotePipeline = ({ groqApiKey, geminiApiKey, onNoteGenerated
   // (see the recordings list), skipping upload and transcription: only
   // generation and proofreading run. The new note keeps the transcript but
   // not the audio, which stays with the original note's recording, and has
-  // no screenshots, since no video is kept.
-  const regenerateFromTranscript = useCallback((transcript: string, timestampedTranscript: string) => {
+  // no screenshots, since no video is kept. With `file`, the recording the
+  // transcript was just made from, it has both. Also used for a transcript
+  // the user already had.
+  const regenerateFromTranscript = useCallback((transcript: string, timestampedTranscript: string, file?: File) => {
     if (!transcript.trim()) return;
     cancelledRef.current = false;
     finalizedRef.current = true;
     transcriptPartsRef.current = [transcript];
     timestampedTranscriptPartsRef.current = timestampedTranscript ? [timestampedTranscript] : [];
-    audioSegmentsRef.current = [];
+    audioSegmentsRef.current = file ? [file] : [];
     rawRecordingBlobRef.current = null;
-    uploadedFileRef.current = null;
-    hasVideoRef.current = false;
+    uploadedFileRef.current = file ?? null;
+    hasVideoRef.current = Boolean(file && isVideoFile(file));
     revokePreviewUrl();
     setState(s => ({
       ...s,
@@ -1252,13 +1271,20 @@ export const useVoiceNotePipeline = ({ groqApiKey, geminiApiKey, onNoteGenerated
       rateLimitRetrySeconds: null,
       generationRetrySeconds: null,
       backendWakingUp: false,
-      hasVideo: false,
-      canDownload: false,
+      hasVideo: hasVideoRef.current,
+      canDownload: Boolean(file),
+      previewUrl: null,
       awaitingVideoReview: false,
       errorMessage: '',
     }));
     void finalizeAndGenerate();
   }, [finalizeAndGenerate]);
+
+  // What has been transcribed so far, if anything.
+  const takeTranscript = useCallback(() => {
+    const transcript = transcriptPartsRef.current.join('\n\n');
+    return transcript.trim() ? { transcript, timestampedTranscript: timestampedTranscriptPartsRef.current.join('\n') } : undefined;
+  }, []);
 
   // Retrying from an error screen that still has a fully-transcribed
   // transcript in hand (e.g. automatic retries on a transient Gemini
@@ -1333,7 +1359,7 @@ export const useVoiceNotePipeline = ({ groqApiKey, geminiApiKey, onNoteGenerated
     microphoneDeviceId,
     actions: {
       startRecording, stopRecording, selectFile, cancel, retry, setInputMode, downloadRecording, confirmVideoReviewed,
-      regenerateFromTranscript,
+      regenerateFromTranscript, takeTranscript,
       setMicrophoneDeviceId,
     },
   };

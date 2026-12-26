@@ -61,6 +61,13 @@ export const isVideoFile = (file: File): boolean => {
     return extension ? VIDEO_ONLY_EXTENSIONS.includes(extension) : false;
 };
 
+export interface PartialTranscription extends TranscriptionResult {
+    // How many of the recording's pieces are done, of how many.
+    chunks: number;
+    total: number;
+    language?: string;
+}
+
 /**
  * Thrown on an HTTP 429 from Groq — the account's per-hour audio-processing
  * quota (ASPH) is temporarily exhausted. `retryAfterSeconds` is the
@@ -69,6 +76,8 @@ export const isVideoFile = (file: File): boolean => {
  */
 export class RateLimitError extends Error {
     retryAfterSeconds: number;
+    // What was transcribed before the limit (see backendAudioService).
+    partial?: PartialTranscription;
     constructor(message: string, retryAfterSeconds: number) {
         super(message);
         this.name = "RateLimitError";

@@ -28,6 +28,8 @@ export class MissingApiKeyError extends Error {
     }
 }
 
+export const isGeminiQuotaError = (error: unknown): boolean => isApiError(error) && error.status === 429;
+
 /**
  * Whether a Gemini API failure is worth retrying automatically — a
  * transient overload (HTTP 503, "the model is currently experiencing high

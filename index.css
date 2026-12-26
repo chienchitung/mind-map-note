@@ -934,6 +934,24 @@ body {
     height: var(--app-height, 100dvh);
   }
   .mobile-header { height: var(--mobile-header-height); }
+  /* Room for the last line to scroll clear of the record button. */
+  .rich-editor-content,
+  .note-column { padding-bottom: 6rem; }
+  /* Note / transcript switch: right under the header, sliding away with it. */
+  .has-recording-bar { --note-top: calc(var(--mobile-header-height) + 2.75rem + 1rem); }
+  .has-recording-bar :is(.rich-editor-content, .editor-textarea, .note-scroll) {
+    scroll-padding-top: calc(var(--mobile-header-height) + 3.25rem);
+  }
+  .recording-bar {
+    position: absolute;
+    inset: var(--mobile-header-height) 0 auto;
+    z-index: 20;
+    transition: transform 0.2s var(--ease-apple);
+  }
+  .recording-bar.is-hidden { transform: translateY(calc(-100% - var(--mobile-header-height))); }
+  .record-button { bottom: calc(env(safe-area-inset-bottom, 0px) + 1rem); }
+  .app-shell:has(.recording-dock) .record-button { bottom: calc(env(safe-area-inset-bottom, 0px) + 8rem); }
+  .recording-dock { padding-bottom: env(safe-area-inset-bottom, 0px); }
   /* Blur doesn't work inside the header, itself blurred: menus are opaque. */
   .mobile-header .glass-surface-solid { background: var(--color-elevated); }
   /* Below the header, not over the formatting bar or behind the keyboard. */

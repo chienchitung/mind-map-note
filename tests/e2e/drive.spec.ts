@@ -80,7 +80,7 @@ test('linked: audio goes to Drive, signing out needs no warning, another device 
   await expect.poll(async () => Object.keys(await savedNotes(second)), { timeout: 20_000 }).toContain('會議');
   await openRecordings(second);
   await state(second).locator('button:has-text("連結 Google 雲端硬碟")').click();
-  await second.locator('button:has-text("播放")').click();
+  await second.getByRole('button', { name: '播放', exact: true }).click();
   await expect(second.locator('audio')).toBeAttached();
   expect(await second.evaluate(async () => (await fetch(document.querySelector('audio')!.src)).text())).toBe(drive.audio()[0].content.toString());
 
@@ -99,7 +99,7 @@ test('not linked: says the audio is only in this browser, and warns before signi
   await openRecordings(page);
   await expect(state(page)).toContainText('錄音檔只存在這個瀏覽器');
   await expect(prompt(page)).toHaveCount(0);
-  await page.locator('button:has-text("播放")').click();
+  await page.getByRole('button', { name: '播放', exact: true }).click();
   await expect(page.locator('audio')).toBeAttached();
   const asked = catchDialogs(page, false);
   await signOut(page);
@@ -171,7 +171,7 @@ const secondDevice = async (browser: Browser, cloud: FakeCloud, drive: FakeDrive
   await addRecording(page);
   await prompt(page).locator('button:has-text("只存在這個瀏覽器")').click();
   await openRecordings(page);
-  await expect(page.locator('button:has-text("播放")')).toBeVisible();
+  await expect(page.getByRole('button', { name: '播放', exact: true })).toBeVisible();
   return page;
 };
 const recordingCount = (page: Page) => page.evaluate(() => new Promise<number>(resolve => {
@@ -260,7 +260,7 @@ test('a long recording can be moved to any point, in the narrow side bar too', a
     await page.reload();
     await appReady(page);
     await openRecordings(page);
-    await page.locator('button:has-text("播放")').click();
+    await page.getByRole('button', { name: '播放', exact: true }).click();
     await expect(slider).toBeEnabled();
   };
   const slider = page.locator('input[aria-label="播放位置"]');

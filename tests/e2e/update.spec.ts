@@ -11,13 +11,15 @@ const TYPES: Record<string, string> = { '.html': 'text/html', '.js': 'text/javas
 
 // Serves the build like the real site, and can "deploy" a next version whose
 // page has another title.
-const site = async () => {
+// `before` serves the version as it was before sw-rescue.js.
+const site = async ({ before = false } = {}) => {
   let deployed = false;
   const server = createServer(async (request, response) => {
     const name = new URL(request.url!, 'http://localhost').pathname.replace(/\/$/, '/index.html');
     try {
       let body: Buffer | string = await readFile(path.join('dist', path.normalize(name)));
       if (deployed && name === '/index.html') body = String(body).replace(/<title>.*?<\/title>/, '<title>Next version</title>');
+      if (before && !deployed && name === '/sw.js') body = String(body).replace(/importScripts\("sw-rescue\.js"\),?/, '');
       if (deployed && name === '/sw.js') body = String(body).replace(/(url:"index\.html",revision:")[^"]*/, '$1next');
       response.writeHead(200, { 'content-type': TYPES[path.extname(name)] ?? 'application/octet-stream', 'cache-control': 'no-cache' }).end(body);
     } catch {
@@ -124,6 +126,32 @@ test('the app: another tab holds a new version back only while on screen', async
     await appReady(page);
     await expect.poll(() => other.evaluate(() => 'old' in window).catch(() => true), { timeout: 15_000 }).toBe(false);
     await appReady(other);
+  } finally {
+    close();
+  }
+});
+
+test('a device stuck on a version from before moves on, whatever other tabs are open', async ({ page, context }) => {
+  const { url, deploy, close } = await site({ before: true });
+  try {
+    await open(page, url);
+    expect(await page.evaluate(() => caches.has('mind-map-updates-itself'))).toBe(false);
+    const other = await context.newPage();
+    await other.goto(url);
+    await expect(other).toHaveTitle(OLD);
+    // In use, so neither tab would let the new version in by itself.
+    for (const tab of [page, other]) await tab.locator('main input[type=email]').fill('half@example.com');
+    deploy();
+    await page.evaluate(async () => { await (await navigator.serviceWorker.getRegistration())!.update(); });
+    await expect.poll(() => page.evaluate(() => caches.has('mind-map-updates-itself'))).toBe(true);
+    await expect.poll(() => page.evaluate(async () => {
+      const { installing, waiting } = (await navigator.serviceWorker.getRegistration())!;
+      return Boolean(installing || waiting);
+    })).toBe(false);
+    // Nothing typed is lost; the next reload has the new version.
+    await expect(page.locator('main input[type=email]')).toHaveValue('half@example.com');
+    await page.reload();
+    await expect(page).toHaveTitle(NEW);
   } finally {
     close();
   }

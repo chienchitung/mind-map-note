@@ -67,7 +67,42 @@ test('the sign-in page: moves to a new version when opened, not while in use', a
   }
 });
 
-test('the app: moves to a new version after a while away, once it is the only tab', async ({ page, context }) => {
+const isWaiting = (page: Page) => page.evaluate(async () => Boolean((await navigator.serviceWorker.getRegistration())!.waiting));
+const setVisible = (page: Page, state: 'visible' | 'hidden') => page.evaluate(value => {
+  Object.defineProperty(document, 'visibilityState', { value, configurable: true });
+  document.dispatchEvent(new Event('visibilitychange'));
+}, state);
+// Leaves the page and comes back `seconds` later.
+const goAway = async (page: Page, seconds: number) => {
+  await setVisible(page, 'hidden');
+  await page.evaluate(ms => { const now = Date.now; Date.now = () => now() + ms; }, seconds * 1000);
+  await setVisible(page, 'visible');
+};
+
+test('the app: in use it stays; after a few minutes away it moves to the new version', async ({ page }) => {
+  const { url, deploy, close } = await site();
+  try {
+    await open(page, url);
+    await signUp(page);
+    await appReady(page);
+    await page.waitForTimeout(5500);
+    await page.locator('.rich-editor-content').click();
+    deploy();
+    await download(page);
+    // Off to copy something from another app.
+    await goAway(page, 30);
+    await page.waitForTimeout(2500);
+    expect(await isWaiting(page)).toBe(true);
+
+    await goAway(page, 180);
+    await expect.poll(() => isWaiting(page).catch(() => true), { timeout: 15_000 }).toBe(false);
+    await appReady(page);
+  } finally {
+    close();
+  }
+});
+
+test('the app: another tab holds a new version back only while on screen', async ({ page, context }) => {
   const { url, deploy, close } = await site();
   try {
     await open(page, url);
@@ -78,25 +113,17 @@ test('the app: moves to a new version after a while away, once it is the only ta
     await appReady(other);
     deploy();
     await download(page);
-
-    const comeBack = () => page.evaluate(() => {
-      const show = (state: string) => {
-        Object.defineProperty(document, 'visibilityState', { value: state, configurable: true });
-        document.dispatchEvent(new Event('visibilitychange'));
-      };
-      const now = Date.now;
-      show('hidden');
-      Date.now = () => now() + 11 * 60_000;
-      show('visible');
-    });
-    await comeBack();
+    await goAway(page, 180);
     await page.waitForTimeout(2500);
-    await expect(page.locator('.rich-editor-content')).toBeVisible();
-    expect(await page.evaluate(async () => Boolean((await navigator.serviceWorker.getRegistration())!.waiting))).toBe(true);
+    expect(await isWaiting(page)).toBe(true);
 
-    await other.close();
-    await expect.poll(() => page.evaluate(async () => Boolean((await navigator.serviceWorker.getRegistration())!.waiting)).catch(() => true), { timeout: 15_000 }).toBe(false);
+    // Left in the background, it moves along by itself.
+    await other.evaluate(() => { Object.assign(window, { old: true }); });
+    await setVisible(other, 'hidden');
+    await expect.poll(() => isWaiting(page).catch(() => true), { timeout: 15_000 }).toBe(false);
     await appReady(page);
+    await expect.poll(() => other.evaluate(() => 'old' in window).catch(() => true), { timeout: 15_000 }).toBe(false);
+    await appReady(other);
   } finally {
     close();
   }

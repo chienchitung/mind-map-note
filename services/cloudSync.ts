@@ -184,8 +184,16 @@ export const deleteAccount = async (): Promise<void> => {
     const client = await getClient();
     // While there is still an account to look the link up by.
     await unlinkDrive().catch(error => console.warn('Google Drive was not unlinked:', error));
-    const { error } = await client.rpc('delete_my_account');
-    throwIfError(error);
+    // Neon sometimes takes the first request after a quiet spell for a
+    // signed-out one (42501). The function checks that before it deletes
+    // anything, so asking again is safe; a plain read first clears it up.
+    for (let attempt = 1; ; attempt += 1) {
+        const { error } = await client.rpc('delete_my_account');
+        if (!error) break;
+        if (error.code !== '42501' || attempt === 3) throwIfError(error);
+        await getCloudMeta().catch(() => {});
+        await new Promise(resolve => setTimeout(resolve, attempt * 500));
+    }
     setSignedInFlag(false);
     // The account is gone, so this only clears the session on this device.
     await client.auth.signOut().catch(() => {});

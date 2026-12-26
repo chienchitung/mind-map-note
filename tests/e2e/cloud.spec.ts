@@ -351,8 +351,16 @@ test('deleting the account clears the cloud and this device', async ({ browser }
   await typed.fill('wrong@example.com');
   await expect(confirm).toBeDisabled();
   await typed.fill(EMAIL.toUpperCase());
+  // Refused every time: says so, and nothing is lost.
+  cloud.deleteRefusals = 3;
+  await confirm.click();
+  await expect(page.getByText('刪除帳號失敗').first()).toBeVisible();
+  expect(cloud.users).toHaveLength(1);
+  // Refused at first: tried again without the person noticing.
+  cloud.deleteRefusals = 2;
   await confirm.click();
   await expect(page.getByText('帳號已刪除').first()).toBeVisible();
+  expect(cloud.deleteRefusals).toBe(0);
   expect(cloud.users).toEqual([]);
   expect(Object.values(cloud.tables).flat()).toEqual([]);
   await expect(signInForm(page)).toBeVisible();

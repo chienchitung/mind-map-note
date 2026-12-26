@@ -31,6 +31,9 @@ export class FakeCloud {
   // Neon Auth's "Verify at Sign-up".
   verifyEmails = false;
   tables: Record<string, Row[]> = Object.fromEntries(Object.keys(KEYS).map(name => [name, []]));
+  // How many times deleting an account is first answered "not signed in",
+  // as Neon sometimes does.
+  deleteRefusals = 0;
   private clock = Date.now();
   private nextId = 1;
 
@@ -131,6 +134,10 @@ export class FakeCloud {
       if (!user || !request.headers().authorization) return reply(401, { code: '42501', message: 'not signed in' });
       const table = url.pathname.split('/rest/v1/')[1] ?? '';
       if (table === 'rpc/delete_my_account') {
+        if (this.deleteRefusals > 0) {
+          this.deleteRefusals -= 1;
+          return reply(403, { code: '42501', message: 'not signed in' });
+        }
         for (const name of Object.keys(this.tables)) {
           this.tables[name] = this.tables[name].filter(row => row.user_id !== user.id);
         }

@@ -107,6 +107,11 @@ const Sidebar: React.FC<SidebarProps> = ({
   const [justCreatedNodeId, setJustCreatedNodeId] = useState<string | null>(null);
   const clearJustCreatedNodeId = useCallback(() => setJustCreatedNodeId(null), []);
 
+  const handleCreateNoteIn = (folderId: string) => {
+    if (!expandedFolderIdSet.has(folderId)) handleToggleFolder(folderId);
+    setJustCreatedNodeId(onCreateNode('file', folderId));
+  };
+
   const [fileSort, setFileSort] = useLocalStorage<FileSort>('mind-map-file-sort', DEFAULT_FILE_SORT);
   const [isSortMenuOpen, setIsSortMenuOpen] = useState(false);
   const sortMenuRef = useRef<HTMLDivElement>(null);
@@ -220,6 +225,7 @@ const Sidebar: React.FC<SidebarProps> = ({
             onSelectNote={onSelectNote}
             onRenameNode={onRenameNode}
             onDeleteNode={onDeleteNode}
+            onCreateNoteIn={handleCreateNoteIn}
             onMoveNode={onMoveNode}
             onExportFolderMarkdown={onExportFolderMarkdown}
             onExportFolderMarkdownZip={onExportFolderMarkdownZip}

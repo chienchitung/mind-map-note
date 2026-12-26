@@ -760,6 +760,11 @@ body {
   to { opacity: 1; }
 }
 
+@keyframes node-sheet-in {
+  from { transform: translateY(100%); }
+  to { transform: translateY(0); }
+}
+
 @keyframes apple-scale-in {
   from { opacity: 0; transform: translateY(6px) scale(0.98); }
   to { opacity: 1; transform: translateY(0) scale(1); }
@@ -943,6 +948,10 @@ body {
   .note-scroll {
     scroll-padding-top: calc(var(--mobile-header-height) + 0.5rem);
   }
+
+  /* Actions for a row in the file list, sliding up from the bottom. */
+  .node-sheet { padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 0.75rem); animation: node-sheet-in 0.25s var(--ease-apple); }
+  .node-sheet-backdrop { animation: apple-fade-in 0.2s var(--ease-apple); }
 
   /* Headings sized for a narrow column. */
   .rich-editor-content,

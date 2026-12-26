@@ -1,8 +1,11 @@
 import React, { useState, useRef, useEffect, useContext, useMemo, useCallback } from 'react';
+import { createPortal } from 'react-dom';
 import { looksLikeMarkdown, markdownToPlainText } from '../utils/markdownToPlainText';
 import { sortChildIds, formatShortDate, formatFullDate, type FileSort, type FileSortKey } from '../utils/fileSort';
 import { FileSystemTree, FileSystemNode } from '../types';
-import { FolderIcon, FolderOpenIcon, FileIcon, ChevronRightIcon, PencilIcon, TrashIcon, XIcon, ExportIcon, DocumentIcon, ArchiveIcon } from './icons';
+import { FolderIcon, FolderOpenIcon, FileIcon, ChevronRightIcon, PencilIcon, TrashIcon, XIcon, ExportIcon, DocumentIcon, ArchiveIcon, MoreIcon } from './icons';
+import NodeActionSheet from './NodeActionSheet';
+import { useIsMobile } from '../hooks/useMediaQuery';
 import { useTranslation } from '../contexts/LanguageContext';
 
 // A modal component for moving a node to a new folder.
@@ -57,7 +60,7 @@ const MoveToModal: React.FC<{
           return (
             <div key={childId}>
               <div
-                className={`flex items-center p-2 rounded-xl transition-colors duration-150 ease-apple ${isDisabled ? 'text-text-secondary/50 cursor-not-allowed' : 'text-text-secondary hover:bg-secondary hover:text-text-main cursor-pointer'}`}
+                className={`flex items-center p-2 max-md:py-3 rounded-xl transition-colors duration-150 ease-apple ${isDisabled ? 'text-text-secondary/50 cursor-not-allowed' : 'text-text-secondary hover:bg-secondary hover:text-text-main cursor-pointer'}`}
                 style={{ paddingLeft: `${level * 20 + 12}px` }}
                 onClick={() => {
                   if (!isDisabled) {
@@ -67,8 +70,8 @@ const MoveToModal: React.FC<{
                 }}
               >
                 <FolderIcon className="w-5 h-5 mr-2 flex-shrink-0" />
-                <span className="truncate">{child.name}</span>
-                {childId === nodeToMove.parentId && <span className="ml-auto text-xs text-accent">{t('fileExplorer.currentLocation')}</span>}
+                <span className="truncate max-md:whitespace-normal max-md:break-words min-w-0">{child.name}</span>
+                {childId === nodeToMove.parentId && <span className="ml-auto flex-shrink-0 text-xs text-accent">{t('fileExplorer.currentLocation')}</span>}
               </div>
               <FolderTree parentId={childId} level={level + 1} />
             </div>
@@ -78,7 +81,8 @@ const MoveToModal: React.FC<{
     );
   };
 
-  return (
+  // Outside the side bar, whose slide-in transform on phones would confine it.
+  return createPortal(
     <div className="modal-overlay" onClick={onClose}>
       <div className="modal-content text-text-main" role="dialog" aria-modal="true" aria-labelledby="move-modal-title" onClick={(e) => e.stopPropagation()}>
         <button onClick={onClose} className="absolute top-4 right-4 p-1.5 rounded-full text-text-secondary hover:bg-secondary hover:text-text-main transition-colors duration-150 ease-apple z-10" title={t('common.closeEsc')} aria-label={t('common.close')}>
@@ -90,14 +94,14 @@ const MoveToModal: React.FC<{
           <div className="w-10 h-10 rounded-full bg-accent/10 text-accent flex items-center justify-center flex-shrink-0">
             <FolderIcon className="w-5 h-5" />
           </div>
-          <h2 id="move-modal-title" className="text-lg font-semibold tracking-tight truncate">
+          <h2 id="move-modal-title" className="text-lg font-semibold tracking-tight truncate max-md:whitespace-normal max-md:break-words max-md:pr-6 min-w-0">
             {t('fileExplorer.moveModalTitle', { name: nodeToMove.name })}
           </h2>
         </div>
 
         <div className="max-h-[60vh] overflow-y-auto pr-2">
             <div
-              className={`flex items-center p-2 rounded-xl transition-colors duration-150 ease-apple ${nodeToMove.parentId === 'root' ? 'text-text-secondary/50 cursor-not-allowed' : 'text-text-secondary hover:bg-secondary hover:text-text-main cursor-pointer'}`}
+              className={`flex items-center p-2 max-md:py-3 rounded-xl transition-colors duration-150 ease-apple ${nodeToMove.parentId === 'root' ? 'text-text-secondary/50 cursor-not-allowed' : 'text-text-secondary hover:bg-secondary hover:text-text-main cursor-pointer'}`}
               onClick={() => {
                   if (nodeToMove.parentId !== 'root') {
                       onMoveNode(nodeToMove.id, 'root');
@@ -107,13 +111,14 @@ const MoveToModal: React.FC<{
             >
               <FolderIcon className="w-5 h-5 mr-2 flex-shrink-0" />
               <span>{t('fileExplorer.rootFolder')}</span>
-              {nodeToMove.parentId === 'root' && <span className="ml-auto text-xs text-accent">{t('fileExplorer.currentLocation')}</span>}
+              {nodeToMove.parentId === 'root' && <span className="ml-auto flex-shrink-0 text-xs text-accent">{t('fileExplorer.currentLocation')}</span>}
             </div>
             <FolderTree parentId="root" level={0} />
         </div>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 };
 
@@ -124,6 +129,7 @@ interface FileExplorerProps {
   onSelectNote: (noteId: string) => void;
   onRenameNode: (nodeId: string, newName: string) => void;
   onDeleteNode: (nodeId: string) => void;
+  onCreateNoteIn: (folderId: string) => void;
   onMoveNode: (nodeId: string, newParentId: string | null, beforeNodeId?: string | null) => void;
   onExportFolderMarkdown: (folderId: string) => void;
   onExportFolderMarkdownZip: (folderId: string) => void;
@@ -140,6 +146,9 @@ interface FileExplorerProps {
 }
 
 interface IFileExplorerContext {
+  // Phones: taller rows, two-line names, and a "⋯" button instead of the
+  // small buttons that show on hover.
+  isMobile: boolean;
   renamingNodeId: string | null;
   setRenamingNodeId: (id: string | null) => void;
   onRenameNode: (nodeId: string, newName: string) => void;
@@ -206,7 +215,7 @@ const Node: React.FC<{
   if (!context) throw new Error("Node must be used within a FileExplorerContext");
   const { t, language } = useTranslation();
 
-  const { renamingNodeId, setRenamingNodeId, onRenameNode, onDeleteNode, onContextMenu, draggingNodeId, setDraggingNodeId, expandedFolderIds, onToggleFolder, sort, selectedIds, handleSelectionClick, idsToDrag, draggingIds, setDraggingIds, moveNodes } = context;
+  const { isMobile, renamingNodeId, setRenamingNodeId, onRenameNode, onDeleteNode, onContextMenu, draggingNodeId, setDraggingNodeId, expandedFolderIds, onToggleFolder, sort, selectedIds, handleSelectionClick, idsToDrag, draggingIds, setDraggingIds, moveNodes } = context;
   const locale = language === 'en' ? 'en-US' : 'zh-TW';
 
   const isExpanded = node.type === 'folder' && expandedFolderIds.has(node.id);
@@ -379,12 +388,12 @@ const Node: React.FC<{
     <div>
       <div
         data-node-row={node.id}
-        className={`flex items-center rounded-lg py-1.5 px-1.5 group select-none transition-colors duration-150 ease-apple border-t-2 border-b-2 border-transparent ${isActive ? 'bg-accent text-white' : isSelected ? 'bg-accent/15 text-text-main' : 'hover:bg-secondary'} ${isActive && isSelected ? 'ring-2 ring-accent/40 ring-offset-1 ring-offset-primary' : ''} ${dropIndicator === 'inside' ? 'bg-green-500/20 ring-2 ring-green-500' : ''} ${dropIndicator === 'before' ? 'border-t-accent' : ''} ${dropIndicator === 'after' ? 'border-b-accent' : ''}`}
-        style={{ paddingLeft: `${level * 16 + 6}px` }}
+        className={`flex items-center rounded-lg ${isMobile ? 'min-h-12 pr-0' : 'py-1.5 pr-1.5'} group select-none transition-colors duration-150 ease-apple border-t-2 border-b-2 border-transparent ${isActive ? 'bg-accent text-white' : isSelected ? 'bg-accent/15 text-text-main' : 'hover:bg-secondary'} ${isActive && isSelected ? 'ring-2 ring-accent/40 ring-offset-1 ring-offset-primary' : ''} ${dropIndicator === 'inside' ? 'bg-green-500/20 ring-2 ring-green-500' : ''} ${dropIndicator === 'before' ? 'border-t-accent' : ''} ${dropIndicator === 'after' ? 'border-b-accent' : ''}`}
+        style={{ paddingLeft: `${level * (isMobile ? 10 : 16) + 6}px` }}
         onClick={handleClick}
         onContextMenu={(e) => onContextMenu(e, node.id)}
         title={timeTitle || undefined}
-        onMouseEnter={() => setIsHovering(true)}
+        onMouseEnter={() => setIsHovering(!isMobile)}
         onMouseLeave={() => setIsHovering(false)}
         draggable={node.parentId !== null} // Root items cannot be dragged
         onDragStart={handleDragStart}
@@ -436,7 +445,7 @@ const Node: React.FC<{
             className="bg-primary border border-accent rounded-md px-1.5 py-0.5 w-full text-text-main"
           />
         ) : (
-          <span className={`truncate flex-grow cursor-pointer text-[13px] ${isActive ? '' : closedContents?.hasActive ? 'text-accent font-medium' : 'text-text-main/90'}`}>{node.name}</span>
+          <span className={`flex-grow min-w-0 cursor-pointer ${isMobile ? 'line-clamp-2 break-words text-[15px] leading-[1.3]' : 'truncate text-[13px]'} ${isActive ? '' : closedContents?.hasActive ? 'text-accent font-medium' : 'text-text-main/90'}`}>{node.name}</span>
         )}
         {shownTime !== undefined && !isHovering && !isRenaming && (
           <span className={`flex-shrink-0 ml-2 text-[11px] tabular-nums ${isActive ? 'text-white/75' : 'text-text-secondary/70'}`}>
@@ -453,6 +462,17 @@ const Node: React.FC<{
             <button onClick={(e) => { e.stopPropagation(); setRenamingNodeId(node.id); }} title={t('fileExplorer.rename')} aria-label={t('fileExplorer.rename')} className={`p-1 rounded-full transition-colors duration-150 ease-apple ${isActive ? 'hover:bg-white/20' : 'hover:bg-border-color/60'}`}><PencilIcon className="w-3.5 h-3.5" /></button>
             {node.parentId !== null && <button onClick={(e) => { e.stopPropagation(); if(confirm(t('fileExplorer.deleteConfirm', { name: node.name }))) onDeleteNode(node.id); }} title={t('common.delete')} aria-label={t('common.delete')} className={`p-1 rounded-full transition-colors duration-150 ease-apple ${isActive ? 'hover:bg-white/20' : 'hover:bg-border-color/60'}`}><TrashIcon className="w-3.5 h-3.5" /></button>}
           </div>
+        )}
+        {isMobile && !isRenaming && (
+          <button
+            type="button"
+            onClick={(e) => { e.stopPropagation(); onContextMenu(e, node.id); }}
+            className={`w-11 h-11 flex-shrink-0 flex items-center justify-center rounded-lg ${isActive ? 'text-white/80' : 'text-text-secondary'}`}
+            aria-haspopup="dialog"
+            aria-label={t('fileExplorer.moreActions', { name: node.name })}
+          >
+            <MoreIcon className="w-5 h-5" />
+          </button>
         )}
       </div>
       {isExpanded && node.type === 'folder' && (
@@ -476,8 +496,9 @@ const Node: React.FC<{
 
 const FileExplorer: React.FC<FileExplorerProps> = (props) => {
   const { t } = useTranslation();
-  const { tree, activeNoteId, onSelectNote, onRenameNode, onDeleteNode, onMoveNode, onExportFolderMarkdown, onExportFolderMarkdownZip, onExportFolderPDF, expandedFolderIds, onToggleFolder, sort } = props;
+  const { tree, activeNoteId, onSelectNote, onRenameNode, onDeleteNode, onCreateNoteIn, onMoveNode, onExportFolderMarkdown, onExportFolderMarkdownZip, onExportFolderPDF, expandedFolderIds, onToggleFolder, sort } = props;
   const rootNode = tree['root'];
+  const isMobile = useIsMobile();
 
   const [renamingNodeId, setRenamingNodeId] = useState<string | null>(null);
   const { autoRenameNodeId, onAutoRenameHandled } = props;
@@ -683,10 +704,13 @@ const FileExplorer: React.FC<FileExplorerProps> = (props) => {
     setContextMenu({ x: event.clientX, y: event.clientY, nodeId });
   };
   
-  const closeContextMenu = () => setContextMenu(null);
+  const closeContextMenu = useCallback(() => setContextMenu(null), []);
+  const confirmDelete = (node: FileSystemNode) => {
+    if (confirm(t('fileExplorer.deleteConfirm', { name: node.name }))) onDeleteNode(node.id);
+  };
 
   const contextNode = contextMenu ? tree[contextMenu.nodeId] : null;
-  const contextValue: IFileExplorerContext = { renamingNodeId, setRenamingNodeId, onRenameNode, onDeleteNode, onContextMenu: handleContextMenu, draggingNodeId, setDraggingNodeId, expandedFolderIds, onToggleFolder, sort, selectedIds, handleSelectionClick, idsToDrag, draggingIds, setDraggingIds, moveNodes };
+  const contextValue: IFileExplorerContext = { isMobile, renamingNodeId, setRenamingNodeId, onRenameNode, onDeleteNode, onContextMenu: handleContextMenu, draggingNodeId, setDraggingNodeId, expandedFolderIds, onToggleFolder, sort, selectedIds, handleSelectionClick, idsToDrag, draggingIds, setDraggingIds, moveNodes };
 
   // Only nested items (not already at root) need a way back out — dropping
   // a folder's contents anywhere but onto another folder previously did
@@ -756,7 +780,20 @@ const FileExplorer: React.FC<FileExplorerProps> = (props) => {
           </div>
         )}
 
-        {contextMenu && contextNode && (
+        {isMobile && contextNode && (
+          <NodeActionSheet
+            node={contextNode}
+            onClose={closeContextMenu}
+            onRename={() => setRenamingNodeId(contextNode.id)}
+            onMove={() => setMoveToModalNodeId(contextNode.id)}
+            onCreateNote={() => onCreateNoteIn(contextNode.id)}
+            onExportMarkdown={() => onExportFolderMarkdown(contextNode.id)}
+            onExportMarkdownZip={() => onExportFolderMarkdownZip(contextNode.id)}
+            onExportPDF={() => onExportFolderPDF(contextNode.id)}
+            onDelete={() => confirmDelete(contextNode)}
+          />
+        )}
+        {!isMobile && contextMenu && contextNode && (
           <div
             ref={contextMenuRef}
             style={{ top: contextMenu.y, left: contextMenu.x }}
@@ -802,9 +839,7 @@ const FileExplorer: React.FC<FileExplorerProps> = (props) => {
                 <div className="h-px bg-border-color my-1 mx-1"></div>
                 <button
                   onClick={() => {
-                    if(confirm(t('fileExplorer.deleteConfirm', { name: contextNode.name }))) {
-                      onDeleteNode(contextMenu.nodeId);
-                    }
+                    confirmDelete(contextNode);
                     closeContextMenu();
                   }}
                   className="w-full text-left px-3 py-1.5 text-sm rounded-xl text-red-500 hover:bg-red-500 hover:text-white transition-colors duration-150 ease-apple flex items-center gap-2"

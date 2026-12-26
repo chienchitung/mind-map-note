@@ -1621,7 +1621,7 @@ const App: React.FC<{ signedInUser: CloudUser; busyRef: React.RefObject<boolean>
         <button
           type="button"
           onClick={handleQuickRecord}
-          className="record-button fixed right-4 z-30 w-14 h-14 rounded-full bg-accent text-white flex items-center justify-center shadow-apple-lg active:scale-95 transition-transform duration-150 ease-apple"
+          className="record-button fixed right-4 z-20 w-14 h-14 rounded-full bg-accent text-white flex items-center justify-center shadow-apple-lg active:scale-95 transition-transform duration-150 ease-apple"
           aria-label={t('voiceNote.quickRecord')}
         >
           <MicIcon className="w-6 h-6" />

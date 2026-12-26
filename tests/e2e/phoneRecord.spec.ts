@@ -24,6 +24,11 @@ test('one tap records, another makes the note', async ({ page }) => {
 test('the microphone is out of the way while typing and without a key opens settings', async ({ page }) => {
   await openApp(page);
   const microphone = page.locator('button[aria-label="開始錄音"]');
+  // Under the open menu, not over it.
+  await page.locator('header button[aria-label="更多選項"]').tap();
+  const { x, y, width, height } = (await microphone.boundingBox())!;
+  expect(await page.evaluate(([left, top]) => Boolean(document.elementFromPoint(left, top)?.closest('.mobile-menu')), [x + width / 2, y + height / 4])).toBe(true);
+  await page.keyboard.press('Escape');
   await page.locator('.rich-editor-content p').first().tap();
   await expect(page.locator('[role=toolbar]')).toBeVisible();
   await expect(microphone).toHaveCount(0);

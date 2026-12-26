@@ -44,6 +44,16 @@ GROQ_TRANSCRIPTIONS_URL = "https://api.groq.com/openai/v1/audio/transcriptions"
 # size is picked as a safety margin under that limit.
 GROQ_MAX_UPLOAD_BYTES = 20 * 1024 * 1024
 
+# Groq also limits how much audio it takes per hour (30 minutes on the free
+# tier). A piece longer than that could never go through, and a short one
+# wastes less when it has to wait.
+CHUNK_SECONDS = 600
+# Browser recordings don't say how long they are. Above this size (about
+# five minutes at their bitrate) they are split without knowing.
+UNKNOWN_DURATION_SPLIT_BYTES = 1_200_000
+# A split can leave a sliver at the end, which Groq rejects as too short.
+MIN_CHUNK_SECONDS = 0.5
+
 # Whisper always emits some caption-like text, even for silence/background
 # noise — no "nothing was said" output, so it hallucinates instead. Groq's
 # verbose_json response carries a per-segment `no_speech_prob`; segments
@@ -72,6 +82,9 @@ WHISPER_LANGUAGE_CODES = {
 
 GROQ_RATE_LIMIT_MAX_RETRIES = 5
 GROQ_RATE_LIMIT_DEFAULT_WAIT_SECONDS = 15.0
+# A longer wait is left to the browser, which gets what is finished so far
+# and comes back for the rest: this server may be put to sleep meanwhile.
+GROQ_RATE_LIMIT_MAX_INLINE_WAIT_SECONDS = 60.0
 
 FFMPEG_BIN = shutil.which("ffmpeg")
 FFPROBE_BIN = shutil.which("ffprobe")
@@ -87,6 +100,9 @@ class GroqRateLimitError(Exception):
     def __init__(self, message: str, retry_after_seconds: float):
         super().__init__(message)
         self.retry_after_seconds = retry_after_seconds
+        # What was transcribed before the limit, if anything (see
+        # transcribe_audio).
+        self.partial: Optional[dict] = None
 
 
 class InvalidGroqApiKeyError(Exception):
@@ -196,18 +212,27 @@ def normalize_audio(src_path: str, on_progress: Optional[Callable[[int], None]] 
     return dst_path
 
 
+def _needs_split(path: str) -> bool:
+    size = os.path.getsize(path)
+    if size > GROQ_MAX_UPLOAD_BYTES:
+        return True
+    duration = _probe_duration_seconds(path)
+    return duration > CHUNK_SECONDS if duration else size > UNKNOWN_DURATION_SPLIT_BYTES
+
+
 def _split_audio_ffmpeg(path: str, chunk_seconds: int, out_dir: str, total_seconds: float, on_progress: Optional[Callable[[int], None]] = None) -> list:
     """
     Splits `path` into sequential chunk files under `out_dir` via ffmpeg's
     segment muxer with stream copy (-c copy) — repackages existing encoded
     frames rather than decoding+re-encoding, so it runs in roughly constant
-    memory regardless of file length. `path` must already be the format
-    normalize_audio() produces (mp3), which segments cleanly with copy.
+    memory regardless of file length. `path` must be the mp3 that
+    normalize_audio() produces or an audio-only WebM/Opus file, which both
+    segment cleanly with copy.
     """
     if not FFMPEG_BIN:
         raise AudioProcessingError("ffmpeg is not available on this server.")
 
-    pattern = os.path.join(out_dir, f"chunk_%03d.{NORMALIZED_AUDIO_FORMAT}")
+    pattern = os.path.join(out_dir, f"chunk_%03d{Path(path).suffix}")
     _run_ffmpeg_with_progress(
         [
             FFMPEG_BIN, "-y", "-i", path,
@@ -218,11 +243,14 @@ def _split_audio_ffmpeg(path: str, chunk_seconds: int, out_dir: str, total_secon
         ],
         total_seconds, on_progress,
     )
-    return sorted(
+    chunks = sorted(
         os.path.join(out_dir, name)
         for name in os.listdir(out_dir)
         if name.startswith("chunk_")
     )
+    if len(chunks) > 1 and 0 < _probe_duration_seconds(chunks[-1]) < MIN_CHUNK_SECONDS:
+        chunks.pop()
+    return chunks
 
 
 def _drop_silent_segments(segments: list) -> list:
@@ -236,9 +264,10 @@ def _parse_retry_after_seconds(response: httpx.Response) -> float:
             return max(float(retry_after), 0.0)
         except ValueError:
             pass
-    match = re.search(r"try again in ([\d.]+)s", response.text or "", re.IGNORECASE)
-    if match:
-        return max(float(match.group(1)), 0.0)
+    match = re.search(r"try again in (?:(\d+)h)?(?:(\d+)m)?(?:([\d.]+)s)?", response.text or "", re.IGNORECASE)
+    if match and any(match.groups()):
+        hours, minutes, seconds = (float(value or 0) for value in match.groups())
+        return hours * 3600 + minutes * 60 + seconds
     return GROQ_RATE_LIMIT_DEFAULT_WAIT_SECONDS
 
 
@@ -252,8 +281,8 @@ async def _transcribe_bytes(
     """
     POSTs one chunk to Groq's Whisper endpoint. On 429, waits out the
     interval Groq reports and retries the same chunk, up to
-    GROQ_RATE_LIMIT_MAX_RETRIES times before giving up. Raises
-    InvalidGroqApiKeyError on 401/403.
+    GROQ_RATE_LIMIT_MAX_RETRIES times before giving up, or gives up at once
+    when the wait is long. Raises InvalidGroqApiKeyError on 401/403.
     """
     data = {"model": GROQ_TRANSCRIPTION_MODEL, "response_format": "verbose_json"}
     if language and language != "auto":
@@ -280,12 +309,9 @@ async def _transcribe_bytes(
             response.raise_for_status()
             return response.json()
 
-        if attempt == GROQ_RATE_LIMIT_MAX_RETRIES:
-            raise GroqRateLimitError(
-                f"Groq transcription is still rate-limited after {GROQ_RATE_LIMIT_MAX_RETRIES} retries.",
-                _parse_retry_after_seconds(response),
-            )
         wait_seconds = _parse_retry_after_seconds(response)
+        if attempt == GROQ_RATE_LIMIT_MAX_RETRIES or wait_seconds > GROQ_RATE_LIMIT_MAX_INLINE_WAIT_SECONDS:
+            raise GroqRateLimitError("Groq transcription is rate-limited.", wait_seconds)
         if on_rate_limited:
             await on_rate_limited(wait_seconds, attempt + 1)
         await asyncio.sleep(wait_seconds)
@@ -358,60 +384,61 @@ async def transcribe_audio(
     on_split_progress: Optional[Callable[[int], None]] = None,
     on_chunk_done: Optional[ChunkDoneCallback] = None,
     on_rate_limited: Optional[RateLimitCallback] = None,
+    skip_chunks: int = 0,
 ) -> dict:
     """
     Transcribes a supported small audio file (or an already-normalized mono
-    16kHz mp3), splitting oversized normalized files first if needed. Returns
+    16kHz mp3), splitting a long one first. Returns
     {"text": str, "segments": [{"start", "end", "text"}], "duration": float}
     — the same shape the frontend's TranscriptionResult already has, with
     each chunk's segment timestamps offset onto one continuous timeline.
+
+    When Groq's limit stops it partway, the GroqRateLimitError carries the
+    finished part in the same shape, plus "chunks": how many are done. Asking
+    again for the same file with that as `skip_chunks` returns the rest, with
+    timestamps that start from 0 again.
     """
-    file_size = os.path.getsize(normalized_path)
-
-    if file_size <= GROQ_MAX_UPLOAD_BYTES:
-        with open(normalized_path, "rb") as f:
-            audio_bytes = f.read()
-
-        async def _report_rate_limit(wait_seconds: float, attempt: int) -> None:
-            if on_rate_limited:
-                await on_rate_limited(wait_seconds, attempt, 1, 1)
-
-        raw = await _transcribe_bytes(
-            audio_bytes, os.path.basename(normalized_path), groq_api_key, language,
-            on_rate_limited=_report_rate_limit,
-        )
-        chunk_results = [raw]
-        if on_chunk_done:
-            await on_chunk_done(1, 1)
-    else:
-        duration_seconds = _probe_duration_seconds(normalized_path)
-        bytes_per_second = file_size / duration_seconds if duration_seconds else 0
-        chunk_seconds = int(GROQ_MAX_UPLOAD_BYTES / bytes_per_second) if bytes_per_second else int(duration_seconds) or 60
-        chunk_seconds = max(chunk_seconds, 60)
-
-        chunk_results = []
-        with tempfile.TemporaryDirectory(prefix="voice_note_chunks_") as tmp_dir:
+    chunk_results: list[dict] = []
+    with tempfile.TemporaryDirectory(prefix="voice_note_chunks_") as tmp_dir:
+        if await asyncio.to_thread(_needs_split, normalized_path):
+            duration_seconds = _probe_duration_seconds(normalized_path)
+            bytes_per_second = os.path.getsize(normalized_path) / duration_seconds if duration_seconds else 0
+            chunk_seconds = CHUNK_SECONDS
+            if bytes_per_second:
+                chunk_seconds = max(60, min(CHUNK_SECONDS, int(GROQ_MAX_UPLOAD_BYTES / bytes_per_second)))
             chunk_paths = await asyncio.to_thread(
                 _split_audio_ffmpeg, normalized_path, chunk_seconds, tmp_dir, duration_seconds, on_split_progress,
             )
-            total_chunks = len(chunk_paths)
-            for i, chunk_path in enumerate(chunk_paths, start=1):
-                with open(chunk_path, "rb") as f:
-                    chunk_bytes = f.read()
-                os.remove(chunk_path)
+        else:
+            chunk_paths = [normalized_path]
 
-                async def _report_rate_limit(wait_seconds: float, attempt: int, _i=i, _total=total_chunks) -> None:
-                    if on_rate_limited:
-                        await on_rate_limited(wait_seconds, attempt, _i, _total)
+        total_chunks = len(chunk_paths)
+        for i, chunk_path in enumerate(chunk_paths, start=1):
+            if i <= skip_chunks:
+                continue
+            with open(chunk_path, "rb") as f:
+                chunk_bytes = f.read()
 
+            async def _report_rate_limit(wait_seconds: float, attempt: int, _i=i) -> None:
+                if on_rate_limited:
+                    await on_rate_limited(wait_seconds, attempt, _i, total_chunks)
+
+            try:
                 raw = await _transcribe_bytes(
                     chunk_bytes, os.path.basename(chunk_path), groq_api_key, language,
                     on_rate_limited=_report_rate_limit,
                 )
-                chunk_results.append(raw)
-                if on_chunk_done:
-                    await on_chunk_done(i, total_chunks)
+            except GroqRateLimitError as error:
+                error.partial = {**_combine_chunks(chunk_results), "chunks": i - 1, "total": total_chunks}
+                raise
+            chunk_results.append(raw)
+            if on_chunk_done:
+                await on_chunk_done(i, total_chunks)
 
+    return _combine_chunks(chunk_results)
+
+
+def _combine_chunks(chunk_results: list) -> dict:
     # Combine chunks into one continuous timeline. Each chunk's own
     # `duration` (falling back to its last segment's `end`) advances the
     # offset for the next chunk's timestamps — same math the frontend used

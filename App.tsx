@@ -38,6 +38,10 @@ import VoiceNoteStatusPill from './components/VoiceNoteStatusPill';
 // Keep this small modal in the entry bundle: an old tab should never need
 // to fetch a deleted hashed chunk just to open the recorder.
 import VoiceNoteModal from './components/VoiceNoteModal';
+import NoteRecording from './components/NoteRecording';
+import { useImportQueue, type ImportQueue } from './hooks/useImportQueue';
+import { useWakeLock } from './hooks/useWakeLock';
+import { isTranscriptFile, parseTranscript, readTranscriptFile, type ImportedTranscript } from './utils/transcriptFile';
 import { parseMarkdownToMindMap, findBlockOrdinal, findMindMapNode, stripInlineMarkdown } from './utils/markdownParser';
 import { normalizeAiMarkdown } from './utils/normalizeAiMarkdown';
 import { useTranslation } from './contexts/LanguageContext';
@@ -337,12 +341,15 @@ const App: React.FC<{ signedInUser: CloudUser; busyRef: React.RefObject<boolean>
   // on scrolling up, at the top, or while typing.
   const [isEditingNote, setIsEditingNote] = useState(false);
   const [isHeaderHidden, setIsHeaderHidden] = useState(false);
+  // For a note made from a recording (see NoteRecording).
+  const [isTranscriptOpen, setIsTranscriptOpen] = useState(false);
+  useEffect(() => { setIsTranscriptOpen(false); }, [activeNoteId]);
   const lastScrollRef = useRef<{ target: EventTarget | null; top: number }>({ target: null, top: 0 });
   // Finishing an edit, or showing something else, starts with the header in view.
   useEffect(() => {
     setIsHeaderHidden(false);
     lastScrollRef.current = { target: null, top: 0 };
-  }, [isEditingNote, activeNoteId, viewMode, editorMode]);
+  }, [isEditingNote, activeNoteId, viewMode, editorMode, isTranscriptOpen]);
   const handleNoteScroll = (event: React.UIEvent<HTMLElement>) => {
     const target = event.target as HTMLElement;
     // Only the note itself, not e.g. a code block scrolled sideways in it.
@@ -706,7 +713,7 @@ const App: React.FC<{ signedInUser: CloudUser; busyRef: React.RefObject<boolean>
   // exists here (unsaved notes, audio) is asked about first.
   const handleSignOut = async () => {
     if (isSigningOutRef.current) return;
-    if (voiceNotePipeline.state.stage !== 'idle') {
+    if (voiceNotePipeline.state.stage !== 'idle' || importQueue.isRunning) {
       setActionMessage({ text: t('cloud.signOutVoiceBusy'), variant: 'warning' });
       return;
     }
@@ -837,6 +844,7 @@ const App: React.FC<{ signedInUser: CloudUser; busyRef: React.RefObject<boolean>
   };
 
   const handleOutlineNodeClick = (lineNumber: number) => {
+    setIsTranscriptOpen(false);
     setScrollToLine(lineNumber);
     setScrollToBlockOrdinal(mindMapData ? findBlockOrdinal(mindMapData, lineNumber) : null);
     // Marks the clicked entry active (blue highlight) immediately. Without
@@ -888,6 +896,9 @@ const App: React.FC<{ signedInUser: CloudUser; busyRef: React.RefObject<boolean>
   // is already created and saved by this point, so a failure here (e.g. the
   // browser's storage quota) is surfaced as a warning rather than treated
   // as the whole operation failing.
+  //
+  // One of several imported files leaves the user where they are.
+  const importQueueRef = useRef<ImportQueue | null>(null);
   const handleVoiceNoteGenerated = (generatedMarkdown: string, recording: VoiceRecordingData) => {
     const newNoteId = createNode('file', 'root');
     updateNote(newNoteId, generatedMarkdown, { collectGarbage: true });
@@ -895,14 +906,17 @@ const App: React.FC<{ signedInUser: CloudUser; busyRef: React.RefObject<boolean>
     if (firstHeadingMatch) {
       renameNode(newNoteId, markdownToPlainText(firstHeadingMatch[1]) || firstHeadingMatch[1].trim());
     }
-    setActiveNoteId(newNoteId);
-    setIsVoiceNoteModalOpen(false);
+    const isQueued = importQueueRef.current?.finish(newNoteId) ?? false;
+    if (!isQueued) {
+      setActiveNoteId(newNoteId);
+      setIsVoiceNoteModalOpen(false);
+    }
     // A segment Groq couldn't transcribe (e.g. rejected as an undecodable
     // clip) is skipped rather than aborting the whole recording — the note
     // still gets generated from whatever did transcribe, but the user
     // should know it may be missing a piece rather than assuming it's
     // complete.
-    setActionMessage(
+    if (!isQueued) setActionMessage(
       recording.skippedSegmentCount > 0
         ? { text: t('app.voiceNotePartialTranscript', { count: recording.skippedSegmentCount }), variant: 'warning' }
         : { text: t('app.voiceNoteCreated'), variant: 'success' }
@@ -917,6 +931,7 @@ const App: React.FC<{ signedInUser: CloudUser; busyRef: React.RefObject<boolean>
   // Only toast a pipeline error if the modal isn't open to show it inline —
   // this is what makes an error surfaceable while the recorder is minimized.
   const handleVoiceNoteError = useCallback((message: string) => {
+    if (importQueueRef.current?.fail(message)) return;
     if (!isVoiceNoteModalOpen) {
       setActionMessage({ text: t('app.voiceNoteErrorPrefix', { message }), variant: 'warning' });
     }
@@ -931,25 +946,45 @@ const App: React.FC<{ signedInUser: CloudUser; busyRef: React.RefObject<boolean>
     onNoteGenerated: handleVoiceNoteGenerated,
     onError: handleVoiceNoteError,
     insertImage: addImage,
+    isPatient: () => importQueueRef.current?.activeIdRef.current != null,
   });
+  const { stage: voiceStage } = voiceNotePipeline.state;
+  const importQueue = useImportQueue(voiceStage, voiceNotePipeline.actions);
+  useEffect(() => { importQueueRef.current = importQueue; });
+  useWakeLock(voiceStage === 'recording' || voiceStage === 'processing' || importQueue.isRunning);
+
+  // The files and transcripts not finished yet are only in this tab.
+  const hasUnfinishedImport = importQueue.isRunning || importQueue.unfinishedCount > 0;
+  useEffect(() => {
+    if (!hasUnfinishedImport) return;
+    const warn = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = ''; };
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [hasUnfinishedImport]);
+
+  const wasImportingRef = useRef(false);
+  useEffect(() => {
+    const hasEnded = wasImportingRef.current && !importQueue.isRunning;
+    wasImportingRef.current = importQueue.isRunning;
+    // Stopped by the user, or the list shows it already.
+    if (!hasEnded || isVoiceNoteModalOpen) return;
+    const { doneCount: done, unfinishedCount: count } = importQueue;
+    setActionMessage(count > 0
+      ? { text: t('import.summaryUnfinished', { done, count }), variant: 'warning' }
+      : { text: t('import.summary', { done }), variant: 'success' });
+    if (count === 0) importQueue.clear();
+  }, [importQueue, isVoiceNoteModalOpen, t]);
   // A recording and the AI conversations live only in this tab's memory, so
   // a new version mustn't reload it (see useAutoUpdate).
   useEffect(() => {
-    busyRef.current = voiceNotePipeline.state.stage !== 'idle' || isAILoading || chatMessages.length > 0
+    busyRef.current = voiceNotePipeline.state.stage !== 'idle' || hasUnfinishedImport || isAILoading || chatMessages.length > 0
       || Object.values(chatSessionsByNoteRef.current).some(chat => chat.messages.length > 0);
   });
 
-  // Gated the same way as the AI panel: rather than opening the recorder and
-  // only then discovering a key is missing, send the user straight to
-  // Settings with an explanation. Both keys are required up front since the
-  // pipeline needs Groq for transcription and Gemini for note generation —
-  // but only for a *fresh* session; reopening onto one that's already
-  // running (e.g. after minimizing) skips the check, since it was already
-  // validated when that session started.
   // From the recordings list: writes a new note from a recording's saved
   // transcript, showing progress in the voice note window as usual.
   const handleRegenerateVoiceNote = async (noteId: string) => {
-    if (voiceNotePipeline.state.stage !== 'idle') {
+    if (voiceNotePipeline.state.stage !== 'idle' || importQueue.isRunning) {
       setIsVoiceNoteModalOpen(true);
       setActionMessage({ text: t('app.regenerateBusy'), variant: 'warning' });
       return;
@@ -968,17 +1003,56 @@ const App: React.FC<{ signedInUser: CloudUser; busyRef: React.RefObject<boolean>
     setIsVoiceNoteModalOpen(true);
   };
 
+  // Rather than opening the recorder and only then finding a key missing,
+  // sends the user straight to Settings. Every voice note needs Gemini; Groq
+  // only when there is a recording to transcribe. Something already running
+  // just comes back into view.
+  const askForKey = (message: string) => {
+    setIsVoiceNoteModalOpen(false);
+    setIsSettingsOpen(true);
+    setActionMessage({ text: message, variant: 'warning' });
+  };
+  const isVoiceNoteBusy = voiceStage !== 'idle' || importQueue.isRunning;
   const handleOpenVoiceNote = () => {
-    if (voiceNotePipeline.state.stage !== 'idle') {
-      setIsVoiceNoteModalOpen(true);
-      return;
+    if (!isVoiceNoteBusy && !apiKey) askForKey(t('app.voiceNoteMissingKeys'));
+    else setIsVoiceNoteModalOpen(true);
+  };
+  const handleOpenImport = () => {
+    if (!isVoiceNoteBusy) voiceNotePipeline.actions.setInputMode('upload');
+    handleOpenVoiceNote();
+  };
+
+  // The microphone in the phone header: records at once, and shows the
+  // window when it has started (the browser may ask for permission first).
+  const isQuickRecordingRef = useRef(false);
+  const showsWhenRecordingRef = useRef(false);
+  const handleQuickRecord = () => {
+    if (isVoiceNoteBusy) setIsVoiceNoteModalOpen(true);
+    else if (!apiKey) askForKey(t('app.voiceNoteMissingKeys'));
+    else if (!groqApiKey) askForKey(t('import.missingGroqKey'));
+    else if (!isQuickRecordingRef.current) {
+      isQuickRecordingRef.current = true;
+      showsWhenRecordingRef.current = true;
+      void voiceNotePipeline.actions.startRecording().finally(() => { isQuickRecordingRef.current = false; });
     }
-    if (!apiKey || !groqApiKey) {
-      setIsSettingsOpen(true);
-      setActionMessage({ text: t('app.voiceNoteMissingKeys'), variant: 'warning' });
-      return;
+  };
+  useEffect(() => {
+    if (voiceStage === 'recording' && showsWhenRecordingRef.current) setIsVoiceNoteModalOpen(true);
+    if (voiceStage !== 'idle') showsWhenRecordingRef.current = false;
+  }, [voiceStage]);
+
+  const importTranscript = ({ transcript, timestampedTranscript }: ImportedTranscript) =>
+    voiceNotePipeline.actions.regenerateFromTranscript(transcript, timestampedTranscript);
+  const handleImportFiles = (files: File[]) => {
+    if (!groqApiKey && files.some(file => !isTranscriptFile(file))) {
+      askForKey(t('import.missingGroqKey'));
+    } else if (files.length > 1) {
+      importQueue.add(files);
+    } else if (isTranscriptFile(files[0])) {
+      readTranscriptFile(files[0]).then(importTranscript).catch((error: Error) => setActionMessage({ text: error.message, variant: 'warning' }));
+    } else {
+      void voiceNotePipeline.actions.selectFile(files[0]);
     }
-    setIsVoiceNoteModalOpen(true);
   };
 
   // On mobile the sidebar is a full-screen drawer, so picking a note should
@@ -1236,10 +1310,11 @@ const App: React.FC<{ signedInUser: CloudUser; busyRef: React.RefObject<boolean>
       canRedo={canRedo}
       onToggleAIPanel={handleToggleAIPanel}
       isAILoading={isAILoading && !isAIPanelOpen}
-      onFindInNote={() => editorRef.current?.openFind()}
+      onFindInNote={() => { setIsTranscriptOpen(false); editorRef.current?.openFind(); }}
       onShowVersionHistory={() => setIsVersionHistoryOpen(true)}
       onCopyNote={handleCopyNote}
-      onOpenVoiceNote={handleOpenVoiceNote}
+      onRecord={handleQuickRecord}
+      onImportRecordings={handleOpenImport}
       onExportMarkdown={handleExportMarkdown}
       onExportPDF={handleExportPDF}
       onExportMindMapImage={handleExportMindMapImage}
@@ -1337,6 +1412,15 @@ const App: React.FC<{ signedInUser: CloudUser; busyRef: React.RefObject<boolean>
         )}
 
         <main className="flex-grow flex overflow-hidden" onScrollCapture={handleNoteScroll}>
+          <NoteRecording
+            recording={activeNoteId ? voiceRecordingsStorage.recordings?.find(recording => recording.noteId === activeNoteId) : undefined}
+            driveAudio={driveAudio}
+            onGetVoiceRecording={voiceRecordingsStorage.getRecording}
+            isTranscriptOpen={isTranscriptOpen}
+            onTranscriptOpenChange={setIsTranscriptOpen}
+            isMindMap={viewMode === ViewMode.MindMap}
+            isBarHidden={isMobile && (isHeaderHidden || isEditingNote)}
+          >
           {!activeNoteId ? (
               <div className="w-full h-full flex items-center justify-center text-text-secondary text-sm">
                 {t('app.selectOrCreateNote')}
@@ -1407,6 +1491,7 @@ const App: React.FC<{ signedInUser: CloudUser; busyRef: React.RefObject<boolean>
               ) : <div className="text-center text-text-secondary text-sm">{t('mindMap.emptyState')}</div>}
             </div>
           )}
+          </NoteRecording>
         </main>
 
         {isMobile ? (
@@ -1478,7 +1563,7 @@ const App: React.FC<{ signedInUser: CloudUser; busyRef: React.RefObject<boolean>
         onImportBackup={(file) => { setIsAccountOpen(false); handleImportBackup(file); }}
       />
       {driveAudio.status === 'undecided' && !driveAudio.checking && driveAudio.unsavedCount > 0 && !isDrivePromptClosed && !cloudSync.conflict
-        && voiceNotePipeline.state.stage === 'idle' && (
+        && !isVoiceNoteBusy && !isVoiceNoteModalOpen && (
         <DrivePromptModal drive={driveAudio} onClose={() => setIsDrivePromptClosed(true)} />
       )}
       {cloudSync.conflict && (
@@ -1514,14 +1599,27 @@ const App: React.FC<{ signedInUser: CloudUser; busyRef: React.RefObject<boolean>
       {isVoiceNoteModalOpen && (
         <VoiceNoteModal
           isOpen={isVoiceNoteModalOpen}
-          onClose={() => setIsVoiceNoteModalOpen(false)}
+          onClose={() => {
+            setIsVoiceNoteModalOpen(false);
+            if (!hasUnfinishedImport) importQueue.clear();
+          }}
           state={voiceNotePipeline.state}
           actions={voiceNotePipeline.actions}
           microphoneDeviceId={voiceNotePipeline.microphoneDeviceId}
+          queue={importQueue}
+          onImportFiles={handleImportFiles}
+          onImportText={(text) => importTranscript(parseTranscript(text, /-->/.test(text)))}
+          canTranscribe={Boolean(groqApiKey)}
+          onOpenSettings={() => askForKey(t('import.missingGroqKey'))}
+          onOpenNote={(noteId) => { setIsVoiceNoteModalOpen(false); handleSelectNote(noteId); }}
         />
       )}
-      {!isVoiceNoteModalOpen && voiceNotePipeline.state.stage !== 'idle' && (
-        <VoiceNoteStatusPill state={voiceNotePipeline.state} onClick={() => setIsVoiceNoteModalOpen(true)} />
+      {!isVoiceNoteModalOpen && (voiceStage !== 'idle' || importQueue.items.length > 0) && (
+        <VoiceNoteStatusPill
+          state={voiceNotePipeline.state}
+          onClick={() => setIsVoiceNoteModalOpen(true)}
+          queue={{ isActive: importQueue.isActive, done: importQueue.doneCount, total: importQueue.items.length, unfinished: importQueue.unfinishedCount }}
+        />
       )}
       {(actionMessage || storageError || cloudSync.mergedCopies > 0 || showDriveReminder) && (
         <div className="toast-stack fixed bottom-4 left-1/2 -translate-x-1/2 z-[60] w-[calc(100%-2rem)] max-w-md flex flex-col gap-2">

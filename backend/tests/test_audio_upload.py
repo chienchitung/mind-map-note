@@ -1,5 +1,6 @@
 import asyncio
 import io
+import json
 import math
 import subprocess
 import sys
@@ -166,6 +167,76 @@ class AudioUploadTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(result['segments'][1]['start'], 11)
         self.assertEqual(result['duration'], 18)
         self.assertEqual(groq.await_count, 2)
+
+    async def test_long_recordings_are_cut_into_short_pieces(self):
+        with tempfile.TemporaryDirectory() as folder:
+            mp3_path = Path(folder) / 'long.mp3'
+            webm_path = Path(folder) / 'long.webm'
+            source = ['-f', 'lavfi', '-i', 'anoisesrc=duration=700:sample_rate=16000:amplitude=0.1', '-ac', '1']
+            run = [audio_pipeline.FFMPEG_BIN, '-y', '-loglevel', 'error']
+            subprocess.run([*run, *source, '-b:a', '16k', str(mp3_path)], check=True)
+            # Written to a pipe, like a browser recording: no duration in it.
+            webm = subprocess.run([*run, *source, '-c:a', 'libopus', '-b:a', '32k', '-f', 'webm', 'pipe:1'],
+                                  check=True, capture_output=True).stdout
+            webm_path.write_bytes(webm)
+            self.assertEqual(audio_pipeline._probe_duration_seconds(str(webm_path)), 0)
+            self.assertTrue(audio_pipeline.can_transcribe_webm_directly(str(webm_path)))
+
+            for path in (mp3_path, webm_path):
+                lengths = []
+
+                async def groq(audio, filename, *_args, **_kwargs):
+                    piece = Path(folder) / f'piece-{filename}'
+                    piece.write_bytes(audio)
+                    lengths.append(round(audio_pipeline._probe_duration_seconds(str(piece)) / 10) * 10)
+                    return {'text': 'x', 'segments': [], 'duration': 600}
+
+                with patch.object(audio_pipeline, '_transcribe_bytes', new=groq):
+                    await audio_pipeline.transcribe_audio(str(path), 'test-key')
+                self.assertEqual(lengths, [600, 100], path.name)
+
+    async def test_long_wait_returns_the_finished_part_and_resumes(self):
+        def split(_path, _seconds, out_dir, _duration, _on_progress):
+            chunks = [Path(out_dir) / f'chunk_00{i}.mp3' for i in range(3)]
+            for chunk in chunks:
+                chunk.write_bytes(chunk.stem.encode())
+            return [str(chunk) for chunk in chunks]
+
+        limited = [False, True, False, False]
+        sent = []
+
+        def reply(request):
+            body = request.read()
+            name = next(f'chunk_00{i}' for i in range(3) if f'chunk_00{i}.mp3'.encode() in body)
+            sent.append(name)
+            if limited.pop(0):
+                return httpx.Response(429, json={'error': {'message': 'Please try again in 12m30.5s. Visit'}})
+            return httpx.Response(200, json={'text': name, 'duration': 600, 'segments': [
+                {'start': 1, 'end': 2, 'text': name, 'no_speech_prob': 0}]})
+
+        client_type = httpx.AsyncClient
+        transport = httpx.MockTransport(reply)
+
+        async def ask(**extra):
+            with patch.object(audio_pipeline, '_needs_split', return_value=True), \
+                 patch.object(audio_pipeline, '_split_audio_ffmpeg', side_effect=split), \
+                 patch.object(audio_pipeline.httpx, 'AsyncClient', side_effect=lambda **kw: client_type(transport=transport, **kw)):
+                response = await self.client.post('/audio/transcribe/stream',
+                    files={'audio': ('speech.wav', sample_wav(), 'audio/wav')},
+                    data={'groq_api_key': 'test-key', 'language': 'zh', **extra})
+            event, data = response.text.strip().split('\n\n')[-1].split('\n')
+            return event, json.loads(data.removeprefix('data: '))
+
+        event, error = await ask()
+        self.assertEqual((event, error['error_type']), ('event: error', 'rate_limited'))
+        self.assertEqual(error['retry_after_seconds'], 750.5)
+        partial = error['partial']
+        self.assertEqual((partial['text'], partial['duration'], partial['chunks'], partial['language']), ('chunk_000', 600, 1, 'zh'))
+
+        event, rest = await ask(skip_chunks=str(partial['chunks']))
+        self.assertEqual(event, 'event: final')
+        self.assertEqual(rest['text'], 'chunk_001 chunk_002')
+        self.assertEqual(sent, ['chunk_000', 'chunk_001', 'chunk_001', 'chunk_002'])
 
     async def test_groq_invalid_key_becomes_a_specific_stream_error(self):
         with patch.object(audio_pipeline, '_transcribe_bytes',

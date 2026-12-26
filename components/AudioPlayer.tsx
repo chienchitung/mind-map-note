@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useTranslation } from '../contexts/LanguageContext';
 
 const SKIP_SECONDS = 15;
@@ -13,7 +13,11 @@ const formatTime = (seconds: number, withHours: boolean): string => {
 
 // The browser's own controls squeeze the timeline to a dot in a narrow side
 // bar; here it has a row to itself.
-const AudioPlayer: React.FC<{ src: string }> = ({ src }) => {
+const AudioPlayer: React.FC<{
+  src: string;
+  // Jumps there and plays; a new object asks again.
+  seekTo?: { seconds: number } | null;
+}> = ({ src, seekTo }) => {
   const { t } = useTranslation();
   const audioRef = useRef<HTMLAudioElement>(null);
   const [duration, setDuration] = useState(0);
@@ -48,6 +52,14 @@ const AudioPlayer: React.FC<{ src: string }> = ({ src }) => {
     audio.currentTime = next;
     setTime(next);
   };
+  const handledSeekRef = useRef<typeof seekTo>(null);
+  useEffect(() => {
+    if (!seekTo || !duration || handledSeekRef.current === seekTo) return;
+    handledSeekRef.current = seekTo;
+    seek(seekTo.seconds);
+    audioRef.current?.play().catch(() => { /* waits for the play button */ });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [seekTo, duration]);
   const toggle = () => {
     const audio = audioRef.current;
     if (!audio) return;
@@ -71,7 +83,10 @@ const AudioPlayer: React.FC<{ src: string }> = ({ src }) => {
         onLoadedMetadata={readDuration}
         onDurationChange={readDuration}
         onTimeUpdate={event => { if (!measuringRef.current) setTime(event.currentTarget.currentTime); }}
-        onPlay={() => setIsPlaying(true)}
+        onPlay={event => {
+          setIsPlaying(true);
+          document.querySelectorAll('audio').forEach(other => { if (other !== event.currentTarget) other.pause(); });
+        }}
         onPause={() => setIsPlaying(false)}
         onError={() => setFailed(true)}
       />

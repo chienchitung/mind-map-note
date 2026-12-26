@@ -7,6 +7,8 @@ import { useTranslation } from '../contexts/LanguageContext';
 interface VoiceNoteStatusPillProps {
   state: VoiceNoteState;
   onClick: () => void;
+  // Set while several files are being turned into notes.
+  queue: { isActive: boolean; done: number; total: number; unfinished: number };
 }
 
 const formatDuration = (totalSeconds: number): string => {
@@ -20,7 +22,7 @@ const formatDuration = (totalSeconds: number): string => {
 // transcribe/generate pipeline is still running in the background — lets
 // the user keep browsing other notes without losing track of it, and
 // click back in at any time. Only rendered by App.tsx while stage !== 'idle'.
-const VoiceNoteStatusPill: React.FC<VoiceNoteStatusPillProps> = ({ state, onClick }) => {
+const VoiceNoteStatusPill: React.FC<VoiceNoteStatusPillProps> = ({ state, onClick, queue }) => {
   const { t } = useTranslation();
   const { stage, elapsedSeconds, processingElapsedSeconds, processingPhase, totalSegments, completedSegments, rateLimitRetrySeconds, backendWakingUp, hasVideo, awaitingVideoReview } = state;
 
@@ -44,7 +46,7 @@ const VoiceNoteStatusPill: React.FC<VoiceNoteStatusPillProps> = ({ state, onClic
       label = t('voicePill.capturing');
     }
     if (!awaitingVideoReview && rateLimitRetrySeconds !== null) {
-      label = t('voicePill.rateLimited', { seconds: rateLimitRetrySeconds });
+      label = t('voicePill.rateLimited', { time: formatDuration(rateLimitRetrySeconds) });
     }
     if (!awaitingVideoReview && backendWakingUp) {
       label = t('voicePill.backendWakingUp');
@@ -54,7 +56,10 @@ const VoiceNoteStatusPill: React.FC<VoiceNoteStatusPillProps> = ({ state, onClic
     }
   } else if (stage === 'error') {
     label = t('voicePill.error');
+  } else if (queue.total > 0) {
+    label = queue.unfinished > 0 ? t('voicePill.importUnfinished', { count: queue.unfinished }) : t('import.progress', { done: queue.done, total: queue.total });
   }
+  if (queue.isActive) label = `${queue.done + queue.unfinished + 1}/${queue.total} · ${label}`;
 
   return (
     <button
@@ -66,7 +71,7 @@ const VoiceNoteStatusPill: React.FC<VoiceNoteStatusPillProps> = ({ state, onClic
       <div className="w-6 h-6 rounded-full bg-accent/10 text-accent flex items-center justify-center flex-shrink-0">
         {stage === 'recording' ? (
           <span className="w-2 h-2 rounded-full bg-red-500 animate-pulse" />
-        ) : stage === 'error' ? (
+        ) : stage === 'error' || (stage === 'idle' && queue.unfinished > 0) ? (
           <MicIcon className="w-3.5 h-3.5" />
         ) : (
           <Spinner className="w-3.5 h-3.5" />

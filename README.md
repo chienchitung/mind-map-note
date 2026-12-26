@@ -35,14 +35,14 @@
 | --- | --- | --- |
 | 筆記、資料夾、圖片 | ✓ | ✓ |
 | 語音筆記的逐字稿 | ✓ | ✓ |
-| Gemini、Groq 金鑰 | ✓ | ✓ |
+| Gemini、Groq 金鑰 | ✓ | ✓（加密） |
 | 外觀（自動、淺色、深色） | ✓ | ✓ |
 | 語音筆記的錄音檔 | ✓ | —（可備份到使用者自己的 Google 雲端硬碟） |
 | 每篇筆記的版本紀錄 | ✓ | — |
 
 登出時，這個瀏覽器裡的資料會全部清除，再次登入時從雲端取回。版本紀錄和沒有備份到 Google 雲端硬碟的錄音檔無法取回，登出前若有這類錄音檔會先提醒。登出或刪除帳號只清除目前這台裝置，其他裝置上的資料要在那台裝置登出才會清除。
 
-雲端資料庫（[Neon](https://neon.tech/)）設有權限規則，每個帳號只能讀寫自己的資料。資料**沒有**另外做端對端加密：金鑰與筆記以原文儲存，管理資料庫的人技術上看得到。
+雲端資料庫（[Neon](https://neon.tech/)）設有權限規則，每個帳號只能讀寫自己的資料。金鑰會先由網站伺服器加密再存入（`api/settings.ts`），只看資料庫無法還原；加密用的密鑰只在 Vercel，所以同時管理網站伺服器的人技術上仍能解開。筆記**沒有**另外加密，管理資料庫的人技術上看得到。
 
 錄音檔的備份是選用的：連結後由瀏覽器直接上傳到使用者自己的 Google 雲端硬碟，只申請 `drive.file` 權限（只能存取本 App 建立的檔案）。不連結的話，錄音檔只存在瀏覽器。
 
@@ -83,7 +83,7 @@ uvicorn main:app --reload --port 8000
 
 前端開發網址是 `http://localhost:3000`，預設會連到 `http://localhost:8000`；若後端跑在別的位置，複製一份 `.env.example` 成 `.env` 並修改 `VITE_BACKEND_URL`。正式部署時，後端可部署到 [Render](https://render.com/)（見專案根目錄的 `render.yaml`），前端則設定 `VITE_BACKEND_URL` 指向部署後的後端網址，並在後端的 `ALLOWED_ORIGINS` 設定前端的完整網址（例如 `https://mindmapnote.vercel.app`）。
 
-錄音備份到 Google 雲端硬碟需要一個 Google OAuth 用戶端 ID（`VITE_GOOGLE_CLIENT_ID`，不是密鑰）：在 Google Cloud 啟用 Google Drive API、於 OAuth 同意畫面加入 `drive.file` 範圍，並把網站網址加進「已授權的 JavaScript 來源」。想讓使用者只需連結一次，再把同一個用戶端的密鑰設為 Vercel 環境變數 `GOOGLE_CLIENT_SECRET`（只放在 Vercel），並把同意畫面發布為正式版（測試狀態下授權 7 天就會失效）；沒有設定時，每小時要重新授權一次。
+錄音備份到 Google 雲端硬碟需要一個 Google OAuth 用戶端 ID（`VITE_GOOGLE_CLIENT_ID`，不是密鑰）：在 Google Cloud 啟用 Google Drive API、於 OAuth 同意畫面加入 `drive.file` 範圍，並把網站網址加進「已授權的 JavaScript 來源」。想讓使用者只需連結一次，再把同一個用戶端的密鑰設為 Vercel 環境變數 `GOOGLE_CLIENT_SECRET`（只放在 Vercel），並把同意畫面發布為正式版（測試狀態下授權 7 天就會失效）；沒有設定時，每小時要重新授權一次。AI 金鑰的加密也用它：沒有設定時，金鑰只留在使用者的裝置、不存到帳號；更換它之後，已存的金鑰會由仍保有金鑰的裝置重新存一次，雲端硬碟則要重新連結。
 
 ### 其他指令
 

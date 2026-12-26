@@ -12,9 +12,10 @@
 //                      itself stays on the device)
 //   deleted_recordings which notes' recordings were deleted, so every other
 //                      device deletes its copy too
-//   user_settings      the account's own AI API keys and transcription
-//                      language, so they follow it to every device; kept
-//                      apart from workspaces so no history copy holds keys
+//   user_settings      the account's own AI API keys (encrypted, through
+//                      api/settings.ts) and transcription language, so they
+//                      follow it to every device; kept apart from
+//                      workspaces so no history copy holds keys
 //   drive_links        the link to Google Drive, used by api/drive.ts only
 //
 // The SDK is loaded on first use, so it doesn't delay opening the app.
@@ -468,36 +469,50 @@ export const reportDeletedRecordings = async (recordings: DeletedRecording[]): P
     await deleteCloudTranscripts(recordings.map(recording => recording.noteId));
 };
 
-export interface CloudSettings {
+interface SavedSettings {
     geminiApiKey: string;
     groqApiKey: string;
+    transcriptionLanguage: string;
+}
+export interface CloudSettings {
+    // null when the account has one that can't be read here.
+    geminiApiKey: string | null;
+    groqApiKey: string | null;
     transcriptionLanguage: string;
     // '' until the person has chosen one.
     theme: '' | ThemeChoice;
     updatedAt: number;
 }
 
+// Settings go through the site's server, which encrypts the API keys before
+// they reach the database (api/settings.ts).
+const askSettings = async (body: object): Promise<{ status: string; settings?: CloudSettings | null }> => {
+    const response = await fetch('/api/settings', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+    // No such address when developing.
+    if (response.status === 404) return { status: 'off' };
+    if (!response.ok) throw new Error(`Settings: server ${response.status}`);
+    return response.json();
+};
+
 export const getCloudSettings = async (): Promise<CloudSettings | null> => {
+    const answer = await askSettings({});
+    if (answer.status !== 'off') return answer.settings ?? null;
     const client = await getClient();
-    const { data, error } = await client
-        .from('user_settings')
-        .select('gemini_api_key, groq_api_key, transcription_language, theme, updated_at')
-        .maybeSingle();
+    const { data, error } = await client.from('user_settings').select('transcription_language, theme, updated_at').maybeSingle();
     throwIfError(error);
     return data ? {
-        geminiApiKey: data.gemini_api_key, groqApiKey: data.groq_api_key,
+        geminiApiKey: null, groqApiKey: null,
         transcriptionLanguage: data.transcription_language, theme: data.theme, updatedAt: Date.parse(data.updated_at),
     } : null;
 };
 
-export const saveCloudSettings = async (settings: Omit<CloudSettings, 'theme' | 'updatedAt'>, changedAt: number): Promise<void> => {
+export const saveCloudSettings = async (settings: SavedSettings, changedAt: number): Promise<void> => {
+    const { geminiApiKey, groqApiKey, transcriptionLanguage } = settings;
+    const answer = await askSettings({ settings: { geminiApiKey, groqApiKey, transcriptionLanguage }, changedAt });
+    if (answer.status !== 'off') return;
+    // Without the server to encrypt them, keys stay on this device.
     const client = await getClient();
-    const { error } = await client.from('user_settings').upsert({
-        gemini_api_key: settings.geminiApiKey,
-        groq_api_key: settings.groqApiKey,
-        transcription_language: settings.transcriptionLanguage,
-        updated_at: new Date(changedAt).toISOString(),
-    }, { onConflict: 'user_id' });
+    const { error } = await client.from('user_settings').upsert({ transcription_language: transcriptionLanguage }, { onConflict: 'user_id' });
     throwIfError(error);
 };
 

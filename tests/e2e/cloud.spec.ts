@@ -446,3 +446,20 @@ test('a theme chosen before it was synced is saved to the account', async ({ bro
   await expect.poll(() => cloud.tables.user_settings[0]?.theme).toBe('dark');
   await expect(page.locator('body')).toHaveClass(/dark/);
 });
+
+test('an API key follows the account, and is never in the database as typed', async ({ browser }) => {
+  const cloud = new FakeCloud();
+  const sent: string[] = [];
+  const first = await signedInDevice(browser, cloud);
+  first.on('request', request => { if (request.url().includes('neon.tech')) sent.push(request.postData() ?? ''); });
+  await openMenu(first);
+  await first.locator('[role=menu] button:has-text("設定")').first().click();
+  await first.locator('input[type=password]').first().fill('my-typed-key');
+  const save = first.locator('[role=dialog] button:has-text("儲存")');
+  if (await save.count()) await save.first().click(); else await first.keyboard.press('Escape');
+  await expect.poll(() => String(cloud.tables.user_settings[0]?.gemini_api_key)).toMatch(/^sealed:/);
+  expect(sent.join()).not.toContain('my-typed-key');
+
+  const second = await signedInDevice(browser, cloud);
+  await expect.poll(() => second.evaluate(() => localStorage.getItem('gemini-api-key'))).toBe('"my-typed-key"');
+});

@@ -46,6 +46,27 @@ export class FakeCloud {
 
     // Not set up to keep Google Drive linked; see FakeDrive.keepsLinks.
     await context.route('**/api/drive', route => route.fulfill({ json: { status: 'off' } }));
+    // Stands in for api/settings.ts, tested in tests/unit/settingsKeys.spec.ts.
+    await context.route('**/api/settings', route => {
+      if (!userId) return route.fulfill({ status: 401, json: { status: 'signedOut' } });
+      const { settings, changedAt } = route.request().postDataJSON();
+      const mine = this.tables.user_settings.find(row => row.user_id === userId);
+      const open = (key: unknown) => String(key).replace(/^sealed:(.*)$/, (_all, text) => Buffer.from(text, 'base64').toString());
+      if (!settings) {
+        return route.fulfill({ json: { status: 'ok', settings: mine ? {
+          geminiApiKey: open(mine.gemini_api_key), groqApiKey: open(mine.groq_api_key),
+          transcriptionLanguage: mine.transcription_language, theme: mine.theme, updatedAt: Date.parse(String(mine.updated_at)),
+        } : null } });
+      }
+      const sealed = (key: string) => key && `sealed:${Buffer.from(key).toString('base64')}`;
+      const saved = {
+        gemini_api_key: sealed(settings.geminiApiKey), groq_api_key: sealed(settings.groqApiKey),
+        transcription_language: settings.transcriptionLanguage, updated_at: new Date(changedAt).toISOString(),
+      };
+      if (mine) Object.assign(mine, saved);
+      else this.tables.user_settings.push({ ...DEFAULTS.user_settings, user_id: userId, ...saved });
+      return route.fulfill({ json: { status: 'ok' } });
+    });
     await context.route(/\.neon\.tech\/|\/api\/auth\//, async route => {
       const request = route.request();
       const url = new URL(request.url());

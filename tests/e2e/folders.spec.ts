@@ -53,8 +53,11 @@ test('a note opened from search is shown in its folder', async ({ page }) => {
   await openNote(page, '食譜');
   expect(await rows(page)).toEqual(['工作', '食譜']);
   await page.keyboard.press('Control+k');
+  await expect(page.locator('[role=dialog] input')).toBeFocused();
   await page.keyboard.type('季度數字');
-  await expect(page.locator('[role=dialog]').getByText('報告').first()).toBeVisible();
+  // The results, not the recent notes shown before them.
+  await expect(page.locator('[role=dialog]').getByText('季度數字').first()).toBeVisible();
+  await expect(page.locator('[role=dialog]').getByText('食譜')).toHaveCount(0);
   await page.keyboard.press('Enter');
   await expect(noteRow(page, '報告')).toBeVisible();
 });

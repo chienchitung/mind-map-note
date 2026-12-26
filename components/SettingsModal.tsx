@@ -42,6 +42,74 @@ const SegmentedChoice = <T extends string>({ label, value, onChange, options }: 
   </div>
 );
 
+// What's shown of a saved key: enough to tell which one it is, not to use it.
+const maskedKey = (key: string): string => '•'.repeat(12) + (key.length >= 12 ? key.slice(-4) : '');
+
+interface ApiKeyFieldProps {
+  id: string;
+  label: string;
+  savedKey: string;
+  // The new key being typed; null while the saved one is kept.
+  draft: string | null;
+  onDraftChange: (draft: string | null) => void;
+  onClear: () => void;
+  getKeyUrl: string;
+  getKeyLabel: string;
+}
+
+const ApiKeyField: React.FC<ApiKeyFieldProps> = ({ id, label, savedKey, draft, onDraftChange, onClear, getKeyUrl, getKeyLabel }) => {
+  const { t } = useTranslation();
+  const isKept = Boolean(savedKey) && draft === null;
+  const fieldClass = 'min-w-0 flex-grow px-3.5 py-2.5 bg-secondary border border-transparent rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-accent/50 focus:border-accent transition-colors duration-150 ease-apple';
+  return (
+    <>
+      <label htmlFor={id} className="block text-sm font-medium text-text-main mb-1.5">{label}</label>
+      <div className="flex items-center gap-2 mb-2">
+        {isKept ? (
+          <input key="saved" id={id} type="text" readOnly value={maskedKey(savedKey)} className={`${fieldClass} text-text-secondary`} />
+        ) : (
+          <input
+            key="new"
+            id={id}
+            type="password"
+            value={draft ?? ''}
+            onChange={(e) => onDraftChange(e.target.value)}
+            placeholder={t('settings.apiKeyPlaceholder')}
+            autoComplete="off"
+            spellCheck={false}
+            autoFocus={Boolean(savedKey)}
+            className={`${fieldClass} text-text-main`}
+          />
+        )}
+        {savedKey && (
+          <button
+            type="button"
+            onClick={() => onDraftChange(isKept ? '' : null)}
+            className="px-3 py-2.5 text-xs font-medium rounded-xl bg-secondary hover:bg-border-color/60 text-text-secondary transition-colors duration-150 ease-apple flex-shrink-0"
+          >
+            {isKept ? t('settings.replaceKey') : t('settings.keepKey')}
+          </button>
+        )}
+      </div>
+
+      <a href={getKeyUrl} target="_blank" rel="noopener noreferrer" className="text-xs text-accent hover:underline">
+        {getKeyLabel}
+      </a>
+
+      <div className="mt-3">
+        <button
+          type="button"
+          onClick={onClear}
+          disabled={!savedKey}
+          className="text-sm text-red-500 hover:text-red-400 disabled:text-text-secondary/40 disabled:cursor-not-allowed transition-colors duration-150 ease-apple"
+        >
+          {t('settings.clearKey')}
+        </button>
+      </div>
+    </>
+  );
+};
+
 const SettingsModal: React.FC<SettingsModalProps> = ({
   isOpen,
   onClose,
@@ -55,35 +123,32 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
   onSaveTranscriptionLanguage,
 }) => {
   const { languageChoice, setLanguageChoice, t } = useTranslation();
-  const [draftKey, setDraftKey] = useState(apiKey);
-  const [isRevealed, setIsRevealed] = useState(false);
-  const [draftGroqKey, setDraftGroqKey] = useState(groqApiKey);
-  const [isGroqRevealed, setIsGroqRevealed] = useState(false);
+  const [draftKey, setDraftKey] = useState<string | null>(null);
+  const [draftGroqKey, setDraftGroqKey] = useState<string | null>(null);
 
   useEffect(() => {
     if (isOpen) {
-      setDraftKey(apiKey);
-      setIsRevealed(false);
-      setDraftGroqKey(groqApiKey);
-      setIsGroqRevealed(false);
+      setDraftKey(null);
+      setDraftGroqKey(null);
     }
-  }, [isOpen, apiKey, groqApiKey]);
+  }, [isOpen]);
 
   if (!isOpen) return null;
 
   const handleSave = () => {
-    onSaveApiKey(draftKey.trim());
-    onSaveGroqApiKey(draftGroqKey.trim());
+    // Left empty: the saved key stays. Only the clear button removes one.
+    if (draftKey?.trim()) onSaveApiKey(draftKey.trim());
+    if (draftGroqKey?.trim()) onSaveGroqApiKey(draftGroqKey.trim());
     onClose();
   };
 
   const handleClear = () => {
-    setDraftKey('');
+    setDraftKey(null);
     onSaveApiKey('');
   };
 
   const handleClearGroq = () => {
-    setDraftGroqKey('');
+    setDraftGroqKey(null);
     onSaveGroqApiKey('');
   };
 
@@ -136,48 +201,16 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
 
           <p className="text-sm text-text-secondary mb-4 leading-relaxed">{t('settings.aiPartnerDescription')}</p>
 
-          <label htmlFor="gemini-api-key" className="block text-sm font-medium text-text-main mb-1.5">
-            {t('settings.geminiApiKeyLabel')}
-          </label>
-          <div className="flex items-center gap-2 mb-2">
-            <input
-              id="gemini-api-key"
-              type={isRevealed ? 'text' : 'password'}
-              value={draftKey}
-              onChange={(e) => setDraftKey(e.target.value)}
-              placeholder={t('settings.apiKeyPlaceholder')}
-              autoComplete="off"
-              spellCheck={false}
-              className="flex-grow px-3.5 py-2.5 bg-secondary border border-transparent rounded-xl text-sm text-text-main focus:outline-none focus:ring-2 focus:ring-accent/50 focus:border-accent transition-colors duration-150 ease-apple"
-            />
-            <button
-              type="button"
-              onClick={() => setIsRevealed(prev => !prev)}
-              className="px-3 py-2.5 text-xs font-medium rounded-xl bg-secondary hover:bg-border-color/60 text-text-secondary transition-colors duration-150 ease-apple flex-shrink-0"
-            >
-              {isRevealed ? t('settings.hide') : t('settings.reveal')}
-            </button>
-          </div>
-
-          <a
-            href="https://aistudio.google.com/apikey"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="text-xs text-accent hover:underline"
-          >
-            {t('settings.getGeminiKey')}
-          </a>
-
-          <div className="mt-3">
-            <button
-              type="button"
-              onClick={handleClear}
-              disabled={!apiKey}
-              className="text-sm text-red-500 hover:text-red-400 disabled:text-text-secondary/40 disabled:cursor-not-allowed transition-colors duration-150 ease-apple"
-            >
-              {t('settings.clearKey')}
-            </button>
-          </div>
+          <ApiKeyField
+            id="gemini-api-key"
+            label={t('settings.geminiApiKeyLabel')}
+            savedKey={apiKey}
+            draft={draftKey}
+            onDraftChange={setDraftKey}
+            onClear={handleClear}
+            getKeyUrl="https://aistudio.google.com/apikey"
+            getKeyLabel={t('settings.getGeminiKey')}
+          />
         </section>
 
         <div className="h-px bg-border-color my-6"></div>
@@ -190,48 +223,16 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
 
           <p className="text-sm text-text-secondary mb-4 leading-relaxed">{t('settings.voiceNoteDescription')}</p>
 
-          <label htmlFor="groq-api-key" className="block text-sm font-medium text-text-main mb-1.5">
-            {t('settings.groqApiKeyLabel')}
-          </label>
-          <div className="flex items-center gap-2 mb-2">
-            <input
-              id="groq-api-key"
-              type={isGroqRevealed ? 'text' : 'password'}
-              value={draftGroqKey}
-              onChange={(e) => setDraftGroqKey(e.target.value)}
-              placeholder={t('settings.apiKeyPlaceholder')}
-              autoComplete="off"
-              spellCheck={false}
-              className="flex-grow px-3.5 py-2.5 bg-secondary border border-transparent rounded-xl text-sm text-text-main focus:outline-none focus:ring-2 focus:ring-accent/50 focus:border-accent transition-colors duration-150 ease-apple"
-            />
-            <button
-              type="button"
-              onClick={() => setIsGroqRevealed(prev => !prev)}
-              className="px-3 py-2.5 text-xs font-medium rounded-xl bg-secondary hover:bg-border-color/60 text-text-secondary transition-colors duration-150 ease-apple flex-shrink-0"
-            >
-              {isGroqRevealed ? t('settings.hide') : t('settings.reveal')}
-            </button>
-          </div>
-
-          <a
-            href="https://console.groq.com/keys"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="text-xs text-accent hover:underline"
-          >
-            {t('settings.getGroqKey')}
-          </a>
-
-          <div className="mt-3">
-            <button
-              type="button"
-              onClick={handleClearGroq}
-              disabled={!groqApiKey}
-              className="text-sm text-red-500 hover:text-red-400 disabled:text-text-secondary/40 disabled:cursor-not-allowed transition-colors duration-150 ease-apple"
-            >
-              {t('settings.clearKey')}
-            </button>
-          </div>
+          <ApiKeyField
+            id="groq-api-key"
+            label={t('settings.groqApiKeyLabel')}
+            savedKey={groqApiKey}
+            draft={draftGroqKey}
+            onDraftChange={setDraftGroqKey}
+            onClear={handleClearGroq}
+            getKeyUrl="https://console.groq.com/keys"
+            getKeyLabel={t('settings.getGroqKey')}
+          />
 
           <div className="mt-5">
             <h4 className="text-sm font-medium text-text-main mb-1.5">{t('settings.transcriptionLanguage')}</h4>

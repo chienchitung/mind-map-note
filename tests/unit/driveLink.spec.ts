@@ -54,7 +54,7 @@ test('needs the Drive box ticked, and a permission still in force', async () => 
   const state = world(form => (form.has('code') ? { access_token: 'a', refresh_token: 'r', scope: 'openid' } : { error: 'invalid_grant' }));
   expect(await (await POST(request('POST', { code: 'c' }))).json()).toEqual({ status: 'denied' });
   expect(state.row).toBeNull();
-  state.row = { refresh_token: seal('withdrawn', 'secret', 'me'), email: '' };
+  state.row = { refresh_token: seal('withdrawn', 'secret', 'me', 'drive link'), email: '' };
   expect(await (await POST(request('POST'))).json()).toEqual({ status: 'unlinked' });
 });
 
@@ -70,10 +70,10 @@ test('turns away other sites and the signed out, and is off without the secret',
 });
 
 test('a stored permission opens only for its owner, unchanged, with the same secret', () => {
-  const sealed = seal('long', 'secret', 'me');
-  expect(unseal(sealed, 'secret', 'me')).toBe('long');
-  expect(unseal(sealed, 'secret', 'you')).toBeNull();
-  expect(unseal(sealed, 'other', 'me')).toBeNull();
-  expect(unseal(`${sealed.slice(0, -2)}AA`, 'secret', 'me')).toBeNull();
-  expect(unseal('', 'secret', 'me')).toBeNull();
+  const sealed = seal('long', 'secret', 'me', 'drive link');
+  expect(unseal(sealed, 'secret', 'me', 'drive link')).toBe('long');
+  expect(unseal(sealed, 'secret', 'you', 'drive link')).toBeNull();
+  expect(unseal(sealed, 'other', 'me', 'drive link')).toBeNull();
+  expect(unseal(`${sealed.slice(0, -2)}AA`, 'secret', 'me', 'drive link')).toBeNull();
+  expect(unseal('', 'secret', 'me', 'drive link')).toBeNull();
 });

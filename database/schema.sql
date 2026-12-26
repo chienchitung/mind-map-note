@@ -75,9 +75,9 @@ CREATE TABLE IF NOT EXISTS public.deleted_recordings (
     CONSTRAINT deleted_recordings_pkey PRIMARY KEY (user_id, note_id)
 );
 
--- The person's own AI keys, transcription language and appearance. The keys are stored
--- as plain text: other users can't read them, but whoever manages the
--- database can.
+-- The person's own AI keys, transcription language and appearance. The keys are
+-- stored encrypted ("sealed:…", by api/settings.ts), with a key only the
+-- site's server has.
 CREATE TABLE IF NOT EXISTS public.user_settings (
     user_id                text        NOT NULL DEFAULT auth.user_id(),
     gemini_api_key         text        NOT NULL DEFAULT '',

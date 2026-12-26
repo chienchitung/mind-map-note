@@ -58,12 +58,17 @@ export const useSettingsSync = ({ user, geminiApiKey, groqApiKey, transcriptionL
             const changedAt = readChangedAt();
             if (cloud && cloud.updatedAt >= changedAt) {
                 const next: Settings = {
-                    geminiApiKey: cloud.geminiApiKey,
-                    groqApiKey: cloud.groqApiKey,
+                    geminiApiKey: cloud.geminiApiKey ?? local.geminiApiKey,
+                    groqApiKey: cloud.groqApiKey ?? local.groqApiKey,
                     transcriptionLanguage: (cloud.transcriptionLanguage || 'auto') as TranscriptionLanguage,
                 };
                 savedRef.current = JSON.stringify(next);
                 if (JSON.stringify(local) !== savedRef.current) applyRef.current(next);
+                // The account's copy can't be read any more: this device's
+                // takes its place.
+                if ((cloud.geminiApiKey === null && next.geminiApiKey) || (cloud.groqApiKey === null && next.groqApiKey)) {
+                    await saveCloudSettings(next, cloud.updatedAt);
+                }
             } else if (cloud || local.geminiApiKey || local.groqApiKey || local.transcriptionLanguage !== 'auto') {
                 await saveCloudSettings(local, changedAt || Date.now());
                 savedRef.current = JSON.stringify(local);

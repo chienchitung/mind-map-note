@@ -446,3 +446,43 @@ test('a theme chosen before it was synced is saved to the account', async ({ bro
   await expect.poll(() => cloud.tables.user_settings[0]?.theme).toBe('dark');
   await expect(page.locator('body')).toHaveClass(/dark/);
 });
+
+test('an API key follows the account, and is never in the database as typed', async ({ browser }) => {
+  const cloud = new FakeCloud();
+  const sent: string[] = [];
+  const first = await signedInDevice(browser, cloud);
+  first.on('request', request => { if (request.url().includes('neon.tech')) sent.push(request.postData() ?? ''); });
+  await openMenu(first);
+  await first.locator('[role=menu] button:has-text("設定")').first().click();
+  await first.locator('input[type=password]').first().fill('my-typed-key');
+  await first.locator('[role=dialog] button:has-text("儲存")').click();
+  await expect.poll(() => String(cloud.tables.user_settings[0]?.gemini_api_key)).toMatch(/^sealed:/);
+  expect(sent.join()).not.toContain('my-typed-key');
+
+  const second = await signedInDevice(browser, cloud);
+  await expect.poll(() => second.evaluate(() => localStorage.getItem('gemini-api-key'))).toBe('"my-typed-key"');
+
+  // Once saved, only its last four characters are shown.
+  await openMenu(second);
+  await second.locator('[role=menu] button:has-text("設定")').first().click();
+  const field = second.locator('#gemini-api-key');
+  await expect(field).toHaveValue('••••••••••••-key');
+  const stored = () => second.evaluate(() => localStorage.getItem('gemini-api-key'));
+  const dialog = second.locator('[role=dialog]');
+  // Replacing it with nothing keeps it; with something changes it.
+  await dialog.getByRole('button', { name: '更換', exact: true }).click();
+  await expect(field).toHaveValue('');
+  await dialog.locator('button:has-text("儲存")').click();
+  expect(await stored()).toBe('"my-typed-key"');
+  await openMenu(second);
+  await second.locator('[role=menu] button:has-text("設定")').first().click();
+  await dialog.getByRole('button', { name: '更換', exact: true }).click();
+  await field.fill('another-key-9876');
+  await dialog.locator('button:has-text("儲存")').click();
+  await expect.poll(stored).toBe('"another-key-9876"');
+  await openMenu(second);
+  await second.locator('[role=menu] button:has-text("設定")').first().click();
+  await expect(field).toHaveValue('••••••••••••9876');
+  await dialog.getByRole('button', { name: '清除金鑰' }).first().click();
+  await expect.poll(stored).toBe('""');
+});

@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect, useContext, useMemo, useCallback } from 'react';
+import React, { useState, useRef, useEffect, useLayoutEffect, useContext, useMemo, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import { looksLikeMarkdown, markdownToPlainText } from '../utils/markdownToPlainText';
 import { sortChildIds, formatShortDate, formatFullDate, type FileSort, type FileSortKey } from '../utils/fileSort';
@@ -7,6 +7,56 @@ import { FolderIcon, FolderOpenIcon, FileIcon, ChevronRightIcon, PencilIcon, Tra
 import NodeActionSheet from './NodeActionSheet';
 import { useIsMobile } from '../hooks/useMediaQuery';
 import { useTranslation } from '../contexts/LanguageContext';
+
+const MENU_MARGIN = 8;
+
+// The right-click menu, with its corner at the pointer; moved just enough to
+// fit on screen. On <body>, as the side bar would shift it and cut it off.
+const PointerMenu: React.FC<{ x: number; y: number; onClose: () => void; children: React.ReactNode }> = ({ x, y, onClose, children }) => {
+  const ref = useRef<HTMLDivElement>(null);
+
+  useLayoutEffect(() => {
+    const menu = ref.current!;
+    const fit = (at: number, size: number, available: number) => Math.max(MENU_MARGIN, Math.min(at, available - size - MENU_MARGIN));
+    menu.style.left = `${fit(x, menu.offsetWidth, window.innerWidth)}px`;
+    menu.style.top = `${fit(y, menu.offsetHeight, window.innerHeight)}px`;
+  }, [x, y]);
+
+  useEffect(() => {
+    const closeOutside = (event: Event) => { if (!ref.current?.contains(event.target as Node)) onClose(); };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      // Only the menu: not the selection or anything else open as well.
+      event.stopPropagation();
+      onClose();
+    };
+    document.addEventListener('mousedown', closeOutside);
+    // Scrolling moves the note away from under the menu. Not the "scroll"
+    // event: one from just before the menu opened can still arrive after.
+    document.addEventListener('wheel', closeOutside, { passive: true });
+    window.addEventListener('keydown', handleKeyDown, true);
+    window.addEventListener('resize', onClose);
+    return () => {
+      document.removeEventListener('mousedown', closeOutside);
+      document.removeEventListener('wheel', closeOutside);
+      window.removeEventListener('keydown', handleKeyDown, true);
+      window.removeEventListener('resize', onClose);
+    };
+  }, [onClose]);
+
+  return createPortal(
+    <div
+      ref={ref}
+      role="menu"
+      onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); }}
+      style={{ maxHeight: `calc(100dvh - ${2 * MENU_MARGIN}px)` }}
+      className="glass-surface-solid fixed z-50 w-48 overflow-y-auto border border-border-color/70 rounded-2xl shadow-apple-md py-1.5 px-1.5 text-text-main"
+    >
+      {children}
+    </div>,
+    document.body,
+  );
+};
 
 // A modal component for moving a node to a new folder.
 const MoveToModal: React.FC<{
@@ -514,7 +564,6 @@ const FileExplorer: React.FC<FileExplorerProps> = (props) => {
   const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
   const selectionAnchorRef = useRef<string | null>(null);
 
-  const contextMenuRef = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
 
   // Rows in on-screen order (sorted, skipping collapsed folders' contents),
@@ -677,16 +726,6 @@ const FileExplorer: React.FC<FileExplorerProps> = (props) => {
     clearSelection();
   };
 
-  useEffect(() => {
-    const handleClickOutside = (event: MouseEvent) => {
-      if (contextMenuRef.current && !contextMenuRef.current.contains(event.target as Node)) {
-        setContextMenu(null);
-      }
-    };
-    document.addEventListener('mousedown', handleClickOutside);
-    return () => document.removeEventListener('mousedown', handleClickOutside);
-  }, []);
-
   // Catch-all: if dragend fires anywhere in the document (even on a
   // detached element that still bubbles), make sure we reset the drag
   // state.  This covers edge-cases where neither handleDrop nor the
@@ -794,18 +833,16 @@ const FileExplorer: React.FC<FileExplorerProps> = (props) => {
           />
         )}
         {!isMobile && contextMenu && contextNode && (
-          <div
-            ref={contextMenuRef}
-            style={{ top: contextMenu.y, left: contextMenu.x }}
-            className="glass-surface-solid absolute z-30 w-48 border border-border-color/70 rounded-2xl shadow-apple-md py-1.5 px-1.5 text-text-main"
-          >
+          <PointerMenu x={contextMenu.x} y={contextMenu.y} onClose={closeContextMenu}>
             <button
+              role="menuitem"
               onClick={() => { setRenamingNodeId(contextMenu.nodeId); closeContextMenu(); }}
               className="w-full text-left px-3 py-1.5 text-sm rounded-xl hover:bg-accent hover:text-white transition-colors duration-150 ease-apple flex items-center gap-2"
             >
               <PencilIcon className="w-4 h-4" /> <span>{t('fileExplorer.rename')}</span>
             </button>
             <button
+              role="menuitem"
               onClick={() => { setMoveToModalNodeId(contextMenu.nodeId); closeContextMenu(); }}
               className="w-full text-left px-3 py-1.5 text-sm rounded-xl hover:bg-accent hover:text-white transition-colors duration-150 ease-apple flex items-center gap-2"
             >
@@ -815,18 +852,21 @@ const FileExplorer: React.FC<FileExplorerProps> = (props) => {
               <>
                 <div className="h-px bg-border-color my-1 mx-1"></div>
                 <button
+                  role="menuitem"
                   onClick={() => { onExportFolderMarkdown(contextMenu.nodeId); closeContextMenu(); }}
                   className="w-full text-left px-3 py-1.5 text-sm rounded-xl hover:bg-accent hover:text-white transition-colors duration-150 ease-apple flex items-center gap-2"
                 >
                   <ExportIcon className="w-4 h-4" /> <span>{t('fileExplorer.exportFolderMarkdown')}</span>
                 </button>
                 <button
+                  role="menuitem"
                   onClick={() => { onExportFolderMarkdownZip(contextMenu.nodeId); closeContextMenu(); }}
                   className="w-full text-left px-3 py-1.5 text-sm rounded-xl hover:bg-accent hover:text-white transition-colors duration-150 ease-apple flex items-center gap-2"
                 >
                   <ArchiveIcon className="w-4 h-4" /> <span>{t('fileExplorer.exportFolderMarkdownZip')}</span>
                 </button>
                 <button
+                  role="menuitem"
                   onClick={() => { onExportFolderPDF(contextMenu.nodeId); closeContextMenu(); }}
                   className="w-full text-left px-3 py-1.5 text-sm rounded-xl hover:bg-accent hover:text-white transition-colors duration-150 ease-apple flex items-center gap-2"
                 >
@@ -838,6 +878,7 @@ const FileExplorer: React.FC<FileExplorerProps> = (props) => {
               <>
                 <div className="h-px bg-border-color my-1 mx-1"></div>
                 <button
+                  role="menuitem"
                   onClick={() => {
                     confirmDelete(contextNode);
                     closeContextMenu();
@@ -848,7 +889,7 @@ const FileExplorer: React.FC<FileExplorerProps> = (props) => {
                 </button>
               </>
             )}
-          </div>
+          </PointerMenu>
         )}
 
         {moveToModalNodeId && tree[moveToModalNodeId] && (

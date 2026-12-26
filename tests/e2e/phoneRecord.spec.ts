@@ -14,21 +14,24 @@ test('one tap records, another makes the note', async ({ page }) => {
   await microphone.tap();
   const stop = page.locator('button[aria-label="停止並生成筆記"]');
   await expect(stop).toBeVisible();
-  await expect(microphone).toHaveCount(0);
   await page.waitForTimeout(1200);
   await stop.tap();
   await expect(page.locator('.rich-editor-content h1')).toHaveText('筆記 手機錄的', { timeout: 20_000 });
   expect(fake.uploads).toHaveLength(1);
 });
 
-test('the microphone is out of the way while typing and without a key opens settings', async ({ page }) => {
+test('the menu opens the import window', async ({ page }) => {
+  await new FakeVoice().connect(page.context());
   await openApp(page);
-  const microphone = page.locator('button[aria-label="開始錄音"]');
-  // Under the open menu, not over it.
   await page.locator('header button[aria-label="更多選項"]').tap();
-  const { x, y, width, height } = (await microphone.boundingBox())!;
-  expect(await page.evaluate(([left, top]) => Boolean(document.elementFromPoint(left, top)?.closest('.mobile-menu')), [x + width / 2, y + height / 4])).toBe(true);
-  await page.keyboard.press('Escape');
+  await page.locator('[role=menuitem]:has-text("匯入錄音或逐字稿")').tap();
+  await expect(page.locator('[role=tab]:has-text("匯入檔案")')).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByText('或直接貼上逐字稿')).toBeVisible();
+});
+
+test('the microphone makes room while typing and without a key opens settings', async ({ page }) => {
+  await openApp(page);
+  const microphone = page.locator('header button[aria-label="開始錄音"]');
   await page.locator('.rich-editor-content p').first().tap();
   await expect(page.locator('[role=toolbar]')).toBeVisible();
   await expect(microphone).toHaveCount(0);
@@ -60,9 +63,6 @@ test('the note and transcript switch sits under the header and slides away with 
   await transcript.evaluate(element => { element.scrollTop = 300; });
   await expect.poll(top).toBe(52);
   await bar.locator('button:has-text("播放錄音")').tap();
-  // The player is in the page, and the microphone above it.
-  const dock = (await page.locator('.recording-dock').boundingBox())!;
-  const microphone = (await page.locator('button[aria-label="開始錄音"]').boundingBox())!;
-  expect(microphone.y + microphone.height).toBeLessThanOrEqual(dock.y);
+  await expect(page.locator('.recording-dock')).toBeInViewport();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });

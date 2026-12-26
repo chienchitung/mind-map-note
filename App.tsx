@@ -39,7 +39,6 @@ import VoiceNoteStatusPill from './components/VoiceNoteStatusPill';
 // to fetch a deleted hashed chunk just to open the recorder.
 import VoiceNoteModal from './components/VoiceNoteModal';
 import NoteRecording from './components/NoteRecording';
-import { MicIcon } from './components/icons';
 import { useImportQueue, type ImportQueue } from './hooks/useImportQueue';
 import { useWakeLock } from './hooks/useWakeLock';
 import { isTranscriptFile, parseTranscript, readTranscriptFile, type ImportedTranscript } from './utils/transcriptFile';
@@ -1018,8 +1017,12 @@ const App: React.FC<{ signedInUser: CloudUser; busyRef: React.RefObject<boolean>
     if (!isVoiceNoteBusy && !apiKey) askForKey(t('app.voiceNoteMissingKeys'));
     else setIsVoiceNoteModalOpen(true);
   };
+  const handleOpenImport = () => {
+    if (!isVoiceNoteBusy) voiceNotePipeline.actions.setInputMode('upload');
+    handleOpenVoiceNote();
+  };
 
-  // The microphone on the phone screen: records at once, and shows the
+  // The microphone in the phone header: records at once, and shows the
   // window when it has started (the browser may ask for permission first).
   const isQuickRecordingRef = useRef(false);
   const showsWhenRecordingRef = useRef(false);
@@ -1310,7 +1313,8 @@ const App: React.FC<{ signedInUser: CloudUser; busyRef: React.RefObject<boolean>
       onFindInNote={() => { setIsTranscriptOpen(false); editorRef.current?.openFind(); }}
       onShowVersionHistory={() => setIsVersionHistoryOpen(true)}
       onCopyNote={handleCopyNote}
-      onOpenVoiceNote={handleOpenVoiceNote}
+      onRecord={handleQuickRecord}
+      onImportRecordings={handleOpenImport}
       onExportMarkdown={handleExportMarkdown}
       onExportPDF={handleExportPDF}
       onExportMindMapImage={handleExportMindMapImage}
@@ -1616,16 +1620,6 @@ const App: React.FC<{ signedInUser: CloudUser; busyRef: React.RefObject<boolean>
           onClick={() => setIsVoiceNoteModalOpen(true)}
           queue={{ isActive: importQueue.isActive, done: importQueue.doneCount, total: importQueue.items.length, unfinished: importQueue.unfinishedCount }}
         />
-      )}
-      {isMobile && !isVoiceNoteBusy && !isEditingNote && viewMode !== ViewMode.MindMap && (
-        <button
-          type="button"
-          onClick={handleQuickRecord}
-          className="record-button fixed right-4 z-20 w-14 h-14 rounded-full bg-accent text-white flex items-center justify-center shadow-apple-lg active:scale-95 transition-transform duration-150 ease-apple"
-          aria-label={t('voiceNote.quickRecord')}
-        >
-          <MicIcon className="w-6 h-6" />
-        </button>
       )}
       {(actionMessage || storageError || cloudSync.mergedCopies > 0 || showDriveReminder) && (
         <div className="toast-stack fixed bottom-4 left-1/2 -translate-x-1/2 z-[60] w-[calc(100%-2rem)] max-w-md flex flex-col gap-2">

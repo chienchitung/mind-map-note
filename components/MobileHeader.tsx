@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { ViewMode, MindMapLayout } from '../types';
 import {
   ChatbotIcon, CheckIcon, CopyIcon, DocumentIcon, EditorIcon, ExportIcon, HistoryIcon, LogicDiagramIcon, MenuIcon,
-  MicIcon, MindMapIcon, MindMapLayoutIcon, MoreIcon, OrganizationalChartIcon, PreviewIcon, RedoIcon, SearchIcon, UndoIcon,
+  MicIcon, MindMapIcon, MindMapLayoutIcon, MoreIcon, OrganizationalChartIcon, PreviewIcon, RedoIcon, SearchIcon, UndoIcon, UploadIcon,
 } from './icons';
 import Spinner from './Spinner';
 import NoteFacts from './NoteFacts';
@@ -37,7 +37,9 @@ interface MobileHeaderProps {
   onFindInNote: () => void;
   onShowVersionHistory: () => void;
   onCopyNote: () => void;
-  onOpenVoiceNote: () => void;
+  // Starts recording at once.
+  onRecord: () => void;
+  onImportRecordings: () => void;
   onExportMarkdown: () => void;
   onExportPDF: () => void;
   onExportMindMapImage: () => void;
@@ -58,7 +60,7 @@ interface MenuItem {
 const MobileHeader: React.FC<MobileHeaderProps> = ({
   title, hasNote, isEditing, isHidden, viewMode, onViewChange, mindMapLayout, onLayoutChange, editorMode, onEditorModeChange,
   markdown, createdAt, updatedAt, onToggleSidebar, onOpenSearch, onUndo, onRedo, canUndo, canRedo, onToggleAIPanel, isAILoading,
-  onFindInNote, onShowVersionHistory, onCopyNote, onOpenVoiceNote, onExportMarkdown, onExportPDF, onExportMindMapImage, account,
+  onFindInNote, onShowVersionHistory, onCopyNote, onRecord, onImportRecordings, onExportMarkdown, onExportPDF, onExportMindMapImage, account,
 }) => {
   const { t } = useTranslation();
   const [isMenuOpen, setIsMenuOpen] = useState(false);
@@ -85,7 +87,7 @@ const MobileHeader: React.FC<MobileHeaderProps> = ({
     ] : [],
     [
       { key: 'ai', label: t('header.aiPartner'), Icon: ChatbotIcon, onClick: onToggleAIPanel, disabled: !hasNote || isAILoading },
-      { key: 'voice', label: t('header.voiceNote'), Icon: MicIcon, onClick: onOpenVoiceNote },
+      { key: 'import', label: t('header.importRecordings'), Icon: UploadIcon, onClick: onImportRecordings },
     ],
     [
       ...(viewMode === ViewMode.Editor ? [{ key: 'find', label: t('findReplace.title'), Icon: SearchIcon, onClick: onFindInNote, disabled: !hasNote }] : []),
@@ -133,6 +135,9 @@ const MobileHeader: React.FC<MobileHeaderProps> = ({
         <>
           <button onClick={onOpenSearch} className={iconButtonClass} aria-label={t('header.searchNotes')}>
             <SearchIcon className="w-5 h-5" />
+          </button>
+          <button onClick={onRecord} className={iconButtonClass} aria-label={t('voiceNote.quickRecord')}>
+            <MicIcon className="w-5 h-5" />
           </button>
           <div ref={menuRef} className="relative">
             <button

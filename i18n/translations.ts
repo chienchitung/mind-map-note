@@ -378,6 +378,8 @@ const zh = {
   'gate.clearAndContinue': "清除並繼續",
 
   // --- the home page (components/HomePage.tsx) ---
+  'home.whyTitle': "錄了音，通常不會再聽",
+  'home.whyBody': "一堂課兩小時，考前很難從頭聽完。MindMapNote 先幫你把內容整理好，你可以直接看重點，需要時再回去聽那一段。",
   'home.demoRecord': "錄音",
   'home.altRecord': "錄音畫面：正在錄製，按一下就停止並生成筆記",
   'home.navCompare': "跟其他工具比",
@@ -392,9 +394,9 @@ const zh = {
   'home.vsTranscriptsThem': "給你一大篇逐字稿，重點還是要自己找。",
   'home.vsTranscriptsHere': "先整理成分好標題的筆記，再用心智圖看這堂課到底講了哪幾件事。",
   // Two halves: a narrow screen breaks the line between them.
-  'home.title1': "上完課、開完會，",
-  'home.title2': "重點一張圖看完",
-  'home.intro': "錄了音，通常沒時間再從頭聽一次。丟進 MindMapNote，它會整理成筆記，再排成心智圖。自己打的筆記也可以。",
+  'home.title1': "把錄音",
+  'home.title2': "整理成心智圖",
+  'home.intro': "上課、開會的錄音丟進來，MindMapNote 會先寫成筆記，再畫成心智圖。沒聽懂的地方，點逐字稿就能重聽。自己打的筆記也可以。",
   'home.start': "免費註冊",
   'home.navLabel': "頁面導覽",
   'home.navFeatures': "功能",
@@ -1091,6 +1093,8 @@ const en: Record<TranslationKey, string> = {
   'gate.clearAndContinue': "Clear and continue",
 
   // --- the home page (components/HomePage.tsx) ---
+  'home.whyTitle': "Recordings rarely get played again",
+  'home.whyBody': "A two-hour lecture is hard to replay before an exam. MindMapNote sorts out the content first, so you can read the main points and go back to the recording only where you need it.",
   'home.demoRecord': "Recording",
   'home.altRecord': "Recording in progress, with one button to stop and write the note",
   'home.navCompare': "Compare",
@@ -1104,9 +1108,9 @@ const en: Record<TranslationKey, string> = {
   'home.vsTranscriptsTitle': "Transcription tools",
   'home.vsTranscriptsThem': "You get a long transcript and still have to find the point yourself.",
   'home.vsTranscriptsHere': "You get a note with headings first, then a map that shows what the lecture actually covered.",
-  'home.title1': "Your lectures and meetings, ",
-  'home.title2': "on one map",
-  'home.intro': "You recorded it, but who has time to listen again? Drop it into MindMapNote and get a written note, laid out as a mind map. Notes you type work too.",
+  'home.title1': "Turn recordings ",
+  'home.title2': "into mind maps",
+  'home.intro': "Drop in a recording of a lecture or meeting. MindMapNote writes it up as a note, then draws the mind map. If you missed something, click the transcript to hear it again. Notes you type work too.",
   'home.start': "Sign up free",
   'home.navLabel': "Page",
   'home.navFeatures': "Features",

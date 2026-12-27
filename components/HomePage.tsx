@@ -248,6 +248,11 @@ const HomePage: React.FC = () => {
                     <RecordingToMap />
                 </section>
 
+                <section className="home-width pt-24 sm:pt-32 text-center">
+                    <h2 className="home-h2"><Phrases text={t('home.whyTitle')} /></h2>
+                    <p className="mt-5 mx-auto max-w-[38rem] text-base sm:text-lg text-text-secondary leading-relaxed [text-wrap:pretty]">{t('home.whyBody')}</p>
+                </section>
+
                 <section id="features" className="home-width scroll-mt-16 pt-24 sm:pt-32 flex flex-col gap-24 sm:gap-32">
                     <Feature title={t('home.voiceTitle')} body={t('home.voiceBody')} points={[t('home.voicePoint1'), t('home.voicePoint2'), t('home.voicePoint3')]}>
                         <Screens names={['voice-1', 'voice-2', 'voice']} alt={t('home.altVoice')} />

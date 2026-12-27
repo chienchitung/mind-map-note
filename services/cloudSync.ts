@@ -137,7 +137,8 @@ export const signInWithGoogle = async (): Promise<void> => {
     const client = await getClient();
     setSignedInFlag(true);
     const callbackURL = window.location.origin + window.location.pathname;
-    await client.auth.signIn.social({ provider: 'google', callbackURL, errorCallbackURL: callbackURL });
+    const { error } = await client.auth.signIn.social({ provider: 'google', callbackURL, errorCallbackURL: callbackURL });
+    if (error) throw error;
 };
 
 // Whether signing in failed only because the address isn't confirmed yet.

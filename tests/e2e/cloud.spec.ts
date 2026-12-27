@@ -486,3 +486,41 @@ test('an API key follows the account, and is never in the database as typed', as
   await dialog.getByRole('button', { name: '清除金鑰' }).first().click();
   await expect.poll(stored).toBe('""');
 });
+
+test('signing in: only the button pressed shows it is working', async ({ browser }) => {
+  const cloud = new FakeCloud();
+  const page = await device(browser, cloud);
+  const google = page.locator('button:has-text("Google")');
+  const submit = signInForm(page).locator('button[type=submit]');
+  // Answers only when let go, and then with a refusal.
+  const hold = async (path: string) => {
+    let release = () => {};
+    const released = new Promise<void>(resolve => { release = resolve; });
+    await page.route(`**/${path}`, async route => {
+      await released;
+      await route.fulfill({ status: 500, contentType: 'application/json', body: '{"message":"no"}' });
+    });
+    return () => release();
+  };
+
+  const releaseGoogle = await hold('sign-in/social');
+  await google.click();
+  await expect(google).toHaveText('正在前往 Google…');
+  await expect(google.locator('.animate-spin')).toBeVisible();
+  await expect(submit.locator('.animate-spin')).toHaveCount(0);
+  await expect(submit).toBeDisabled();
+  releaseGoogle();
+  await expect(google).toHaveText('使用 Google 帳號繼續');
+  await expect(page.locator('[role=alert]')).toBeVisible();
+
+  const releaseEmail = await hold('sign-in/email');
+  await page.locator('input[type=email]').fill(EMAIL);
+  await page.locator('input[type=password]').fill('password-1');
+  await submit.click();
+  await expect(submit.locator('.animate-spin')).toBeVisible();
+  await expect(google.locator('.animate-spin')).toHaveCount(0);
+  await expect(google).toBeDisabled();
+  releaseEmail();
+  await expect(submit).toBeEnabled();
+  errors.length = 0; // The refusals above, as logged by the browser.
+});

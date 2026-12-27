@@ -492,7 +492,8 @@ const Node: React.FC<{
               setName(next);
               requestAnimationFrame(() => input.setSelectionRange(start + clean.length, start + clean.length));
             }}
-            className="bg-primary border border-accent rounded-md px-1.5 py-0.5 w-full text-text-main"
+            // No taller than the name it replaces, so the rows below stay put.
+            className="-my-[3px] bg-primary border border-accent rounded-md px-1.5 py-0.5 w-full text-text-main"
           />
         ) : (
           <span className={`flex-grow min-w-0 cursor-pointer ${isMobile ? 'line-clamp-2 break-words text-[15px] leading-[1.3]' : 'truncate text-[13px]'} ${isActive ? '' : closedContents?.hasActive ? 'text-accent font-medium' : 'text-text-main/90'}`}>{node.name}</span>
@@ -508,7 +509,7 @@ const Node: React.FC<{
           </span>
         )}
         {isHovering && !isRenaming && (
-          <div className="flex-shrink-0 ml-auto flex items-center gap-0.5">
+          <div className="-my-1 flex-shrink-0 ml-auto flex items-center gap-0.5">
             <button onClick={(e) => { e.stopPropagation(); setRenamingNodeId(node.id); }} title={t('fileExplorer.rename')} aria-label={t('fileExplorer.rename')} className={`p-1 rounded-full transition-colors duration-150 ease-apple ${isActive ? 'hover:bg-white/20' : 'hover:bg-border-color/60'}`}><PencilIcon className="w-3.5 h-3.5" /></button>
             {node.parentId !== null && <button onClick={(e) => { e.stopPropagation(); if(confirm(t('fileExplorer.deleteConfirm', { name: node.name }))) onDeleteNode(node.id); }} title={t('common.delete')} aria-label={t('common.delete')} className={`p-1 rounded-full transition-colors duration-150 ease-apple ${isActive ? 'hover:bg-white/20' : 'hover:bg-border-color/60'}`}><TrashIcon className="w-3.5 h-3.5" /></button>}
           </div>

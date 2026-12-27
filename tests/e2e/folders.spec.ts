@@ -20,7 +20,7 @@ const setup = async (page: Page) => {
   await expect(page.getByText('已成功匯入備份')).toBeVisible();
   if (await page.locator('[aria-labelledby="account-title"]').isVisible()) await page.keyboard.press('Escape');
   await page.waitForTimeout(1200);
-  await page.evaluate(() => { localStorage.removeItem('mind-map-expanded-folders'); localStorage.setItem('mind-map-last-active-note-id', '"報告"'); });
+  await page.evaluate(() => { localStorage.removeItem('mind-map-expanded-folders'); sessionStorage.setItem('mind-map-tab-note-id', '報告'); });
   await page.reload();
   await expect(noteRow(page, '食譜')).toBeVisible();
 };

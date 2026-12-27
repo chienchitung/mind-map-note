@@ -3,7 +3,7 @@ import { flushSync } from 'react-dom';
 import { ViewMode, MindMapLayout, FileSystemTree, NotesContent, Images } from './types';
 import { getVoiceRecordingSummaries, VoiceRecordingSummary } from './services/voiceRecordingStorage';
 import { CloudUser, listCloudTranscripts, signOut as cloudSignOut } from './services/cloudSync';
-import { clearDeviceData, isSavingStopped, leaveToSignIn } from './services/localData';
+import { clearDeviceData, isSavingStopped, leaveToSignIn, onDeviceCleared } from './services/localData';
 import { useHistory } from './hooks/useHistory';
 import { useFileSystem } from './hooks/useFileSystem';
 import useLocalStorage from './hooks/useLocalStorage';
@@ -104,6 +104,19 @@ const transcriptsSaved = async (recordings: VoiceRecordingSummary[]): Promise<bo
   }
 };
 
+// The note open in this tab, for when it's reloaded.
+const TAB_NOTE_KEY = 'mind-map-tab-note-id';
+const readTabNote = (): string | null => {
+  try { return sessionStorage.getItem(TAB_NOTE_KEY); } catch { return null; }
+};
+const writeTabNote = (id: string | null) => {
+  try {
+    if (id && !isSavingStopped()) sessionStorage.setItem(TAB_NOTE_KEY, id);
+    else sessionStorage.removeItem(TAB_NOTE_KEY);
+  } catch { /* not essential */ }
+};
+onDeviceCleared(() => writeTabNote(null));
+
 const App: React.FC<{ signedInUser: CloudUser; busyRef: React.RefObject<boolean> }> = ({ signedInUser, busyRef }) => {
   const { t, language } = useTranslation();
   const { tree, notes, images, externalChange, createNode, updateNote, saveNoteImmediately, renameNode, deleteNode, restoreNode, permanentlyDeleteNode, moveNode, addImage, restoreFromBackup, storageError, dismissStorageError } = useFileSystem();
@@ -123,16 +136,15 @@ const App: React.FC<{ signedInUser: CloudUser; busyRef: React.RefObject<boolean>
       return null;
   };
 
-  // The last-opened note is remembered across reloads (and validated against
-  // the current tree, in case it was since deleted or storage was cleared).
+  // The open note is remembered by each tab for its own reloads; a new tab
+  // starts from the one opened last anywhere. Either may since be deleted.
   const [persistedActiveNoteId, setPersistedActiveNoteId] = useLocalStorage<string | null>('mind-map-last-active-note-id', null);
 
   const [activeNoteId, setActiveNoteIdState] = useState<string | null>(() => {
-    if (persistedActiveNoteId && tree[persistedActiveNoteId]?.type === 'file') {
-      return persistedActiveNoteId;
-    }
-    return findFirstFile();
+    const remembered = [readTabNote(), persistedActiveNoteId].find(id => id && tree[id]?.type === 'file' && !tree[id].deletedAt);
+    return remembered ?? findFirstFile();
   });
+  useEffect(() => writeTabNote(activeNoteId), [activeNoteId]);
 
   const setActiveNoteId = useCallback((id: string | null) => {
     setActiveNoteIdState(id);
@@ -1070,16 +1082,6 @@ const App: React.FC<{ signedInUser: CloudUser; busyRef: React.RefObject<boolean>
     if (isMobile) setIsMobileSidebarOpen(false);
   }, [setActiveNoteId, isMobile]);
 
-  // Clicking the header logo acts as a "home" action — jumps back to the
-  // same first note findFirstFile() already falls back to elsewhere (e.g.
-  // when the active note is deleted), so "first note" has one consistent
-  // meaning across the app.
-  const handleLogoClick = useCallback(() => {
-    const firstFileId = findFirstFile();
-    if (firstFileId) handleSelectNote(firstFileId);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [handleSelectNote, tree]);
-
   const handleSearchResultClick = (noteId: string) => setActiveNoteId(noteId);
 
   // Shared by the initial open (when no session exists yet), the panel's
@@ -1379,7 +1381,6 @@ const App: React.FC<{ signedInUser: CloudUser; busyRef: React.RefObject<boolean>
         cloudUser={cloudSync.user}
         onSignOut={() => { void handleSignOut(); }}
         onToggleSidebar={toggleSidebar}
-        onLogoClick={handleLogoClick}
       />
       )}
       <div className="flex-grow flex overflow-hidden relative">

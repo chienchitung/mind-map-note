@@ -43,3 +43,17 @@ test('the right-click menu opens at the pointer, and always fits on screen', asy
   await page.mouse.wheel(0, -200);
   await expect(menu(page)).toHaveCount(0);
 });
+
+test('pointing at a note or renaming it moves no other note', async ({ page }) => {
+  await openApp(page);
+  await importNotes(page, Object.fromEntries(names.slice(0, 10).map(name => [name, '# x'])));
+  await page.mouse.move(900, 500);
+  const tops = () => page.locator('[data-node-row]').evaluateAll(rows => rows.map(row => row.getBoundingClientRect().top));
+  const before = await tops();
+  await row(page, '筆記 03').hover();
+  await expect(row(page, '筆記 03').getByRole('button')).toHaveCount(2);
+  expect(await tops()).toEqual(before);
+  await row(page, '筆記 03').getByRole('button').first().click();
+  await expect(page.locator('[draggable=true] input')).toBeFocused();
+  expect(await tops()).toEqual(before);
+});

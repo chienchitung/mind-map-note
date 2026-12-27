@@ -7,7 +7,7 @@ const openSettings = async (page: import('@playwright/test').Page) => {
 
 test('appearance follows the device until one is picked', async ({ page }) => {
   await page.emulateMedia({ colorScheme: 'dark' });
-  await page.goto('/');
+  await page.goto('/#signin');
   await expect(signInForm(page)).toBeVisible();
   await expect(page.locator('body')).toHaveClass(/dark/);
   await openApp(page);
@@ -32,7 +32,7 @@ test.describe('on a device that is not in Chinese', () => {
   test.use({ locale: 'en-US', colorScheme: 'dark' });
 
   test('the app and the policy pages are in English, and dark', async ({ page }) => {
-    await page.goto('/');
+    await page.goto('/#signin');
     await expect(page.locator('main a:text-is("Terms of service")')).toBeVisible();
     await expect(page.locator('html')).toHaveAttribute('lang', 'en');
     await page.locator('main a:text-is("Privacy policy")').click();
@@ -45,7 +45,7 @@ test.describe('on a device that is not in Chinese', () => {
     await page.addInitScript(() => localStorage.setItem('mind-map-language', '"zh"'));
     await page.goto('/privacy.html');
     await expect(page.locator('h1:visible')).toHaveText('MindMapNote 隱私權政策');
-    await page.goto('/');
+    await page.goto('/#signin');
     await expect(page.locator('main a:text-is("服務條款")')).toBeVisible();
   });
 });

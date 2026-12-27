@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import App from '../App';
+import HomePage from './HomePage';
 import { LogoIcon } from './icons';
 import SignInForm from './SignInForm';
 import Spinner from './Spinner';
@@ -27,6 +28,14 @@ const initialState = (): GateState => {
     return hasSignedInBefore() ? { step: 'checking' } : { step: 'form' };
 };
 
+type SignedOutView = 'home' | 'sign-in' | 'sign-up';
+const viewFromAddress = (): SignedOutView =>
+    window.location.hash === '#signin' ? 'sign-in' : window.location.hash === '#signup' ? 'sign-up' : 'home';
+// Installed as an app, it opens at the sign-in form: whoever installed it
+// knows what it is.
+const isInstalled = () => window.matchMedia('(display-mode: standalone)').matches;
+const leaveAddress = () => window.location.pathname + window.location.search;
+
 const primaryButton = 'w-full px-4 py-2.5 text-sm font-medium rounded-xl bg-accent text-white hover:opacity-90 disabled:opacity-50';
 const secondaryButton = 'w-full px-4 py-2.5 text-sm font-medium rounded-xl bg-secondary text-text-main hover:bg-border-color/60 disabled:opacity-50';
 
@@ -38,6 +47,17 @@ const AuthGate: React.FC = () => {
     const { theme } = useTheme();
     const [state, setState] = useState<GateState>(initialState);
     const [notice] = useState<SignInNotice | null>(takeSignInNotice);
+    const [view, setView] = useState<SignedOutView>(() => {
+        const asked = viewFromAddress();
+        return asked === 'home' && (notice || isInstalled()) ? 'sign-in' : asked;
+    });
+    useEffect(() => {
+        const handleHashChange = () => setView(viewFromAddress());
+        window.addEventListener('hashchange', handleHashChange);
+        return () => window.removeEventListener('hashchange', handleHashChange);
+    }, []);
+    const isHome = state.step === 'form' && view === 'home';
+    useEffect(() => { if (state.step === 'form' && view !== 'home') window.scrollTo(0, 0); }, [state.step, view]);
     const [busy, setBusy] = useState(false);
     const [failed, setFailed] = useState(false);
     const appBusyRef = useRef(false);
@@ -53,6 +73,7 @@ const AuthGate: React.FC = () => {
             return;
         }
         writeDeviceUser(user);
+        if (window.location.hash) window.history.replaceState(null, '', leaveAddress());
         setState({ step: 'app', user });
     }, []);
 
@@ -90,6 +111,14 @@ const AuthGate: React.FC = () => {
     }, [state.step, theme]);
 
     if (state.step === 'app') return <App signedInUser={state.user} busyRef={appBusyRef} />;
+    if (isHome) return <HomePage />;
+
+    const goHome = (event: React.MouseEvent) => {
+        event.preventDefault();
+        window.history.pushState(null, '', leaveAddress());
+        setView('home');
+        window.scrollTo(0, 0);
+    };
 
     const replaceOtherAccount = async (user: CloudUser) => {
         setBusy(true);
@@ -144,13 +173,14 @@ const AuthGate: React.FC = () => {
                     <>
                         {notice && <p className="text-sm text-text-main text-center px-4 py-2.5 rounded-xl bg-secondary" role="status">{t(`gate.${notice}`)}</p>}
                         {!notice && hasUnownedNotes() && <p className="text-sm text-text-main text-center px-4 py-2.5 rounded-xl bg-secondary">{t('gate.existingNotes')}</p>}
-                        <SignInForm onSignedIn={enter} />
+                        <SignInForm key={view} initialMode={view === 'sign-up' ? 'sign-up' : 'sign-in'} onSignedIn={enter} />
                         <p className="text-xs text-text-secondary text-center leading-relaxed">
                             {t('gate.agree')}<br />
                             <a href="/terms.html" className="underline hover:text-text-main">{t('gate.terms')}</a>
                             {' · '}
                             <a href="/privacy.html" className="underline hover:text-text-main">{t('gate.privacy')}</a>
                         </p>
+                        <a href="/" onClick={goHome} className="self-center py-1 text-sm text-accent hover:underline">{t('home.backHome')}</a>
                     </>
                 )}
                 {state.step === 'other-account' && (

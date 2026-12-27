@@ -53,7 +53,7 @@ const title = (page: Page) => page.evaluate(() => document.querySelector('title'
 test('the sign-in page: moves to a new version when opened, not while in use', async ({ page }) => {
   const { url, deploy, close } = await site();
   try {
-    await open(page, url);
+    await open(page, `${url}#signin`);
     const email = page.locator('main input[type=email]');
     await email.fill('half@example.com');
     deploy();
@@ -134,10 +134,10 @@ test('the app: another tab holds a new version back only while on screen', async
 test('a device stuck on a version from before moves on, whatever other tabs are open', async ({ page, context }) => {
   const { url, deploy, close } = await site({ before: true });
   try {
-    await open(page, url);
+    await open(page, `${url}#signin`);
     expect(await page.evaluate(() => caches.has('mind-map-updates-itself'))).toBe(false);
     const other = await context.newPage();
-    await other.goto(url);
+    await other.goto(`${url}#signin`);
     await expect(other).toHaveTitle(OLD);
     // In use, so neither tab would let the new version in by itself.
     for (const tab of [page, other]) await tab.locator('main input[type=email]').fill('half@example.com');

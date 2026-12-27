@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useTranslation } from '../contexts/LanguageContext';
+import { XIcon } from './icons';
 
 const SKIP_SECONDS = 15;
 const SPEEDS = [1, 1.25, 1.5, 2, 0.75];
@@ -11,17 +12,29 @@ const formatTime = (seconds: number, withHours: boolean): string => {
   return withHours ? `${Math.floor(minutes / 60)}:${two(minutes % 60)}:${two(total % 60)}` : `${minutes}:${two(total % 60)}`;
 };
 
+const SkipIcon: React.FC<{ forward?: boolean }> = ({ forward }) => (
+  <svg viewBox="0 0 24 24" className="w-6 h-6" fill="none" stroke="currentColor" strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <path d="M12 4.8a8 8 0 1 1-7.6 5.5M14.6 2.2 12 4.8l2.6 2.6" transform={forward ? 'matrix(-1 0 0 1 24 0)' : undefined} />
+    <text x="12" y="15.4" textAnchor="middle" fontSize="7.2" fontWeight="600" fill="currentColor" stroke="none">{SKIP_SECONDS}</text>
+  </svg>
+);
+
 // The browser's own controls squeeze the timeline to a dot in a narrow side
-// bar; here it has a row to itself.
+// bar. Laid out by .audio-player in index.css: the timeline above the buttons
+// with play in the middle, or all in one row at the foot of a wide window.
 const AudioPlayer: React.FC<{
   src: string;
   // Jumps there and plays; a new object asks again.
   seekTo?: { seconds: number } | null;
-}> = ({ src, seekTo }) => {
+  // Must keep its identity between renders.
+  onTimeChange?: (seconds: number) => void;
+  onClose?: () => void;
+}> = ({ src, seekTo, onTimeChange, onClose }) => {
   const { t } = useTranslation();
   const audioRef = useRef<HTMLAudioElement>(null);
   const [duration, setDuration] = useState(0);
   const [time, setTime] = useState(0);
+  useEffect(() => { onTimeChange?.(time); }, [time, onTimeChange]);
   const [isPlaying, setIsPlaying] = useState(false);
   const [speed, setSpeed] = useState(1);
   const [failed, setFailed] = useState(false);
@@ -73,9 +86,14 @@ const AudioPlayer: React.FC<{
   };
 
   const withHours = duration >= 3600;
-  const skipClass = 'h-9 px-2 rounded-full text-xs font-medium tabular-nums text-text-main hover:bg-border-color/60 disabled:opacity-40';
+  const buttonClass = 'w-11 h-11 md:w-9 md:h-9 rounded-full flex items-center justify-center text-text-main hover:bg-border-color/60 active:scale-95 transition-transform duration-150 ease-apple disabled:opacity-40';
+  const closeButton = onClose && (
+    <button type="button" className={`${buttonClass} !text-text-secondary [grid-area:close]`} onClick={onClose} aria-label={t('noteRecording.closePlayer')} title={t('noteRecording.closePlayer')}>
+      <XIcon className="w-4 h-4" />
+    </button>
+  );
   return (
-    <div className="mb-2" role="group" aria-label={t('player.label')}>
+    <div role="group" aria-label={t('player.label')}>
       <audio
         ref={audioRef}
         src={src}
@@ -91,9 +109,20 @@ const AudioPlayer: React.FC<{
         onError={() => setFailed(true)}
       />
       {failed ? (
-        <p className="text-xs text-amber-600 dark:text-amber-400" role="alert">{t('player.failed')}</p>
+        <div className="flex items-center justify-between gap-2 py-1">
+          <p className="text-xs text-amber-600 dark:text-amber-400" role="alert">{t('player.failed')}</p>
+          {closeButton}
+        </div>
       ) : (
-        <>
+        <div className="audio-player">
+          <button type="button" className={`${buttonClass} [grid-area:back]`} disabled={!duration} onClick={() => seek(time - SKIP_SECONDS)} aria-label={t('player.back')} title={t('player.back')}><SkipIcon /></button>
+          <button type="button" className="w-12 h-12 md:w-9 md:h-9 rounded-full bg-accent text-white flex items-center justify-center hover:opacity-90 active:scale-95 transition-transform duration-150 ease-apple [grid-area:play]" onClick={toggle} aria-label={isPlaying ? t('player.pause') : t('voiceRecordings.play')}>
+            <svg viewBox="0 0 24 24" className="w-5 h-5 md:w-4 md:h-4" fill="currentColor" aria-hidden="true">
+              {isPlaying ? <path d="M6 5h4v14H6zM14 5h4v14h-4z" /> : <path d="M8 5v14l11-7z" />}
+            </svg>
+          </button>
+          <button type="button" className={`${buttonClass} [grid-area:forward]`} disabled={!duration} onClick={() => seek(time + SKIP_SECONDS)} aria-label={t('player.forward')} title={t('player.forward')}><SkipIcon forward /></button>
+          <span className="audio-player-time justify-self-start [grid-area:now]">{formatTime(time, withHours)}</span>
           <input
             type="range"
             min={0}
@@ -104,23 +133,12 @@ const AudioPlayer: React.FC<{
             onChange={event => seek(Number(event.target.value))}
             aria-label={t('player.position')}
             aria-valuetext={formatTime(time, withHours)}
-            className="block w-full h-8 m-0 cursor-pointer accent-accent"
+            className="block w-full h-7 m-0 cursor-pointer accent-accent [grid-area:slider]"
           />
-          <div className="flex justify-between text-xs tabular-nums">
-            <span>{formatTime(time, withHours)}</span>
-            <span>{formatTime(duration, withHours)}</span>
-          </div>
-          <div className="flex items-center justify-center gap-1.5">
-            <button type="button" className={skipClass} disabled={!duration} onClick={() => seek(time - SKIP_SECONDS)} aria-label={t('player.back')} title={t('player.back')}>−15</button>
-            <button type="button" className="w-9 h-9 rounded-full bg-accent text-white flex items-center justify-center hover:opacity-90" onClick={toggle} aria-label={isPlaying ? t('player.pause') : t('voiceRecordings.play')}>
-              <svg viewBox="0 0 24 24" className="w-4 h-4" fill="currentColor" aria-hidden="true">
-                {isPlaying ? <path d="M6 5h4v14H6zM14 5h4v14h-4z" /> : <path d="M8 5v14l11-7z" />}
-              </svg>
-            </button>
-            <button type="button" className={skipClass} disabled={!duration} onClick={() => seek(time + SKIP_SECONDS)} aria-label={t('player.forward')} title={t('player.forward')}>+15</button>
-            <button type="button" className={`${skipClass} min-w-[3.25rem]`} onClick={changeSpeed} aria-label={t('player.speed', { speed: String(speed) })} title={t('player.speed', { speed: String(speed) })}>{speed}×</button>
-          </div>
-        </>
+          <span className="audio-player-time justify-self-end [grid-area:total]">{formatTime(duration, withHours)}</span>
+          <button type="button" className={`${buttonClass} text-[13px] font-medium tabular-nums [grid-area:speed]`} onClick={changeSpeed} aria-label={t('player.speed', { speed: String(speed) })} title={t('player.speed', { speed: String(speed) })}>{speed}×</button>
+          {closeButton}
+        </div>
       )}
     </div>
   );

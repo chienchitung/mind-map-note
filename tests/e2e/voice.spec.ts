@@ -146,3 +146,32 @@ test('note and transcript side by side: switch, play, jump to a time', async ({ 
   await openNote(page, '其他');
   await expect(page.locator('main audio')).toHaveCount(0);
 });
+
+test('the transcript follows the recording until the reader scrolls away', async ({ page }) => {
+  await openApp(page);
+  await importNotes(page, { 長會議: '# 長會議\n\n- 重點' });
+  const lines = Array.from({ length: 120 }, (_unused, i) => `[${String(Math.floor(i / 60)).padStart(2, '0')}:${String(i % 60).padStart(2, '0')}] 第 ${i} 句`);
+  await addRecording(page, 'note1', lines.join('\n'), wav(120));
+  await appReady(page);
+  await keepInBrowser(page);
+  await openNote(page, '長會議');
+  await page.locator('main [role=tablist] button:text-is("逐字稿")').click();
+  const current = page.locator('[data-transcript] [aria-current]');
+  await expect(current).toHaveCount(0);
+  await page.locator('main button:has-text("播放錄音")').click();
+  await expect(current).toContainText('第 2 句');
+  // Far down, out of view until it follows.
+  await page.locator('input[aria-label="播放位置"]').fill('90');
+  await expect(current).toContainText('第 91 句');
+  await expect(current).toBeInViewport();
+  // Reading elsewhere is left alone, until asked.
+  await page.locator('[data-transcript]').hover();
+  await page.mouse.wheel(0, -3000);
+  const back = page.locator('button:text-is("回到播放位置")');
+  await expect(back).toBeVisible();
+  await page.waitForTimeout(1500);
+  await expect(current).not.toBeInViewport();
+  await back.click();
+  await expect(current).toBeInViewport();
+  await expect(back).toHaveCount(0);
+});

@@ -23,7 +23,7 @@ const device = async (browser: Browser, cloud: FakeCloud, before: Record<string,
     await page.goto('/seed');
     await page.evaluate(items => Object.entries(items).forEach(([key, value]) => localStorage.setItem(key, value)), before);
   }
-  await page.goto('/');
+  await page.goto('/#signin');
   return page;
 };
 const signedInDevice = async (browser: Browser, cloud: FakeCloud) => {
@@ -102,7 +102,7 @@ test('automatic backup, reload, sign out clears this device, sign in brings it b
   expect(cloudNotes(cloud)).toContain('最後一刻');
   await expect(signInForm(otherTab)).toBeVisible();
   await page.reload();
-  await expect(signInForm(page)).toBeVisible();
+  await expect(page.locator('.home')).toBeVisible();
   const left = await leftBehind(page);
   for (const text of ['最後一刻', '第一點', EMAIL, 'secret-key', 'mind-map-cloud']) expect(left.text).not.toContain(text);
   expect(left.databases).toEqual([]);

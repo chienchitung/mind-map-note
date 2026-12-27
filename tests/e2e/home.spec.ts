@@ -1,0 +1,55 @@
+import { test, expect, signInForm, signUp, appReady } from './helpers';
+
+test('the home page says what this is and leads to signing in', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.locator('h1')).toContainText('重點一張圖看完');
+  await expect(signInForm(page)).toHaveCount(0);
+
+  await page.locator('header a[href="#signin"]').click();
+  await expect(signInForm(page).locator('button[type=submit]')).toHaveText('登入');
+  await page.goBack();
+  await expect(page.locator('h1')).toContainText('重點一張圖看完');
+
+  await page.locator('main a:text-is("免費註冊")').click();
+  await expect(signInForm(page).locator('button[type=submit]')).toHaveText('註冊');
+  await page.locator('a:text-is("回到首頁")').click();
+  await expect(page.locator('h1')).toContainText('重點一張圖看完');
+  expect(new URL(page.url()).hash).toBe('');
+});
+
+test('someone signed in goes straight to their notes', async ({ page }) => {
+  await page.goto('/#signup');
+  await expect(signInForm(page)).toBeVisible();
+  await signUp(page);
+  await appReady(page);
+  expect(new URL(page.url()).hash).toBe('');
+  await page.reload();
+  await appReady(page);
+  await expect(page.locator('.home')).toHaveCount(0);
+});
+
+test('the example goes from recording to mind map, and stays where the reader puts it', async ({ page }) => {
+  await page.goto('/');
+  const demo = page.locator('[role=group][aria-label="從錄音到心智圖"]');
+  for (const step of ['錄音', '筆記', '心智圖']) await expect(demo.locator('[aria-pressed=true]')).toHaveText(step);
+  await demo.locator('button:text-is("筆記")').click();
+  await page.waitForTimeout(4500);
+  await expect(demo.locator('[aria-pressed=true]')).toHaveText('筆記');
+});
+
+for (const [name, width] of [['phone', 360], ['computer', 1400]] as const) {
+  test(`the home page fits a ${name}, with every picture, in both languages`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 800 });
+    await page.goto('/');
+    for (const other of ['EN', '中文']) {
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+      await expect.poll(() => page.evaluate(async () => {
+        const images = [...document.querySelectorAll('img')];
+        images.forEach(image => { image.loading = 'eager'; });
+        return images.length > 5 && images.every(image => image.complete && image.naturalWidth > 0);
+      })).toBe(true);
+      await page.locator('header button', { hasText: other }).click();
+    }
+    await expect(page.locator('html')).toHaveAttribute('lang', 'zh-Hant');
+  });
+}

@@ -5,6 +5,7 @@ const PORT = 4173;
 // Runs against a production build, so what's tested is what gets deployed.
 export default defineConfig({
   testDir: './tests',
+  testIgnore: 'screenshots/**',
   fullyParallel: true,
   workers: process.env.CI ? 2 : 4,
   forbidOnly: Boolean(process.env.CI),

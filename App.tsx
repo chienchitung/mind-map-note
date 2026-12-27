@@ -140,9 +140,9 @@ const App: React.FC<{ signedInUser: CloudUser; busyRef: React.RefObject<boolean>
   // starts from the one opened last anywhere. Either may since be deleted.
   const [persistedActiveNoteId, setPersistedActiveNoteId] = useLocalStorage<string | null>('mind-map-last-active-note-id', null);
 
+  const isOpenable = (id: string | null) => Boolean(id && tree[id]?.type === 'file' && !tree[id].deletedAt);
   const [activeNoteId, setActiveNoteIdState] = useState<string | null>(() => {
-    const remembered = [readTabNote(), persistedActiveNoteId].find(id => id && tree[id]?.type === 'file' && !tree[id].deletedAt);
-    return remembered ?? findFirstFile();
+    return [readTabNote(), persistedActiveNoteId].find(isOpenable) ?? findFirstFile();
   });
   useEffect(() => writeTabNote(activeNoteId), [activeNoteId]);
 
@@ -152,10 +152,11 @@ const App: React.FC<{ signedInUser: CloudUser; busyRef: React.RefObject<boolean>
   }, [setPersistedActiveNoteId]);
 
   // If the active note disappears — deleted from another view, or just
-  // moved to the trash — fall back to another file.
+  // moved to the trash — fall back to another file. First to the one opened
+  // last: a tab opened before another had saved that note only gets it now.
   useEffect(() => {
     if (activeNoteId && (!tree[activeNoteId] || tree[activeNoteId].deletedAt)) {
-      setActiveNoteId(findFirstFile());
+      setActiveNoteId(isOpenable(persistedActiveNoteId) ? persistedActiveNoteId : findFirstFile());
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tree, activeNoteId]);

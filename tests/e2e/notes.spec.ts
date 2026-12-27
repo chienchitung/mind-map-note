@@ -226,6 +226,7 @@ test('notes saved by another tab in quick succession are all kept', async ({ pag
 test('each tab reopens its own note after a reload; the logo leaves it open', async ({ page, context }) => {
   const heading = (tab: Page) => richText(tab).locator('h1');
   await openNote(page, '丙');
+  await page.waitForTimeout(SAVE_DELAY);
   await page.locator('header .wordmark').click();
   await expect(heading(page)).toHaveText('筆記丙');
 
@@ -237,4 +238,27 @@ test('each tab reopens its own note after a reload; the logo leaves it open', as
   await expect(heading(page)).toHaveText('筆記丙');
   await other.reload();
   await expect(heading(other)).toHaveText('筆記乙');
+});
+
+test('a tab opened before the last note was saved still goes to it', async ({ page, context }) => {
+  await openNote(page, '丙');
+  await page.waitForTimeout(SAVE_DELAY);
+  // The new tab first finds storage as it was before the import.
+  const keys = ['mind-map-file-tree', 'mind-map-notes-content'];
+  const saved = await page.evaluate(names => names.map(name => localStorage.getItem(name)!), keys);
+  await context.route('**/blank', route => route.fulfill({ contentType: 'text/html', body: '' }));
+  const storage = await context.newPage();
+  await storage.goto('/blank');
+  await page.close();
+  const write = (values: string[]) => storage.evaluate(([names, all]) => names.forEach((name, i) => localStorage.setItem(name, all[i])), [keys, values]);
+  const node = { id: 'old', name: '舊的', type: 'file', parentId: 'root', childrenIds: [], createdAt: 1, updatedAt: 1 };
+  await write([
+    JSON.stringify({ root: { id: 'root', name: 'root', type: 'folder', parentId: null, childrenIds: ['old'] }, old: node }),
+    JSON.stringify({ old: '# 舊的' }),
+  ]);
+  const other = await context.newPage();
+  await other.goto('/');
+  await expect(richText(other).locator('h1')).toHaveText('舊的');
+  await write(saved);
+  await expect(richText(other).locator('h1')).toHaveText('筆記丙');
 });

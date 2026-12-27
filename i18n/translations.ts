@@ -14,7 +14,6 @@ const zh = {
   // --- header ---
   'header.toggleSidebar': '切換側邊欄',
   'header.sidebar': '側邊欄',
-  'header.logoGoToFirstNote': '回到第一篇筆記',
   'header.searchNotes': '搜尋筆記',
   'header.editorMode': '編輯模式',
   'header.previewMode': '預覽模式',
@@ -649,7 +648,6 @@ const en: Record<TranslationKey, string> = {
   // --- header ---
   'header.toggleSidebar': 'Toggle sidebar',
   'header.sidebar': 'Sidebar',
-  'header.logoGoToFirstNote': 'Go to first note',
   'header.searchNotes': 'Search notes',
   'header.editorMode': 'Editor mode',
   'header.previewMode': 'Preview mode',

@@ -222,3 +222,19 @@ test('notes saved by another tab in quick succession are all kept', async ({ pag
   await expectSaved(page, Object.fromEntries(added.map(name => [name, name])));
   await expect(page.locator('[data-node-row]', { hasText: 'other' })).toHaveCount(added.length);
 });
+
+test('each tab reopens its own note after a reload; the logo leaves it open', async ({ page, context }) => {
+  const heading = (tab: Page) => richText(tab).locator('h1');
+  await openNote(page, '丙');
+  await page.locator('header .wordmark').click();
+  await expect(heading(page)).toHaveText('筆記丙');
+
+  const other = await context.newPage();
+  await other.goto('/');
+  await expect(heading(other)).toHaveText('筆記丙'); // a new tab starts from the last one opened
+  await openNote(other, '乙');
+  await page.reload();
+  await expect(heading(page)).toHaveText('筆記丙');
+  await other.reload();
+  await expect(heading(other)).toHaveText('筆記乙');
+});

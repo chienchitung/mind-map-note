@@ -34,7 +34,6 @@ interface HeaderProps {
   cloudUser: CloudUser;
   onSignOut: () => void;
   onToggleSidebar: () => void;
-  onLogoClick: () => void;
 }
 
 const Header: React.FC<HeaderProps> = ({
@@ -64,7 +63,6 @@ const Header: React.FC<HeaderProps> = ({
   cloudUser,
   onSignOut,
   onToggleSidebar,
-  onLogoClick,
 }) => {
   const { t } = useTranslation();
   const iconButtonClass = "p-2 rounded-full transition-all duration-150 ease-apple active:scale-90";
@@ -125,19 +123,14 @@ const Header: React.FC<HeaderProps> = ({
         <button onClick={onToggleSidebar} className={`${iconButtonClass} ${enabledClass} flex-shrink-0`} title={t('header.sidebar')} aria-label={t('header.toggleSidebar')}>
           <MenuIcon className="w-5 h-5" />
         </button>
-        <button
-          onClick={onLogoClick}
-          className="flex items-center gap-2.5 flex-shrink-0 transition-transform duration-150 ease-apple active:scale-95"
-          title={t('header.logoGoToFirstNote')}
-          aria-label={t('header.logoGoToFirstNote')}
-        >
+        <div className="flex items-center gap-2.5 flex-shrink-0">
             <div className="w-7 h-7 logo-tile flex-shrink-0">
               <LogoIcon className="w-full h-full" />
             </div>
             <h1 className="wordmark hidden md:block text-[15px] md:text-base whitespace-nowrap tracking-tight leading-none">
               <span className="text-text-main">MindMap</span><span className="text-accent">Note</span>
             </h1>
-        </button>
+        </div>
           <button
             onClick={onOpenSearch}
             className="flex items-center gap-2 w-full max-w-sm bg-secondary hover:bg-border-color/50 border border-transparent dark:border-border-color px-3 py-1.5 rounded-full text-sm text-text-secondary transition-colors duration-150 ease-apple"

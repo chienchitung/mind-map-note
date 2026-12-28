@@ -58,6 +58,26 @@ export default defineConfig(({ mode }) => {
             // Loaded by the service worker itself, not by the page.
             globIgnores: ['sw-rescue.js'],
             importScripts: ['sw-rescue.js'],
+            // Opening the app gets its page from the site, so it is always the
+            // newest version. The saved copy, which would otherwise answer
+            // first, is for no or a very slow connection.
+            directoryIndex: 'unused',
+            navigateFallbackDenylist: [/^\/(\?|$)/],
+            runtimeCaching: [{
+              urlPattern: ({ request, url, sameOrigin }) => sameOrigin && request.mode === 'navigate' && url.pathname === '/',
+              // Copied as text into the service worker, so it stands alone.
+              handler: async ({ request }) => {
+                const fromSite = fetch(request);
+                try {
+                  const response = await Promise.race([
+                    fromSite,
+                    new Promise<never>((_resolve, reject) => { setTimeout(() => reject(new Error('slow')), 3000); }),
+                  ]);
+                  if (response.status < 500) return response;
+                } catch { /* offline or slow */ }
+                return (await caches.match('/index.html', { ignoreSearch: true })) ?? fromSite;
+              },
+            }],
           },
         }),
       ],

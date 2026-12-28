@@ -5,7 +5,8 @@ import Spinner from './Spinner';
 import ImportQueueView from './ImportQueueView';
 import type { ImportQueue } from '../hooks/useImportQueue';
 import { TRANSCRIPT_ACCEPT } from '../utils/transcriptFile';
-import type { VoiceNoteState, useVoiceNotePipeline } from '../hooks/useVoiceNotePipeline';
+import { isTouchDevice, type VoiceNoteState, type useVoiceNotePipeline } from '../hooks/useVoiceNotePipeline';
+import { formatLength } from '../utils/formatLength';
 import { useTranslation } from '../contexts/LanguageContext';
 
 type VoiceNoteActions = ReturnType<typeof useVoiceNotePipeline>['actions'];
@@ -117,7 +118,7 @@ const VoiceNoteModal: React.FC<VoiceNoteModalProps> = ({ isOpen, onClose, state,
   const {
     inputMode, elapsedSeconds, processingElapsedSeconds, totalSegments, completedSegments,
     errorMessage,
-    microphoneStatus, hasVideo, canDownload, previewUrl, awaitingVideoReview,
+    microphoneStatus, missedSeconds, hasVideo, canDownload, previewUrl, awaitingVideoReview,
   } = state;
   const isBusy = stage === 'recording' || stage === 'processing';
   const kind = hasVideo ? t('voiceNote.kindVideo') : t('voiceNote.kindAudio');
@@ -329,7 +330,13 @@ const VoiceNoteModal: React.FC<VoiceNoteModalProps> = ({ isOpen, onClose, state,
                 {t('voiceNote.microphoneRecovered')}
               </p>
             )}
+            {missedSeconds > 0 && (
+              <p className="text-xs font-medium text-amber-600 dark:text-amber-400 mb-1">
+                {t('voiceNote.missed', { length: formatLength(t, missedSeconds) })}
+              </p>
+            )}
             {hasVideo && <p className="text-xs text-text-secondary mb-1">{t('voiceNote.recordingVideoHint')}</p>}
+            {isTouchDevice() && <p className="text-xs text-text-secondary mb-1">{t('voiceNote.keepScreenOn')}</p>}
             <button
               onClick={() => actions.stopRecording()}
               className="w-16 h-16 rounded-full bg-red-500 text-white flex items-center justify-center shadow-apple-md hover:opacity-90 active:scale-95 transition-all duration-150 ease-apple mt-2"

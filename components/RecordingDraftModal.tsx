@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { useTranslation } from '../contexts/LanguageContext';
 import { extensionForDownload } from '../hooks/useVoiceNotePipeline';
 import { deleteDraft, readDraftAudio, type RecordingDraft } from '../services/recordingDraftStorage';
+import { formatLength } from '../utils/formatLength';
 import { downloadBlob } from '../utils/downloadBlob';
 
 // Shown when a recording was cut off before it became a note.
@@ -38,9 +39,7 @@ const RecordingDraftModal: React.FC<{
     const date = new Date(draft.startedAt).toLocaleString(language === 'en' ? 'en-US' : 'zh-TW', {
         month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit',
     });
-    const length = draft.seconds < 60
-        ? t('draft.seconds', { count: draft.seconds })
-        : t('draft.minutes', { count: Math.round(draft.seconds / 60) });
+    const length = formatLength(t, draft.seconds);
     const secondary = 'flex-1 px-4 py-2.5 text-sm font-medium rounded-xl bg-secondary hover:bg-border-color/60 disabled:opacity-50';
 
     return (

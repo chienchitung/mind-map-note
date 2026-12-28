@@ -38,6 +38,7 @@ import VoiceNoteStatusPill from './components/VoiceNoteStatusPill';
 // Keep this small modal in the entry bundle: an old tab should never need
 // to fetch a deleted hashed chunk just to open the recorder.
 import VoiceNoteModal from './components/VoiceNoteModal';
+import { formatLength } from './utils/formatLength';
 import NoteRecording from './components/NoteRecording';
 import RecordingDraftModal from './components/RecordingDraftModal';
 import { useUnfinishedRecordings } from './hooks/useUnfinishedRecordings';
@@ -966,6 +967,13 @@ const App: React.FC<{ signedInUser: CloudUser; busyRef: React.RefObject<boolean>
     isPatient: () => importQueueRef.current?.activeIdRef.current != null,
   });
   const { stage: voiceStage } = voiceNotePipeline.state;
+  const { missedSeconds } = voiceNotePipeline.state;
+  // The recorder's window says so itself.
+  const isRecorderOpenRef = useRef(false);
+  useEffect(() => { isRecorderOpenRef.current = isVoiceNoteModalOpen; });
+  useEffect(() => {
+    if (missedSeconds > 0 && !isRecorderOpenRef.current) setActionMessage({ text: t('voiceNote.missed', { length: formatLength(t, missedSeconds) }), variant: 'warning' });
+  }, [missedSeconds, t]);
   const importQueue = useImportQueue(voiceStage, voiceNotePipeline.actions);
   useEffect(() => { importQueueRef.current = importQueue; });
   useWakeLock(voiceStage === 'recording' || voiceStage === 'processing' || importQueue.isRunning);

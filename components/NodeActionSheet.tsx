@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { FileSystemNode } from '../types';
-import { ArchiveIcon, ChevronRightIcon, DocumentIcon, ExportIcon, FolderIcon, PencilIcon, PlusIcon, TrashIcon } from './icons';
+import { ArchiveIcon, ChatbotIcon, ChevronRightIcon, DocumentIcon, ExportIcon, FolderIcon, PencilIcon, PlusIcon, TrashIcon } from './icons';
 import { useTranslation } from '../contexts/LanguageContext';
 
 interface NodeActionSheetProps {
@@ -13,11 +13,12 @@ interface NodeActionSheetProps {
   onExportMarkdown: () => void;
   onExportMarkdownZip: () => void;
   onExportPDF: () => void;
+  onAskAI: () => void;
   onDelete: () => void;
 }
 
 // What a phone shows for a row's "⋯" button: the full name, then the actions.
-const NodeActionSheet: React.FC<NodeActionSheetProps> = ({ node, onClose, onRename, onMove, onCreateNote, onExportMarkdown, onExportMarkdownZip, onExportPDF, onDelete }) => {
+const NodeActionSheet: React.FC<NodeActionSheetProps> = ({ node, onClose, onRename, onMove, onCreateNote, onExportMarkdown, onExportMarkdownZip, onExportPDF, onAskAI, onDelete }) => {
   const { t } = useTranslation();
   const [isExporting, setIsExporting] = useState(false);
   const sheetRef = useRef<HTMLDivElement>(null);
@@ -69,6 +70,7 @@ const NodeActionSheet: React.FC<NodeActionSheetProps> = ({ node, onClose, onRena
           </>
         ) : (
           <>
+            {node.type === 'folder' && item(ChatbotIcon, t('fileExplorer.askFolder'), onAskAI)}
             {item(PencilIcon, t('fileExplorer.rename'), onRename)}
             {item(FolderIcon, t('fileExplorer.moveTo'), onMove)}
             {node.type === 'folder' && item(PlusIcon, t('fileExplorer.newNoteHere'), onCreateNote)}

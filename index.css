@@ -891,6 +891,22 @@ html:has(.home) { scroll-behavior: smooth; }
 .chat-bubble {
   overflow-wrap: anywhere;
 }
+/* The note an answer about a folder comes from. */
+.chat-bubble .note-source {
+  display: inline-block;
+  max-width: 14rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  vertical-align: bottom;
+  padding: 0 0.5rem;
+  border-radius: 9999px;
+  background-color: color-mix(in srgb, var(--color-accent) 12%, transparent);
+  color: var(--color-accent);
+  font-size: 0.8em;
+  line-height: 1.6;
+  text-decoration: none;
+}
 .chat-bubble .katex-display {
   overflow-x: auto;
   overflow-y: hidden;

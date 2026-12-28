@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { looksLikeMarkdown, markdownToPlainText } from '../utils/markdownToPlainText';
 import { sortChildIds, formatShortDate, formatFullDate, type FileSort, type FileSortKey } from '../utils/fileSort';
 import { FileSystemTree, FileSystemNode } from '../types';
-import { FolderIcon, FolderOpenIcon, FileIcon, ChevronRightIcon, PencilIcon, TrashIcon, XIcon, ExportIcon, DocumentIcon, ArchiveIcon, MoreIcon } from './icons';
+import { FolderIcon, FolderOpenIcon, FileIcon, ChevronRightIcon, PencilIcon, TrashIcon, XIcon, ExportIcon, DocumentIcon, ArchiveIcon, MoreIcon, ChatbotIcon } from './icons';
 import NodeActionSheet from './NodeActionSheet';
 import { useIsMobile } from '../hooks/useMediaQuery';
 import { useTranslation } from '../contexts/LanguageContext';
@@ -184,6 +184,7 @@ interface FileExplorerProps {
   onExportFolderMarkdown: (folderId: string) => void;
   onExportFolderMarkdownZip: (folderId: string) => void;
   onExportFolderPDF: (folderId: string) => void;
+  onAskFolder: (folderId: string) => void;
   // Folders not in this set are collapsed. Owned by Sidebar, which remembers
   // it and has the button for opening or closing them all.
   expandedFolderIds: Set<string>;
@@ -547,7 +548,7 @@ const Node: React.FC<{
 
 const FileExplorer: React.FC<FileExplorerProps> = (props) => {
   const { t } = useTranslation();
-  const { tree, activeNoteId, onSelectNote, onRenameNode, onDeleteNode, onCreateNoteIn, onMoveNode, onExportFolderMarkdown, onExportFolderMarkdownZip, onExportFolderPDF, expandedFolderIds, onToggleFolder, sort } = props;
+  const { tree, activeNoteId, onSelectNote, onRenameNode, onDeleteNode, onCreateNoteIn, onMoveNode, onExportFolderMarkdown, onExportFolderMarkdownZip, onExportFolderPDF, onAskFolder, expandedFolderIds, onToggleFolder, sort } = props;
   const rootNode = tree['root'];
   const isMobile = useIsMobile();
 
@@ -830,6 +831,7 @@ const FileExplorer: React.FC<FileExplorerProps> = (props) => {
             onExportMarkdown={() => onExportFolderMarkdown(contextNode.id)}
             onExportMarkdownZip={() => onExportFolderMarkdownZip(contextNode.id)}
             onExportPDF={() => onExportFolderPDF(contextNode.id)}
+            onAskAI={() => onAskFolder(contextNode.id)}
             onDelete={() => confirmDelete(contextNode)}
           />
         )}
@@ -852,6 +854,13 @@ const FileExplorer: React.FC<FileExplorerProps> = (props) => {
             {contextNode.type === 'folder' && (
               <>
                 <div className="h-px bg-border-color my-1 mx-1"></div>
+                <button
+                  role="menuitem"
+                  onClick={() => { onAskFolder(contextMenu.nodeId); closeContextMenu(); }}
+                  className="w-full text-left px-3 py-1.5 text-sm rounded-xl hover:bg-accent hover:text-white transition-colors duration-150 ease-apple flex items-center gap-2"
+                >
+                  <ChatbotIcon className="w-4 h-4" /> <span>{t('fileExplorer.askFolder')}</span>
+                </button>
                 <button
                   role="menuitem"
                   onClick={() => { onExportFolderMarkdown(contextMenu.nodeId); closeContextMenu(); }}

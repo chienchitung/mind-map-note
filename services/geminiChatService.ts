@@ -17,6 +17,7 @@ const isApiError = (error: unknown): error is ApiError =>
     error instanceof Error && error.name === 'ApiError' && typeof (error as { status?: unknown }).status === 'number';
 import { getCurrentLanguage, translate } from '../i18n/translations';
 import { repairCodeFences } from '../utils/codeFences';
+import type { NoteCollection } from '../utils/noteCollection';
 
 /**
  * Thrown when no Gemini API key has been configured yet. The caller is
@@ -176,22 +177,37 @@ const CHAT_MODELS = ['gemini-3.8-flash'] as const;
 const NOTE_MODELS = ['gemini-3.8-flash'] as const;
 
 export interface ChatSession {
+    // Asked about a folder: its notes, by the number the AI cites them with.
+    sourceIds?: string[];
     ai: GoogleGenAI;
     chat: Chat;
     systemInstruction: string;
     modelIndex: number;
 }
 
-export const createChatSession = async (
-    noteContent: string,
-    apiKey: string,
-): Promise<ChatSession> => {
-    if (!apiKey) {
-        throw new MissingApiKeyError();
-    }
+export interface FolderContext {
+    name: string;
+    notes: NoteCollection;
+}
 
-    try {
-        const ai = await createClient(apiKey);
+const folderInstruction = ({ name, notes }: FolderContext, language: 'zh' | 'en') => {
+    const list = JSON.stringify(notes.leftOut);
+    return language === 'en'
+        ? `This time the user is asking about a whole folder, "${name}". What is attached is not one note but ${notes.included}, each starting with a line "===== NOTE number | name | date the note was made | subfolder =====". "The note" above means these notes.
+- Look through all of them before answering, not just the first that seems to fit. When the question is about how something came up over time, or differs between talks, go through the notes one by one.
+- After each statement taken from a note, give its number exactly as [[note:3]], and for several [[note:1]][[note:3]]. Only use numbers that exist. Never write "note 3" or the number any other way: the user sees the note's name in its place and doesn't know the numbers.
+- When notes disagree, say what each of them says.
+- The date is when the note was made, which may not be the day of the lecture or meeting.${notes.leftOut.length ? `
+- These notes did not fit and are not attached: ${list}. If the answer might be in one of them, say so.` : ''}`
+        : `這次使用者問的是整個資料夾「${name}」。附上的不是一篇，而是 ${notes.included} 篇筆記，每篇開頭都有一行「===== NOTE 編號 | 名稱 | 筆記建立日期 | 所在的子資料夾 =====」。上面原則說的「筆記」就是指這些筆記。
+- 回答前先看過所有筆記，不要只看第一篇符合的。問到前後怎麼變化、或不同場次有什麼差別時，逐篇比對。
+- 每一句取自筆記的內容，後面都標出編號，格式固定為 [[note:3]]，多篇就寫 [[note:1]][[note:3]]。只能用存在的編號。不要寫「筆記 3」或用其他方式提到編號，因為使用者看到的是筆記名稱，不知道編號。
+- 不同筆記的說法不一致時，分別說明各篇怎麼說。
+- 日期是筆記建立的日期，不一定是上課或開會當天。${notes.leftOut.length ? `
+- 這些筆記太長放不下，沒有附上：${list}。答案可能在裡面時，請說明這一點。` : ''}`;
+};
+
+export const buildChatInstruction = (content: string | FolderContext): string => {
         const language = getCurrentLanguage();
         const roleInstruction = language === 'en'
             ? `You are an AI learning assistant. The user's note is attached below. Help them understand, organize or quiz themselves on it in a conversational way. Be helpful and encouraging, and always respond in English.
@@ -227,7 +243,21 @@ Guidelines:
         const noteContextLabel = language === 'en'
             ? 'Here is the user\'s note:'
             : '以下是使用者的筆記：';
-        const systemInstruction = `${roleInstruction}\n\n${noteContextLabel}\n\n---\n\n${noteContent}`;
+        if (typeof content === 'string') return `${roleInstruction}\n\n${noteContextLabel}\n\n---\n\n${content}`;
+        return `${roleInstruction}\n\n${folderInstruction(content, language)}\n\n---\n\n${content.notes.text}`;
+};
+
+export const createChatSession = async (
+    content: string | FolderContext,
+    apiKey: string,
+): Promise<ChatSession> => {
+    if (!apiKey) {
+        throw new MissingApiKeyError();
+    }
+
+    try {
+        const ai = await createClient(apiKey);
+        const systemInstruction = buildChatInstruction(content);
         const chat: Chat = ai.chats.create({
             model: CHAT_MODELS[0],
             config: {
@@ -235,7 +265,7 @@ Guidelines:
             },
         });
 
-        return { ai, chat, systemInstruction, modelIndex: 0 };
+        return { ai, chat, systemInstruction, modelIndex: 0, sourceIds: typeof content === 'string' ? undefined : content.notes.ids };
     } catch (error) {
         console.error("Error creating Gemini chat session:", error);
         throw new Error("Failed to create a chat session with the AI model.");

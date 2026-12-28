@@ -31,6 +31,7 @@ import { useDriveAudio } from './hooks/useDriveAudio';
 import { useTranscriptSync } from './hooks/useTranscriptSync';
 import { useSettingsSync, markSettingsChanged, markThemeChanged } from './hooks/useSettingsSync';
 import SearchPalette from './components/SearchPalette';
+import { watchAddedText } from './utils/revealAddedText';
 import { collectNotes } from './utils/noteCollection';
 import { markdownToPlainText } from './utils/markdownToPlainText';
 import Toast from './components/Toast';
@@ -323,10 +324,15 @@ const App: React.FC<{ signedInUser: CloudUser; busyRef: React.RefObject<boolean>
   // Transient confirmation/error feedback (e.g. backup exported/imported),
   // distinct from storageError which persists until the underlying problem
   // is resolved.
-  const [actionMessage, setActionMessage] = useState<{ text: string; variant: 'success' | 'warning' } | null>(null);
+  const [actionMessage, setActionMessage] = useState<{
+    text: string;
+    variant: 'success' | 'warning';
+    // Text just added to the note, which the message offers to take out again.
+    added?: { noteId: string; note: string };
+  } | null>(null);
   useEffect(() => {
     if (!actionMessage) return;
-    const timeoutId = setTimeout(() => setActionMessage(null), 5000);
+    const timeoutId = setTimeout(() => setActionMessage(null), actionMessage.added ? 10_000 : 5000);
     return () => clearTimeout(timeoutId);
   }, [actionMessage]);
 
@@ -1274,13 +1280,34 @@ const App: React.FC<{ signedInUser: CloudUser; busyRef: React.RefObject<boolean>
     }
   };
 
-  // Appends an AI reply to the end of the note this conversation is about,
-  // as a single undoable step.
-  const handleInsertChatReply = useCallback((text: string) => {
-    const base = markdownRef.current.replace(/\s+$/, '');
-    commitMarkdownNow(`${base}${base ? '\n\n' : ''}${text.trim()}\n`);
-    setActionMessage({ text: t('aiPanel.insertedIntoNote'), variant: 'success' });
-  }, [commitMarkdownNow, t]);
+  // Appends an AI reply to the end of the open note, as a single undoable
+  // step, and shows where it went.
+  const handleInsertChatReply = (text: string) => {
+    if (!activeNoteId) return;
+    const before = markdownRef.current;
+    const base = before.replace(/\s+$/, '');
+    const note = `${base}${base ? '\n\n' : ''}${text.trim()}\n`;
+    const showAdded = watchAddedText();
+    // What was typed just now is a step of its own, so undoing keeps it.
+    commitMarkdown(before);
+    flushSync(() => {
+      commitMarkdownNow(note);
+      setIsTranscriptOpen(false);
+      // On a phone the panel covers the note.
+      if (isMobile) setIsAIPanelOpen(false);
+      setActionMessage({
+        text: t('aiPanel.insertedIntoNote', { name: tree[activeNoteId]?.name ?? '' }),
+        variant: 'success',
+        added: { noteId: activeNoteId, note },
+      });
+    });
+    requestAnimationFrame(showAdded);
+  };
+  const canTakeOut = Boolean(actionMessage?.added && actionMessage.added.noteId === markdownNoteId && actionMessage.added.note === markdown);
+  // Once the note has changed again, undoing would take back something else.
+  useEffect(() => {
+    if (actionMessage?.added && !canTakeOut) setActionMessage(null);
+  }, [actionMessage, canTakeOut]);
 
   // Puts a saved version back as the open note's content, as one undoable
   // step, after keeping the content it replaces as a version of its own.
@@ -1708,7 +1735,12 @@ const App: React.FC<{ signedInUser: CloudUser; busyRef: React.RefObject<boolean>
       {(actionMessage || storageError || cloudSync.mergedCopies > 0 || showDriveReminder) && (
         <div className="toast-stack fixed bottom-4 left-1/2 -translate-x-1/2 z-[60] w-[calc(100%-2rem)] max-w-md flex flex-col gap-2">
           {actionMessage && (
-            <Toast message={actionMessage.text} variant={actionMessage.variant} onDismiss={() => setActionMessage(null)} />
+            <Toast
+              message={actionMessage.text}
+              variant={actionMessage.variant}
+              action={canTakeOut ? { label: t('header.undo'), onClick: undo } : undefined}
+              onDismiss={() => setActionMessage(null)}
+            />
           )}
           {showDriveReminder && (
             <Toast

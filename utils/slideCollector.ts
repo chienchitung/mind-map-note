@@ -33,6 +33,16 @@ const OVERALL_SHARE = 0.2;
 const CAPTION_SHARE = 0.06;
 const CAPTIONS_FROM = COLUMNS * Math.floor(ROWS * 0.77);
 const RESTLESS_SHARE = 0.2;
+// The same within one layout of the picture (slide with camera, side by side,
+// ...), where the camera may take up more room.
+const LAYOUT_MOVING_SHARE = 0.35;
+// A slide's background is one exact shade; a filmed room has no such thing.
+const ONE_SHADE_SHARE = 0.28;
+// How much of the picture somebody filmed moves in, beyond a small camera's.
+const FILMED_MOVING_SHARE = 0.1;
+// Or, when the camera follows them, in how many pictures this much changes.
+const FILMED_CHANGE = 0.07;
+const FILMED_CHANGING_SHARE = 0.5;
 // Light and dark in one block: there is text or a picture in it.
 const CONTENT_RANGE = 40;
 const MIN_CONTENT = 3;
@@ -48,28 +58,31 @@ export interface Slide<T> {
   shown: { from: number; to: number }[];
 }
 
-interface Look { mean: Float32Array; pixels: Uint8ClampedArray; hasContent: Uint8Array }
-interface Page<T> extends Slide<T> { look: Look; isMoving: boolean }
+// What changed since the last change of the whole picture.
+interface Layout { steps: number; changes: Uint32Array }
+interface Look { isOneShade: boolean; pixels: Uint8ClampedArray; hasContent: Uint8Array }
+interface Page<T> extends Slide<T> { look: Look; isMoving: boolean; layout: Layout }
 
 const lookAt = (pixels: Uint8ClampedArray): Look => {
-  const mean = new Float32Array(BLOCKS);
   const hasContent = new Uint8Array(BLOCKS);
   for (let block = 0; block < BLOCKS; block++) {
     const left = (block % COLUMNS) * BLOCK;
     const top = Math.floor(block / COLUMNS) * BLOCK;
-    let sum = 0, min = 255, max = 0;
+    let min = 255, max = 0;
     for (let y = top; y < top + BLOCK; y++) {
       for (let x = left; x < left + BLOCK; x++) {
         const value = pixels[y * THUMB_WIDTH + x];
-        sum += value;
         if (value < min) min = value;
         if (value > max) max = value;
       }
     }
-    mean[block] = sum / (BLOCK * BLOCK);
     hasContent[block] = max - min >= CONTENT_RANGE ? 1 : 0;
   }
-  return { mean, pixels, hasContent };
+  const shades = new Uint32Array(256);
+  for (const value of pixels) shades[value] += 1;
+  let most = 0;
+  for (let shade = 1; shade < 255; shade++) most = Math.max(most, shades[shade - 1] + shades[shade] + shades[shade + 1]);
+  return { isOneShade: most >= pixels.length * ONE_SHADE_SHARE, pixels, hasContent };
 };
 
 const changedBlocks = (a: Look, b: Look): number[] => {
@@ -89,12 +102,34 @@ const changedBlocks = (a: Look, b: Look): number[] => {
   return changed;
 };
 
+const newLayout = (): Layout => ({ steps: 0, changes: new Uint32Array(BLOCKS) });
+
+// The blocks a layout's camera is in, with those next to them, which an arm
+// reaches now and then.
+const movingIn = (layout: Layout): Set<number> => {
+  const moving = new Set<number>();
+  for (let block = 0; block < BLOCKS; block++) {
+    if (layout.changes[block] < OVERALL_CHANGES || layout.changes[block] < layout.steps * OVERALL_SHARE) continue;
+    const column = block % COLUMNS;
+    for (const row of [-COLUMNS, 0, COLUMNS]) {
+      for (let x = Math.max(0, column - 1); x <= Math.min(COLUMNS - 1, column + 1); x++) {
+        const next = block - column + row + x;
+        if (next >= 0 && next < BLOCKS) moving.add(next);
+      }
+    }
+  }
+  return moving.size <= BLOCKS * LAYOUT_MOVING_SHARE ? moving : new Set();
+};
+
 export class SlideCollector<T> {
   private pages: Page<T>[] = [];
   private recent: number[][] = [];
   private restless = new Set<number>();
   private overall = new Uint32Array(BLOCKS);
   private steps = 0;
+  private layout = newLayout();
+  // Steps from one picture without a slide's background to the next.
+  private shaded = { steps: 0, lively: 0 };
   private last: { time: number; look: Look } | null = null;
   // The picture the current stretch of standing still began with.
   private still: { since: number; look: Look; isKept: boolean } | null = null;
@@ -118,7 +153,7 @@ export class SlideCollector<T> {
       else if (lately[block] >= RECENT_CHANGES) recent.push(block);
     }
     const isSmall = lasting.length + recent.length <= BLOCKS * RESTLESS_SHARE;
-    this.restless = new Set(isSmall ? [...lasting, ...recent] : lasting);
+    this.restless = new Set([...lasting, ...(isSmall ? recent : []), ...movingIn(this.layout)]);
   }
 
   private isRestless = (block: number): boolean => this.restless.has(block);
@@ -132,6 +167,13 @@ export class SlideCollector<T> {
     const lost = changed.filter(block => part.hasContent[block]).length;
     return content >= MIN_CONTENT && lost <= Math.max(1, Math.min(MIN_CHANGED - 1, content * MAX_LOST_SHARE))
       && changed.filter(block => whole.hasContent[block]).length >= changed.length * 0.5;
+  };
+
+  // A room with somebody in it, rather than a page.
+  private isFilmed = ({ look, layout }: Page<T>): boolean => {
+    if (look.isOneShade) return false;
+    if (this.shaded.steps > 0 && this.shaded.lively >= this.shaded.steps * FILMED_CHANGING_SHARE) return true;
+    return layout.changes.reduce((sum, changes) => sum + (changes > 1 ? 1 : 0), 0) >= BLOCKS * FILMED_MOVING_SHARE;
   };
 
   private isBlank = (look: Look): boolean => look.hasContent.reduce((sum, has) => sum + has, 0) < MIN_CONTENT;
@@ -178,7 +220,7 @@ export class SlideCollector<T> {
         return;
       }
     }
-    this.current = { image: this.takeImage(), shown: [{ from, to }], look, isMoving };
+    this.current = { image: this.takeImage(), shown: [{ from, to }], look, isMoving, layout: this.layout };
     this.pages.push(this.current);
   }
 
@@ -199,10 +241,17 @@ export class SlideCollector<T> {
     }
     const step = changedBlocks(this.last.look, look);
     this.steps += 1;
+    if (!look.isOneShade && !this.last.look.isOneShade) {
+      this.shaded.steps += 1;
+      if (step.length >= BLOCKS * FILMED_CHANGE) this.shaded.lively += 1;
+    }
     const isLocal = step.length <= BLOCKS * RESTLESS_SHARE;
     this.recent.push(isLocal ? step : []);
     if (this.recent.length > RECENT_STEPS) this.recent.shift();
-    if (isLocal) step.forEach(block => { this.overall[block] += 1; });
+    if (isLocal) {
+      this.layout.steps += 1;
+      step.forEach(block => { this.overall[block] += 1; this.layout.changes[block] += 1; });
+    } else this.layout = newLayout();
     this.findRestless();
     this.last = { time, look };
     if (this.differs(this.still.look, look).length >= MIN_CHANGED) {
@@ -216,11 +265,17 @@ export class SlideCollector<T> {
   finish(time: number): Slide<T>[] {
     this.until(time);
     this.recent = [];
+    this.layout = newLayout();
     this.findRestless();
+    const moving = new Map(this.pages.map(({ layout }) => [layout, movingIn(layout)]));
+    const differs = (a: Page<T>, b: Page<T>) => this.differs(a.look, b.look)
+      .filter(block => !moving.get(a.layout)!.has(block) && !moving.get(b.layout)!.has(block));
+    // Only the speaker to be seen: of no use next to slides, but all there is
+    // when a blackboard is filmed.
+    const slides = this.pages.filter(page => !this.isFilmed(page));
     let kept: Page<T>[] = [];
-    for (const page of this.pages) {
-      const same = kept.find((other, i) =>
-        this.differs(other.look, page.look).length < (i === kept.length - 1 ? MIN_CHANGED : MIN_CHANGED_SINCE));
+    for (const page of slides.length > 0 ? slides : this.pages) {
+      const same = kept.find((other, i) => differs(other, page).length < (i === kept.length - 1 ? MIN_CHANGED : MIN_CHANGED_SINCE));
       if (same) same.shown.push(...page.shown);
       else kept.push(page);
     }
@@ -228,7 +283,7 @@ export class SlideCollector<T> {
     kept = kept.filter((page, i) => {
       const next = kept[i + 1];
       if (!next || page.isMoving || next.isMoving) return true;
-      if (!this.isPartOf(page.look, next.look, this.differs(page.look, next.look))) return true;
+      if (!this.isPartOf(page.look, next.look, differs(page, next))) return true;
       next.shown.push(...page.shown);
       return false;
     });

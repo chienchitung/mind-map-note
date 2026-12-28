@@ -84,7 +84,7 @@ const getNodeStyles = (depth: number, theme: 'light' | 'dark') => {
         overflowWrap: 'break-word',
         // Distributes wrapped lines evenly instead of letting the last line
         // trail off with one or two orphaned characters — the main cause of
-        // compound Chinese terms (e.g. 思維導圖) splitting mid-word.
+        // compound Chinese terms (e.g. 心智圖) splitting mid-word.
         textWrap: 'balance',
     };
     const basePadding = `${PADDING_Y / 2}px ${PADDING_X / 2}px`;

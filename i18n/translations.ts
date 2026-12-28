@@ -17,7 +17,7 @@ const zh = {
   'header.searchNotes': '搜尋筆記',
   'header.editorMode': '編輯模式',
   'header.previewMode': '預覽模式',
-  'header.mindMapMode': '思維導圖模式',
+  'header.mindMapMode': '心智圖模式',
   'header.switchLayout': '切換版面配置',
   'header.layoutMindMap': '心智圖',
   'header.layoutLogic': '邏輯圖',
@@ -155,12 +155,12 @@ const zh = {
   'help.toggleHelp': '顯示/隱藏此幫助',
   'help.switchToEditor': '切換到編輯器視圖',
   'help.switchToPreview': '切換到預覽視圖',
-  'help.switchToMindMap': '切換到思維導圖視圖',
+  'help.switchToMindMap': '切換到心智圖視圖',
   'help.searchNotes': '搜尋筆記',
   'help.findReplace': '在目前筆記中尋找與取代（Windows：Ctrl+H）',
   'help.undo': '復原',
   'help.redo': '重做',
-  'help.mindMapView': '思維導圖視圖',
+  'help.mindMapView': '心智圖視圖',
   'help.navigateNodes': '導航節點',
   'help.editSelectedNode': '編輯選定的節點',
   'help.expandCollapseNode': '展開/折疊節點',
@@ -606,7 +606,7 @@ const zh = {
   'mindMap.zoomOut': '縮小',
   'mindMap.resetView': '適合畫面',
   'mindMap.actualSize': '回到 100%',
-  'mindMap.emptyState': '請在編輯器中新增內容以生成思維導圖。',
+  'mindMap.emptyState': '請在編輯器中新增內容以生成心智圖。',
   'mindMap.selectNodeImage': '選擇節點圖片',
   'mindMap.addNodeImage': '新增圖片',
   'mindMap.removeNodeImage': '移除圖片',
@@ -662,24 +662,32 @@ const zh = {
   'app.clearRecordingsError': '清除語音錄音時發生錯誤。',
 
   // --- welcome/starter note (shown for brand-new users only) ---
-  'app.welcomeNote': `# 歡迎使用思維導圖筆記工具
+  'app.welcomeNote': `# 歡迎使用 MindMapNote
 
-## 核心理念
-- **輕鬆寫作，自動成圖**：您只需專注於使用 Markdown 語法（如標題 '#' 和列表 '-'）來撰寫筆記，應用程式會自動將其轉換為結構化的思維導圖。
-- **階層式結構**：透過標題層級和列表縮排，輕鬆建立複雜的思緒層次。
+這篇筆記可以直接改，照著下面三步試一次就會用了。
 
-## 開始使用
-- **試著編輯看看！**
-  - 直接修改這份文件，新增您自己的標題或列表項。
-- **查看快捷鍵**
-  - 按下 \`?\` 鍵可以打開快捷鍵說明，了解更多高效操作。
+## 1. 改一行字，看心智圖
+- 把這一行改成你想記的事
+- 按上方的心智圖圖示，剛改的字會出現在圖上
+  - 手機在右上角的「⋯」裡
+- 標題會變成分支，列點接在後面
+- 在圖上改字，筆記也會跟著改
 
-## 啟用 AI 功能
-- **AI 學習夥伴**：針對筆記內容問答、總結、出練習題，需要 Gemini API 金鑰。
-- **語音筆記**：錄音或上傳音檔後自動整理成筆記，需要 Groq 與 Gemini API 金鑰。
-- 兩種金鑰都可以免費取得，到右上角「設定」填入即可；金鑰會存在這台裝置的瀏覽器，登入帳號後也會跟著帳號同步。
+## 2. 申請金鑰，錄音和 AI 才能用
+- 點右上角的頭像，打開「設定」
+- 申請兩組金鑰，貼進去
+  - Groq：把錄音轉成文字
+  - Gemini：寫筆記、回答問題
+  - 都有免費額度，申請連結就在設定裡
+- 只想打字的話，這步可以跳過
 
-> 現在，開始您的第一次思維導圖筆記之旅吧！
+## 3. 錄一段話
+- 按上方的麥克風，講一兩分鐘
+- 停止後，會多出一篇整理好的筆記
+- 打開那篇的「逐字稿」，點時間就能重聽
+- 已經有音檔或逐字稿，也可以直接匯入
+
+> 試完可以把這篇刪掉。用電腦的話，按 \`?\` 可以看快捷鍵。
 `,
   'app.firstNoteName': '我的第一篇筆記',
   'app.aiMissingKey': '請先在設定中填入 Gemini API 金鑰，才能使用 AI 學習夥伴（可免費取得）。',
@@ -1377,24 +1385,32 @@ const en: Record<TranslationKey, string> = {
   'app.clearRecordingsError': 'An error occurred clearing voice recordings.',
 
   // --- welcome/starter note (shown for brand-new users only) ---
-  'app.welcomeNote': `# Welcome to Mind Map Note
+  'app.welcomeNote': `# Welcome to MindMapNote
 
-## Core Idea
-- **Write freely, get a mind map for free**: just focus on writing with Markdown syntax (headings like '#' and lists like '-') — the app automatically turns it into a structured mind map.
-- **Hierarchical structure**: heading levels and list indentation let you build up complex trains of thought with ease.
+You can edit this note. Try the three steps below and you'll know your way around.
 
-## Getting Started
-- **Try editing this!**
-  - Edit this document directly, and add your own headings or list items.
-- **Check the shortcuts**
-  - Press \`?\` to open the keyboard shortcuts guide and learn more.
+## 1. Change a line, see the mind map
+- Change this line to something you want to remember
+- Press the mind map icon at the top to find it on the map
+  - On a phone, it's under "⋯" at the top right
+- Headings become branches, and lists hang off them
+- Change a word on the map and the note changes too
 
-## Turn On AI Features
-- **AI study partner**: ask questions, get summaries or practice questions about your note. Needs a Gemini API key.
-- **Voice notes**: record or upload audio and get a structured note. Needs Groq and Gemini API keys.
-- Both keys are free to get. Add them in Settings (top right); they're stored in this device's browser and follow your account once you sign in.
+## 2. Get your keys for recording and AI
+- Click your picture at the top right and open Settings
+- Get two keys and paste them in
+  - Groq turns recordings into text
+  - Gemini writes notes and answers questions
+  - Both have a free allowance, and Settings links to them
+- Skip this step if you only want to type
 
-> Now, start your first mind-map note!
+## 3. Record something
+- Press the microphone at the top and talk for a minute or two
+- When you stop, you get a new, organized note
+- Open its transcript and click a time to listen again
+- You can also import audio or a transcript you already have
+
+> Delete this note when you're done. On a computer, press \`?\` for the shortcuts.
 `,
   'app.firstNoteName': 'My First Note',
   'app.aiMissingKey': 'Add a Gemini API key in Settings to use the AI study partner (it\'s free to get).',

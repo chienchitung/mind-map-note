@@ -178,7 +178,7 @@ const VoiceRecordingsPanel: React.FC<VoiceRecordingsPanelProps> = ({
                     </p>
                   )}
                   {player?.noteId === rec.noteId && (
-                    <AudioPlayer key={player.url} src={player.url} />
+                    <div className="mb-2"><AudioPlayer key={player.url} src={player.url} /></div>
                   )}
                   <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
                     {(rec.hasAudio || inDrive) && player?.noteId !== rec.noteId && (

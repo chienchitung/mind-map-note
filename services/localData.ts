@@ -82,7 +82,7 @@ export const followSignOutInOtherTabs = (): (() => void) => {
         if (event.key !== CLEARED_KEY || !event.newValue) return;
         savingStopped = true;
         clearedListeners.forEach(listener => listener());
-        window.location.reload();
+        leaveToSignIn('signedOut');
     };
     window.addEventListener('storage', handleStorage);
     return () => window.removeEventListener('storage', handleStorage);

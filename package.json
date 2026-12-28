@@ -9,7 +9,8 @@
     "build": "vite build",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit -p .",
-    "test": "playwright test"
+    "test": "playwright test --config playwright.config.ts",
+    "screenshots": "playwright test --config tests/screenshots/playwright.config.ts"
   },
   "dependencies": {
     "@google/genai": "^1.24.0",

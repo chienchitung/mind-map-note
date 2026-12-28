@@ -8,9 +8,12 @@ import { useTranslation } from '../contexts/LanguageContext';
 import { CloudUser, describeAuthError, isUnverifiedEmail, sendVerifyCode, signInWithEmail, signInWithGoogle, signUpWithEmail } from '../services/cloudSync';
 
 // Sign in or create an account, with Google or an email and password.
-const SignInForm: React.FC<{ onSignedIn: (user: CloudUser) => void | Promise<void> }> = ({ onSignedIn }) => {
+const SignInForm: React.FC<{
+    onSignedIn: (user: CloudUser) => void | Promise<void>;
+    initialMode?: 'sign-in' | 'sign-up';
+}> = ({ onSignedIn, initialMode = 'sign-in' }) => {
     const { t } = useTranslation();
-    const [mode, setMode] = useState<'sign-in' | 'sign-up' | 'reset' | 'verify'>('sign-in');
+    const [mode, setMode] = useState<'sign-in' | 'sign-up' | 'reset' | 'verify'>(initialMode);
     const [email, setEmail] = useState('');
     const [password, setPassword] = useState('');
     const [name, setName] = useState('');

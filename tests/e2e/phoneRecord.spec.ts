@@ -64,5 +64,12 @@ test('the note and transcript switch sits under the header and slides away with 
   await expect.poll(top).toBe(52);
   await bar.locator('button:has-text("播放錄音")').tap();
   await expect(page.locator('.recording-dock')).toBeInViewport();
+  // Play is in the middle of the screen, its neighbours the same way off.
+  const middle = async (label: string) => {
+    const box = (await page.locator(`.recording-dock button[aria-label="${label}"]`).boundingBox())!;
+    return Math.round(box.x + box.width / 2 - page.viewportSize()!.width / 2);
+  };
+  expect(Math.abs(await middle('暫停'))).toBe(0);
+  expect(await middle('倒退 15 秒') + await middle('快轉 15 秒')).toBe(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });

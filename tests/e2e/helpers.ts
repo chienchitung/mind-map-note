@@ -30,8 +30,19 @@ const submit = async (page: Page, email: string, password: string) => {
   await page.locator('main input[type=password]').fill(password);
   await signInForm(page).locator('button[type=submit]').click();
 };
-export const signIn = (page: Page, email = EMAIL, password = PASSWORD) => submit(page, email, password);
+// From the home page, or the form if it's already open.
+export const openSignIn = async (page: Page) => {
+  const link = page.locator('header a[href="#signin"]');
+  await expect(signInForm(page).or(link)).toBeVisible();
+  if (await link.isVisible()) await link.click();
+  await expect(signInForm(page)).toBeVisible();
+};
+export const signIn = async (page: Page, email = EMAIL, password = PASSWORD) => {
+  await openSignIn(page);
+  await submit(page, email, password);
+};
 export const signUp = async (page: Page, email = EMAIL) => {
+  await openSignIn(page);
   await page.locator('main button:text-is("註冊")').click();
   await submit(page, email, PASSWORD);
 };
@@ -39,8 +50,10 @@ export const signUp = async (page: Page, email = EMAIL) => {
 // Opens the app, creating an account first if this browser has none.
 export const openApp = async (page: Page) => {
   await page.goto('/');
-  await expect(signInForm(page).or(page.locator('header')).first()).toBeVisible();
-  if (await signInForm(page).isVisible()) await signUp(page);
+  const menu = page.locator('header button[aria-label="帳號與雲端同步"]');
+  const home = page.locator('.home');
+  await expect(signInForm(page).or(menu).or(home).first()).toBeVisible();
+  if (!await menu.isVisible()) await signUp(page);
   await appReady(page);
 };
 export const openMenu = (page: Page) => page.locator('header button[aria-label="帳號與雲端同步"]').click();

@@ -1,11 +1,11 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { DriveAudioControls } from '../hooks/useDriveAudio';
 import type { StoredVoiceRecording, VoiceRecordingSummary } from '../services/voiceRecordingStorage';
 import { loadRecordingAudio } from '../utils/recordingAudio';
 import { formatTimestamp, transcriptLines, type TranscriptLine } from '../utils/transcriptFile';
 import { useTranslation } from '../contexts/LanguageContext';
 import AudioPlayer from './AudioPlayer';
-import { CheckIcon, CopyIcon, XIcon } from './icons';
+import { CheckIcon, CopyIcon } from './icons';
 
 interface NoteRecordingProps {
   // Undefined for a note that wasn't made from a recording.
@@ -35,6 +35,7 @@ const NoteRecording: React.FC<NoteRecordingProps> = ({
   useEffect(() => () => { if (url) URL.revokeObjectURL(url); }, [url]);
   const [audioState, setAudioState] = useState<'idle' | 'loading' | 'failed'>('idle');
   const [seekTo, setSeekTo] = useState<{ seconds: number } | null>(null);
+  const [playTime, setPlayTime] = useState(0);
   // Another note: its own recording, not started.
   const keyRef = useRef(key);
   useEffect(() => {
@@ -88,30 +89,59 @@ const NoteRecording: React.FC<NoteRecordingProps> = ({
         {/* Stays in place underneath, so the note keeps its scroll position. */}
         <div className="h-full w-full" inert={isTranscriptShown}>{children}</div>
         {recording && isTranscriptShown && (
-          <div className="note-scroll absolute inset-0 z-10 overflow-y-auto bg-primary">
-            <div className="note-column">
-              <Transcript key={key} recording={recording} onGetVoiceRecording={onGetVoiceRecording} onPlayFrom={hasAudio ? seconds => { void play(seconds); } : undefined} />
-            </div>
-          </div>
+          <Transcript
+            key={key}
+            recording={recording}
+            onGetVoiceRecording={onGetVoiceRecording}
+            playTime={url ? playTime : null}
+            onPlayFrom={hasAudio ? seconds => { void play(seconds); } : undefined}
+          />
         )}
       </div>
       {url && (
-        <div className="recording-dock flex-shrink-0 flex items-start gap-2 px-3 pt-1 border-t border-border-color/70 bg-secondary">
-          <div className="flex-1 min-w-0 max-w-2xl mx-auto"><AudioPlayer src={url} seekTo={seekTo} /></div>
-          <button type="button" onClick={() => setUrl(null)} className="w-9 h-9 flex-shrink-0 flex items-center justify-center rounded-full text-text-secondary hover:bg-border-color/60" aria-label={t('noteRecording.closePlayer')} title={t('noteRecording.closePlayer')}>
-            <XIcon className="w-4 h-4" />
-          </button>
+        <div className="recording-dock flex-shrink-0 border-t border-border-color/70 bg-secondary">
+          <div className="max-w-3xl mx-auto px-4 pt-1 pb-2 md:py-1.5">
+            <AudioPlayer src={url} seekTo={seekTo} onTimeChange={setPlayTime} onClose={() => setUrl(null)} />
+          </div>
         </div>
       )}
     </div>
   );
 };
 
+const TranscriptRow = React.memo<{
+  line: TranscriptLine;
+  isCurrent: boolean;
+  onPlayFrom?: (seconds: number) => void;
+}>(({ line, isCurrent, onPlayFrom }) => {
+  const { t } = useTranslation();
+  return (
+    <div
+      aria-current={isCurrent || undefined}
+      className={`flex gap-3 py-1 px-2.5 -mx-2.5 rounded-lg transition-colors duration-200 ease-apple [content-visibility:auto] [contain-intrinsic-size:auto_2rem] ${isCurrent ? 'bg-accent/10' : ''}`}
+    >
+      {line.seconds !== null && (onPlayFrom ? (
+        <button type="button" onClick={() => onPlayFrom(line.seconds!)} title={t('noteRecording.playFrom')} className="w-14 flex-shrink-0 self-start text-left text-xs leading-[1.6rem] tabular-nums text-accent hover:underline">
+          {formatTimestamp(line.seconds)}
+        </button>
+      ) : (
+        <span className="w-14 flex-shrink-0 text-xs leading-[1.6rem] tabular-nums text-text-secondary">{formatTimestamp(line.seconds)}</span>
+      ))}
+      <p className="min-w-0 [overflow-wrap:anywhere]">{line.text}</p>
+    </div>
+  );
+});
+
+// A jump in the recording rather than playing on (up to 2×, ~4 updates a second).
+const JUMP_SECONDS = 5;
+
 const Transcript: React.FC<{
   recording: VoiceRecordingSummary;
   onGetVoiceRecording: NoteRecordingProps['onGetVoiceRecording'];
+  // Where the recording is; null when it isn't open.
+  playTime: number | null;
   onPlayFrom?: (seconds: number) => void;
-}> = ({ recording, onGetVoiceRecording, onPlayFrom }) => {
+}> = ({ recording, onGetVoiceRecording, playTime, onPlayFrom }) => {
   const { t } = useTranslation();
   const [text, setText] = useState<string | null>(null);
   const [lines, setLines] = useState<TranscriptLine[]>([]);
@@ -129,6 +159,34 @@ const Transcript: React.FC<{
     return () => { isCurrent = false; };
   }, [noteId, onGetVoiceRecording]);
 
+  // The line being spoken stays in view, until the reader scrolls elsewhere.
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const rowsRef = useRef<HTMLDivElement>(null);
+  const [isFollowing, setIsFollowing] = useState(true);
+  const current = useMemo(
+    () => (playTime === null ? -1 : lines.findLastIndex(line => line.seconds !== null && line.seconds <= playTime)),
+    [lines, playTime],
+  );
+  const lastTimeRef = useRef(playTime);
+  useEffect(() => {
+    const last = lastTimeRef.current;
+    lastTimeRef.current = playTime;
+    if (last === null || playTime === null || Math.abs(playTime - last) > JUMP_SECONDS) setIsFollowing(true);
+  }, [playTime]);
+  useEffect(() => {
+    if (!isFollowing || current < 0) return;
+    const smooth = !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    rowsRef.current?.children[current]?.scrollIntoView({ block: 'center', behavior: smooth ? 'smooth' : 'auto' });
+  }, [current, isFollowing]);
+  const stopFollowing = () => { if (current >= 0) setIsFollowing(false); };
+
+  const onPlayFromRef = useRef(onPlayFrom);
+  useEffect(() => { onPlayFromRef.current = onPlayFrom; });
+  const playFrom = useCallback((seconds: number) => {
+    setIsFollowing(true);
+    onPlayFromRef.current?.(seconds);
+  }, []);
+
   const copy = useCallback(() => {
     navigator.clipboard.writeText(text ?? '').then(() => {
       setIsCopied(true);
@@ -136,28 +194,44 @@ const Transcript: React.FC<{
     }).catch(error => console.error('Failed to copy text: ', error));
   }, [text]);
 
-  if (text === null) return <p className="text-sm text-text-secondary">{t('common.loading')}</p>;
-  if (!text) return <p className="text-sm text-text-secondary">{t('noteRecording.noTranscript')}</p>;
   return (
     <>
-      <button type="button" onClick={copy} className="mb-3 inline-flex items-center gap-1.5 text-xs text-text-secondary hover:text-text-main">
-        {isCopied ? <CheckIcon className="w-3.5 h-3.5" /> : <CopyIcon className="w-3.5 h-3.5" />}
-        {isCopied ? t('noteRecording.copied') : t('noteRecording.copy')}
-      </button>
-      <div className="text-[15px] leading-relaxed text-text-main" data-transcript>
-        {lines.map((line, index) => (
-          <div key={index} className="flex gap-3 py-1 [content-visibility:auto] [contain-intrinsic-size:auto_2rem]">
-            {line.seconds !== null && (onPlayFrom ? (
-              <button type="button" onClick={() => onPlayFrom(line.seconds!)} title={t('noteRecording.playFrom')} className="w-14 flex-shrink-0 self-start text-left text-xs leading-[1.6rem] tabular-nums text-accent hover:underline">
-                {formatTimestamp(line.seconds)}
+      <div
+        ref={scrollRef}
+        className="note-scroll absolute inset-0 z-10 overflow-y-auto bg-primary"
+        onWheel={stopFollowing}
+        onTouchMove={stopFollowing}
+        // The scroll bar itself.
+        onPointerDown={event => { if (event.target === scrollRef.current) stopFollowing(); }}
+        onKeyDown={event => { if (['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End'].includes(event.key)) stopFollowing(); }}
+      >
+        <div className="note-column">
+          {text === null && <p className="text-sm text-text-secondary">{t('common.loading')}</p>}
+          {text === '' && <p className="text-sm text-text-secondary">{t('noteRecording.noTranscript')}</p>}
+          {text && (
+            <>
+              <button type="button" onClick={copy} className="mb-3 inline-flex items-center gap-1.5 text-xs text-text-secondary hover:text-text-main">
+                {isCopied ? <CheckIcon className="w-3.5 h-3.5" /> : <CopyIcon className="w-3.5 h-3.5" />}
+                {isCopied ? t('noteRecording.copied') : t('noteRecording.copy')}
               </button>
-            ) : (
-              <span className="w-14 flex-shrink-0 text-xs leading-[1.6rem] tabular-nums text-text-secondary">{formatTimestamp(line.seconds)}</span>
-            ))}
-            <p className="min-w-0 [overflow-wrap:anywhere]">{line.text}</p>
-          </div>
-        ))}
+              <div ref={rowsRef} className="text-[15px] leading-relaxed text-text-main" data-transcript>
+                {lines.map((line, index) => (
+                  <TranscriptRow key={index} line={line} isCurrent={index === current} onPlayFrom={onPlayFrom && playFrom} />
+                ))}
+              </div>
+            </>
+          )}
+        </div>
       </div>
+      {!isFollowing && current >= 0 && (
+        <button
+          type="button"
+          onClick={() => setIsFollowing(true)}
+          className="glass-surface-solid absolute bottom-4 left-1/2 -translate-x-1/2 z-20 px-4 h-9 rounded-full border border-border-color/70 shadow-apple-md text-[13px] font-medium text-accent whitespace-nowrap"
+        >
+          {t('noteRecording.backToPlaying')}
+        </button>
+      )}
     </>
   );
 };

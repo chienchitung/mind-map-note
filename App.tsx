@@ -2,7 +2,7 @@ import React, { useState, useMemo, useEffect, useRef, useCallback, Suspense, laz
 import { flushSync } from 'react-dom';
 import { ViewMode, MindMapLayout, FileSystemTree, NotesContent, Images } from './types';
 import { getVoiceRecordingSummaries, VoiceRecordingSummary } from './services/voiceRecordingStorage';
-import { CloudUser, listCloudTranscripts, signOut as cloudSignOut } from './services/cloudSync';
+import { CloudUser, signOut as cloudSignOut } from './services/cloudSync';
 import { clearDeviceData, isSavingStopped, leaveToSignIn, onDeviceCleared } from './services/localData';
 import { useHistory } from './hooks/useHistory';
 import { useFileSystem } from './hooks/useFileSystem';
@@ -95,17 +95,6 @@ const useDebounce = <T,>(value: T, delay: number): T => {
     return debouncedValue;
 };
 
-
-// Whether the cloud has every voice-note transcript this device has.
-const transcriptsSaved = async (recordings: VoiceRecordingSummary[]): Promise<boolean> => {
-  if (recordings.every(recording => !recording.transcriptPreview)) return true;
-  try {
-    const cloud = new Map((await listCloudTranscripts()).map(entry => [entry.noteId, entry.recordedAt]));
-    return recordings.every(({ noteId, createdAt, transcriptPreview }) => !transcriptPreview || (cloud.get(noteId) ?? -1) >= createdAt);
-  } catch {
-    return false;
-  }
-};
 
 // The note open in this tab, for when it's reloaded.
 const TAB_NOTE_KEY = 'mind-map-tab-note-id';
@@ -721,12 +710,13 @@ const App: React.FC<{ signedInUser: CloudUser; busyRef: React.RefObject<boolean>
   const isSigningOutRef = useRef(false);
   // Audio that is only on this device would be gone for good: asks first.
   const confirmLosingAudio = async (recordings: VoiceRecordingSummary[]): Promise<boolean> => {
-    await driveAudio.sync();
+    if (!driveAudio.isUpToDate(recordings)) await driveAudio.sync();
     const count = recordings.filter(recording => recording.hasAudio && !driveAudio.isSaved(recording)).length;
     return count === 0 || window.confirm(t('cloud.signOutAudioConfirm', { count }));
   };
   // Signing out leaves nothing of the account's on this device. What only
-  // exists here (unsaved notes, audio) is asked about first.
+  // exists here (unsaved notes, audio) is asked about first. What is known
+  // to be saved isn't checked again, so it's normally quick.
   const handleSignOut = async () => {
     if (isSigningOutRef.current) return;
     if (voiceNotePipeline.state.stage !== 'idle' || importQueue.isRunning) {
@@ -736,12 +726,13 @@ const App: React.FC<{ signedInUser: CloudUser; busyRef: React.RefObject<boolean>
     isSigningOutRef.current = true;
     try {
       const recordings = await getVoiceRecordingSummaries();
-      setActionMessage({ text: t('cloud.signOutWorking'), variant: 'success' });
+      const isWaiting = cloudSync.status !== 'synced' || (driveAudio.status !== 'browser' && !driveAudio.isUpToDate(recordings));
+      setActionMessage({ text: t(isWaiting ? 'cloud.signOutSaving' : 'cloud.signOutWorking'), variant: 'success' });
       if (!await confirmLosingAudio(recordings)) {
         setActionMessage(null);
         return;
       }
-      if (!(await cloudSync.saveEverything() && await transcriptsSaved(recordings)) && !window.confirm(t('cloud.signOutUnsavedConfirm'))) {
+      if (!(await cloudSync.saveEverything() && await areTranscriptsSaved(recordings)) && !window.confirm(t('cloud.signOutUnsavedConfirm'))) {
         setActionMessage(null);
         return;
       }
@@ -886,7 +877,7 @@ const App: React.FC<{ signedInUser: CloudUser; busyRef: React.RefObject<boolean>
     themeChoice,
     applyTheme: setThemeChoice,
   });
-  useTranscriptSync({
+  const { areTranscriptsSaved } = useTranscriptSync({
     user: cloudSync.user,
     recordings: voiceRecordingsStorage.recordings,
     tree,

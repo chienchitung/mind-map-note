@@ -89,6 +89,30 @@ test('linked: audio goes to Drive, signing out needs no warning, another device 
   await expect.poll(() => drive.audio().map(file => file.trashed)).toEqual([true]);
 });
 
+test('signing out asks nobody again about what is already saved', async ({ browser }) => {
+  const { cloud, drive, page } = await setup(browser);
+  await prompt(page).locator('button:has-text("連結 Google 雲端硬碟")').click();
+  await expect.poll(() => drive.audio().length).toBe(1);
+  await page.reload();
+  await openRecordings(page);
+  await expect(state(page)).toHaveAttribute('data-drive-status', 'ready');
+  await expect.poll(() => cloud.tables.voice_transcripts.length).toBe(1);
+  // The checks at startup are over once nothing has been asked for a while.
+  await page.waitForTimeout(3000);
+
+  const asked: string[] = [];
+  await page.context().route(/googleapis\.com|\/rest\/v1\/|\/api\/auth\/|\.neon\.tech/, async route => {
+    if (route.request().method() !== 'OPTIONS') asked.push(new URL(route.request().url()).pathname);
+    await new Promise(resolve => setTimeout(resolve, 700));
+    await route.fallback();
+  });
+  const dialogs = catchDialogs(page, true);
+  await signOut(page);
+  await expect(signInForm(page)).toBeVisible({ timeout: 20_000 });
+  expect(dialogs).toEqual([]);
+  expect(asked.filter(path => !path.includes('/auth/'))).toEqual([]);
+});
+
 test('not linked: says the audio is only in this browser, and warns before signing out', async ({ browser }) => {
   const { drive, page } = await setup(browser);
   await expect(prompt(page)).toContainText('登出或清除瀏覽器資料後錄音檔就會消失');

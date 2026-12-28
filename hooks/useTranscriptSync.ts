@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useCallback, useEffect, useRef } from 'react';
 import { FileSystemTree } from '../types';
 import {
     CloudUser, deleteCloudTranscripts, DeletedRecording, downloadTranscript, listCloudTranscripts, listDeletedRecordings,
@@ -57,6 +57,8 @@ export const useTranscriptSync = ({ user, recordings, tree, refreshRecordings }:
     userRef.current = user;
     const runningRef = useRef(false);
     const againRef = useRef(false);
+    // When the recording was made whose transcript the cloud has, by note.
+    const savedRef = useRef(new Map<string, number>());
     const treeRef = useRef(tree);
     treeRef.current = tree;
 
@@ -97,6 +99,7 @@ export const useTranscriptSync = ({ user, recordings, tree, refreshRecordings }:
                 }
                 if (gone.length) await refreshRecordings();
                 const cloud = new Map((await listCloudTranscripts()).map(entry => [entry.noteId, entry.recordedAt]));
+                savedRef.current = new Map(cloud);
                 const local = new Map(recordings.map(recording => [recording.noteId, recording]));
                 let downloaded = false;
                 // Put back by a device that hadn't heard yet.
@@ -114,6 +117,7 @@ export const useTranscriptSync = ({ user, recordings, tree, refreshRecordings }:
                         transcript: full.transcript,
                         timestampedTranscript: full.timestampedTranscript ?? '',
                     }, (full.segments ?? []).reduce((sum, segment) => sum + segment.size, 0));
+                    savedRef.current.set(full.noteId, full.createdAt);
                 }
 
                 for (const [noteId, recordedAt] of cloud) {
@@ -155,4 +159,20 @@ export const useTranscriptSync = ({ user, recordings, tree, refreshRecordings }:
         };
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [user?.id, recordings, noteIdsKey]);
+
+    // Whether the cloud has the transcripts of all these recordings. Only
+    // asks it about ones not known to be there.
+    const areTranscriptsSaved = useCallback(async (all: VoiceRecordingSummary[]): Promise<boolean> => {
+        const areIn = (saved: Map<string, number>) => all.every(({ noteId, createdAt, transcriptPreview }) => (
+            !transcriptPreview || (saved.get(noteId) ?? -1) >= createdAt
+        ));
+        if (areIn(savedRef.current)) return true;
+        try {
+            return areIn(new Map((await listCloudTranscripts()).map(entry => [entry.noteId, entry.recordedAt])));
+        } catch {
+            return false;
+        }
+    }, []);
+
+    return { areTranscriptsSaved };
 };

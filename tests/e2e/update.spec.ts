@@ -10,19 +10,25 @@ test.use({ serviceWorkers: 'allow' });
 const TYPES: Record<string, string> = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png' };
 
 // Serves the build like the real site, and can "deploy" a next version whose
-// page has another title.
-// `before` serves the version as it was before sw-rescue.js.
+// page has another title and script.
+// `before` serves the version as it was before sw-rescue.js, which answers with
+// its saved copy of the page first.
 // `stuck` keeps the old version's service worker busy for good.
 const site = async ({ before = false, stuck = false } = {}) => {
   let deployed = false;
   const server = createServer(async (request, response) => {
     const name = new URL(request.url!, 'http://localhost').pathname.replace(/\/$/, '/index.html');
     try {
+      const main = String(await readFile('dist/index.html')).match(/<script type="module"[^>]* src="(\/assets\/[^"]+)"/)![1];
+      if (deployed && name === '/assets/next.js') {
+        response.writeHead(200, { 'content-type': TYPES['.js'] }).end(`import ${JSON.stringify(main)};`);
+        return;
+      }
       let body: Buffer | string = await readFile(path.join('dist', path.normalize(name)));
-      if (deployed && name === '/index.html') body = String(body).replace(/<title>.*?<\/title>/, '<title>Next version</title>');
-      if (before && !deployed && name === '/sw.js') body = String(body).replace(/importScripts\("sw-rescue\.js"\),?/, '');
+      if (deployed && name === '/index.html') body = String(body).replace(/<title>.*?<\/title>/, '<title>Next version</title>').replace(main, '/assets/next.js');
+      if (before && !deployed && name === '/sw.js') body = String(body).replace(/importScripts\("sw-rescue\.js"\),?/, '').replace('directoryIndex:"unused"', 'directoryIndex:"index.html"');
       if (stuck && !deployed && name === '/sw.js') body = `self.addEventListener('message', event => { if (event.data === 'hang') event.waitUntil(new Promise(() => {})); });${String(body)}`;
-      if (deployed && name === '/sw.js') body = String(body).replace(/(url:"index\.html",revision:")[^"]*/, '$1next');
+      if (deployed && name === '/sw.js') body = String(body).replace(/\{url:"index\.html",revision:"[^"]*/, '{url:"assets/next.js",revision:null},{url:"index.html",revision:"next');
       response.writeHead(200, { 'content-type': TYPES[path.extname(name)] ?? 'application/octet-stream', 'cache-control': 'no-cache' }).end(body);
     } catch {
       response.writeHead(404).end();
@@ -81,15 +87,39 @@ test('moves on even when the old version will not let go', async ({ page }) => {
     await page.evaluate(() => navigator.serviceWorker.controller!.postMessage('hang'));
     await page.reload();
     await expect(page).toHaveTitle(NEW, { timeout: 15_000 });
-    // And stays there, with the new version's service worker in charge.
+    // And stays there, without loading again and again.
+    await page.evaluate(() => { Object.assign(window, { same: true }); });
     await page.waitForTimeout(6000);
-    await page.reload();
-    await page.waitForTimeout(1000);
     expect(await title(page)).toBe(NEW);
-    expect(await isWaiting(page)).toBe(false);
+    expect(await page.evaluate(() => 'same' in window)).toBe(true);
   } finally {
     close();
   }
+});
+
+test('opening the app shows the new version at once, and the saved one without a connection', async ({ page, context }) => {
+  const { url, deploy, close } = await site();
+  try {
+    await open(page, `${url}#signin`);
+    // Another tab in use can't hold it back.
+    const other = await context.newPage();
+    await other.goto(`${url}#signin`);
+    await other.locator('main input[type=email]').fill('half@example.com');
+    deploy();
+    await page.goto('about:blank');
+    await page.goto(`${url}#signin`);
+    expect(await title(page)).toBe(NEW);
+    await expect(other.locator('main input[type=email]')).toHaveValue('half@example.com');
+    // It isn't loaded a second time once the rest is downloaded.
+    await page.evaluate(() => { Object.assign(window, { same: true }); });
+    await other.close();
+    await page.waitForTimeout(5000);
+    expect(await page.evaluate(() => 'same' in window)).toBe(true);
+  } finally {
+    close();
+  }
+  await page.reload();
+  await expect(page.locator('main input[type=email]')).toBeVisible();
 });
 
 const isWaiting = (page: Page) => page.evaluate(async () => Boolean((await navigator.serviceWorker.getRegistration())!.waiting));
@@ -118,16 +148,17 @@ test('the app: in use it stays; after a few minutes away it moves to the new ver
     await goAway(page, 30);
     await page.waitForTimeout(2500);
     expect(await isWaiting(page)).toBe(true);
+    await expect(page.locator('script[src="/assets/next.js"]')).toHaveCount(0);
 
     await goAway(page, 180);
-    await expect.poll(() => isWaiting(page).catch(() => true), { timeout: 15_000 }).toBe(false);
+    await expect(page.locator('script[src=\"/assets/next.js\"]')).toBeAttached( { timeout: 15_000 });
     await appReady(page);
   } finally {
     close();
   }
 });
 
-test('the app: another tab holds a new version back only while on screen', async ({ page, context }) => {
+test('the app: tabs move to a new version one by one', async ({ page, context }) => {
   const { url, deploy, close } = await site();
   try {
     await open(page, url);
@@ -138,16 +169,17 @@ test('the app: another tab holds a new version back only while on screen', async
     await appReady(other);
     deploy();
     await download(page);
+    await other.evaluate(() => { Object.assign(window, { old: true }); });
     await goAway(page, 180);
+    await expect(page.locator('script[src=\"/assets/next.js\"]')).toBeAttached( { timeout: 15_000 });
+    await appReady(page);
+    // The files the other tab may still need stay until it moves along too.
     await page.waitForTimeout(2500);
     expect(await isWaiting(page)).toBe(true);
+    expect(await other.evaluate(() => 'old' in window)).toBe(true);
 
-    // Left in the background, it moves along by itself.
-    await other.evaluate(() => { Object.assign(window, { old: true }); });
-    await setVisible(other, 'hidden');
-    await expect.poll(() => isWaiting(page).catch(() => true), { timeout: 15_000 }).toBe(false);
-    await appReady(page);
-    await expect.poll(() => other.evaluate(() => 'old' in window).catch(() => true), { timeout: 15_000 }).toBe(false);
+    await goAway(other, 180);
+    await expect(other.locator('script[src=\"/assets/next.js\"]')).toBeAttached( { timeout: 15_000 });
     await appReady(other);
   } finally {
     close();
@@ -158,7 +190,7 @@ test('a device stuck on a version from before moves on, whatever other tabs are 
   const { url, deploy, close } = await site({ before: true });
   try {
     await open(page, `${url}#signin`);
-    expect(await page.evaluate(() => caches.has('mind-map-updates-itself'))).toBe(false);
+    expect(await page.evaluate(() => caches.has('mind-map-opens-newest'))).toBe(false);
     const other = await context.newPage();
     await other.goto(`${url}#signin`);
     await expect(other).toHaveTitle(OLD);
@@ -166,7 +198,7 @@ test('a device stuck on a version from before moves on, whatever other tabs are 
     for (const tab of [page, other]) await tab.locator('main input[type=email]').fill('half@example.com');
     deploy();
     await page.evaluate(async () => { await (await navigator.serviceWorker.getRegistration())!.update(); });
-    await expect.poll(() => page.evaluate(() => caches.has('mind-map-updates-itself'))).toBe(true);
+    await expect.poll(() => page.evaluate(() => caches.has('mind-map-opens-newest'))).toBe(true);
     await expect.poll(() => page.evaluate(async () => {
       const { installing, waiting } = (await navigator.serviceWorker.getRegistration())!;
       return Boolean(installing || waiting);

@@ -14,8 +14,8 @@ const SETTLE_MS = 5 * 1000;
 // The switch normally takes well under a second. But the browser waits for
 // whatever the old version's service worker is still doing, for minutes.
 const STUCK_MS = 4 * 1000;
-const FORCED_KEY = 'mind-map-update-forced-at';
-const FORCE_AGAIN_MS = 10 * 60 * 1000;
+const RELOADED_KEY = 'mind-map-update-reloaded-at';
+const RELOAD_AGAIN_MS = 10 * 60 * 1000;
 const ACTIVE_TAB_LOCK = 'mind-map-active-tab';
 
 // Held by every tab that is on screen or busy. Switching versions removes the
@@ -40,6 +40,30 @@ const isOnlyActiveTab = async (): Promise<boolean> => {
     return held.filter(lock => lock.name === ACTIVE_TAB_LOCK).length <= 1;
 };
 
+// Reloading normally brings the newest version. On a very slow connection it
+// brings the saved copy again, so not over and over.
+const reloadOnce = (): boolean => {
+    if (Date.now() - Number(sessionStorage.getItem(RELOADED_KEY)) < RELOAD_AGAIN_MS) return false;
+    sessionStorage.setItem(RELOADED_KEY, String(Date.now()));
+    window.location.reload();
+    return true;
+};
+
+// Whether this page is the version now on the site; null when it can't tell.
+const isNewest = async (): Promise<boolean | null> => {
+    const script = document.querySelector('script[type="module"][src]')?.getAttribute('src');
+    if (!script) return null;
+    try {
+        // The address with a query isn't one the service worker answers.
+        const response = await fetch('/?newest', { cache: 'no-store' });
+        return response.ok ? (await response.text()).includes(script) : null;
+    } catch {
+        return null;
+    }
+};
+
+// Opening the page gets the newest version by itself (see vite.config.ts).
+// This is for a page that is already open, or was opened from the saved copy.
 // Moves to a new version without asking, but only when it hardly shows: just
 // after the page is opened (or returned to after a while), before it is
 // really in use, and never while `isBusy`. Otherwise the new version waits
@@ -52,6 +76,9 @@ export const useAutoUpdate = (isBusy: () => boolean): void => {
         let registration: ServiceWorkerRegistration | undefined;
         let ready = false;
         let applying = false;
+        let isCurrent = false;
+        // The site has a newer version; everything this one needs is still here.
+        let stale = false;
         // Another tab switched the version; this one still runs the old one.
         let outdated = false;
         let touched = false;
@@ -72,44 +99,55 @@ export const useAutoUpdate = (isBusy: () => boolean): void => {
                 }
                 return;
             }
+            if (stale && isSafe() && reloadOnce()) return;
             if (!ready || !isSafe()) return;
+            // The page is new already, only its service worker isn't: that
+            // takes over without a reload.
+            if (isCurrent) {
+                if (!(await isOnlyActiveTab().catch(() => false)) || !ready) return;
+                ready = false;
+                void update(false);
+                return;
+            }
             if (!(await isOnlyActiveTab().catch(() => false)) || applying || !isSafe()) return;
             applying = true;
             void update(true);
-            window.setTimeout(() => { void force(); }, STUCK_MS);
+            window.setTimeout(force, STUCK_MS);
         };
-        // Still on the old version: drops its service worker, so that the page
-        // loads from the site itself and sets up the new one.
-        const force = async () => {
-            if (!registration?.waiting) return;
-            const forcedAt = Number(sessionStorage.getItem(FORCED_KEY));
-            // Without the site, there would be no page at all.
-            const isOnline = await fetch('/sw.js', { method: 'HEAD', cache: 'no-store' }).then(response => response.ok, () => false);
-            if (Date.now() - forcedAt > FORCE_AGAIN_MS && isOnline && isSafe() && await isOnlyActiveTab().catch(() => false)) {
-                sessionStorage.setItem(FORCED_KEY, String(Date.now()));
-                await registration.unregister();
-                window.location.reload();
-                return;
-            }
+        const force = () => {
+            // Reloaded by now, or the page is from the site if it does so here.
+            if (!registration?.waiting || (isSafe() && reloadOnce())) return;
             // Now in use. If the switch comes later, it is treated like one
             // made by another tab: the page reloads only when it is free.
             applying = false;
             ready = false;
         };
         const check = () => {
-            if (isVisible()) registration?.update().catch(() => {});
+            if (!isVisible() || !registration) return;
+            registration.update().catch(() => {});
+            // Quicker than waiting for the download of the whole new version.
+            void isNewest().then(newest => {
+                stale = newest === false;
+                void tryApply();
+            });
         };
 
         const wasControlled = Boolean(navigator.serviceWorker?.controller);
-        const onSwitched = () => {
-            if (!wasControlled || applying) return;
+        const onSwitched = async () => {
+            if (!wasControlled || applying || await isNewest()) return;
             outdated = true;
             void tryApply();
         };
         navigator.serviceWorker?.addEventListener('controllerchange', onSwitched);
         const update = registerSW({
             immediate: true,
-            onNeedRefresh: () => { ready = true; void tryApply(); },
+            onNeedRefresh: () => {
+                void isNewest().then(newest => {
+                    isCurrent = newest === true;
+                    ready = true;
+                    void tryApply();
+                });
+            },
             onNeedReload: () => { if (applying) window.location.reload(); },
             onRegisteredSW: (_url, registered) => { registration = registered; },
         });

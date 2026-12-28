@@ -21,6 +21,7 @@ import { extractShotMarkers, insertScreenshots } from '../utils/screenshotPlacem
 import { grabVideoFrames, isSameScreen } from '../utils/videoFrames';
 import { formatTimestamp } from '../utils/transcriptFile';
 import { downloadBlob } from '../utils/downloadBlob';
+import { holdDraft, readDraftAudio, type DraftHolder, type RecordingDraft } from '../services/recordingDraftStorage';
 import { translate, getCurrentLanguage } from '../i18n/translations';
 import useLocalStorage from './useLocalStorage';
 
@@ -112,7 +113,9 @@ interface UseVoiceNotePipelineOptions {
   // `recording` carries the raw transcript and every audio segment that
   // went into it, for callers that want to persist the source material
   // alongside the generated note.
-  onNoteGenerated: (markdown: string, recording: VoiceRecordingData) => void;
+  // `clearDraft` removes the copy kept while recording, once the audio is
+  // saved with the note.
+  onNoteGenerated: (markdown: string, recording: VoiceRecordingData, clearDraft: () => Promise<void>) => void;
   // Fired whenever the pipeline lands in the 'error' stage — App-level code
   // uses this to surface a toast when the modal isn't open to show it inline.
   onError?: (message: string) => void;
@@ -197,7 +200,7 @@ const SCREENSHOT_OFFSET_SECONDS = 1;
 // Deliberately different from extensionForMimeType (which picks an
 // extension Groq's API will accept as an upload hint) — this is purely
 // about what a user's OS/media player expects to see locally.
-const extensionForDownload = (mimeType: string): string => {
+export const extensionForDownload = (mimeType: string): string => {
   const isVideoMime = mimeType.startsWith('video/');
   const hasMp4 = mimeType.includes('mp4');
   if (isVideoMime) return hasMp4 ? 'mp4' : 'webm';
@@ -234,6 +237,9 @@ const initialState: VoiceNoteState = {
   previewUrl: null,
   awaitingVideoReview: false,
 };
+
+// How often the recording so far is saved: the most a crash can cost.
+const DRAFT_INTERVAL_MS = 10_000;
 
 export const useVoiceNotePipeline = ({ groqApiKey, geminiApiKey, onNoteGenerated, onError, insertImage, isPatient }: UseVoiceNotePipelineOptions) => {
   const [state, setState] = useState<VoiceNoteState>(initialState);
@@ -305,6 +311,13 @@ export const useVoiceNotePipeline = ({ groqApiKey, geminiApiKey, onNoteGenerated
   // blobs from *separate* MediaRecorder sessions, which don't share a
   // container header).
   const chunksRef = useRef<Blob[]>([]);
+  // The same chunks saved in the browser, until the note is there.
+  const draftRef = useRef<DraftHolder | null>(null);
+  // Not turned into a note: it is offered again (see useUnfinishedRecordings).
+  const releaseDraft = () => {
+    draftRef.current?.release();
+    draftRef.current = null;
+  };
   const transcriptPartsRef = useRef<string[]>([]);
   // Parallel to transcriptPartsRef, but each entry is that same result's
   // text reformatted as `[MM:SS] text` lines — see buildTimestampedLines.
@@ -435,6 +448,7 @@ export const useVoiceNotePipeline = ({ groqApiKey, geminiApiKey, onNoteGenerated
 
   const resetToIdle = useCallback(() => {
     cancelledRef.current = false;
+    releaseDraft();
     recordingStartedAtRef.current = null;
     uploadedFileRef.current = null;
     rawRecordingBlobRef.current = null;
@@ -593,12 +607,14 @@ export const useVoiceNotePipeline = ({ groqApiKey, geminiApiKey, onNoteGenerated
           const listsOnly = tablesToLists(normalizeAiMarkdown(noteMarkdown), getCurrentLanguage() === 'en' ? ': ' : '：');
           const finalMarkdown = await addScreenshots(listsOnly, videoSource);
           if (isGone()) return;
+          const draft = draftRef.current;
+          draftRef.current = null;
           onNoteGeneratedRef.current(finalMarkdown, {
             transcript: combinedTranscript,
             timestampedTranscript: timestampedTranscriptPartsRef.current.join('\n'),
             segments: audioSegmentsRef.current,
             skippedSegmentCount: 0,
-          });
+          }, async () => { await draft?.discard(); });
           resetToIdle();
           return;
         } catch (error) {
@@ -1044,8 +1060,14 @@ export const useVoiceNotePipeline = ({ groqApiKey, geminiApiKey, onNoteGenerated
         ? new MediaRecorder(mixedAudioStream, { mimeType, audioBitsPerSecond: AUDIO_BITS_PER_SECOND })
         : new MediaRecorder(mixedAudioStream, { audioBitsPerSecond: AUDIO_BITS_PER_SECOND });
 
+      releaseDraft();
+      const draft = holdDraft(crypto.randomUUID(), recorder.mimeType || mimeType || 'audio/webm');
+      draftRef.current = draft;
+      const startedAt = Date.now();
       recorder.ondataavailable = (event) => {
-        if (event.data.size > 0) chunksRef.current.push(event.data);
+        if (event.data.size === 0) return;
+        chunksRef.current.push(event.data);
+        draft.add(event.data, Math.round((Date.now() - startedAt) / 1000));
       };
       recorder.onstop = () => {
         isStillRecordingRef.current = false;
@@ -1073,8 +1095,8 @@ export const useVoiceNotePipeline = ({ groqApiKey, geminiApiKey, onNoteGenerated
       };
 
       mediaRecorderRef.current = recorder;
-      recordingStartedAtRef.current = Date.now();
-      recorder.start();
+      recordingStartedAtRef.current = startedAt;
+      recorder.start(DRAFT_INTERVAL_MS);
       monitorMicrophoneStream(micStream);
       const initialMicrophoneTrack = micStream.getAudioTracks()[0];
       if (!initialMicrophoneTrack || initialMicrophoneTrack.readyState !== 'live' || initialMicrophoneTrack.muted) {
@@ -1104,6 +1126,8 @@ export const useVoiceNotePipeline = ({ groqApiKey, geminiApiKey, onNoteGenerated
     if (state.stage !== 'recording') return;
     const syncOnVisibilityChange = () => {
       if (document.visibilityState === 'visible') updateElapsedFromClock();
+      // A phone may close a page in the background without asking: save now.
+      else if (mediaRecorderRef.current?.state === 'recording') mediaRecorderRef.current.requestData();
       const audioContext = mixAudioContextRef.current;
       if (audioContext?.state === 'suspended') {
         void audioContext.resume().catch(error => {
@@ -1123,7 +1147,7 @@ export const useVoiceNotePipeline = ({ groqApiKey, geminiApiKey, onNoteGenerated
   // goes through the same backend call — the backend's normalize step
   // extracts the audio track from a video file exactly like it does for a
   // recorded one (see backend/audio_pipeline.py's normalize_audio).
-  const selectFile = useCallback(async (file: File) => {
+  const transcribeFile = useCallback(async (file: File) => {
     // First of all, or a refused file would leave the last one's here.
     transcriptPartsRef.current = [];
     timestampedTranscriptPartsRef.current = [];
@@ -1167,6 +1191,19 @@ export const useVoiceNotePipeline = ({ groqApiKey, geminiApiKey, onNoteGenerated
     await uploadAndTranscribe(file, file.name);
   }, [handlePipelineError, uploadAndTranscribe]);
 
+  const selectFile = useCallback(async (file: File) => {
+    releaseDraft();
+    await transcribeFile(file);
+  }, [transcribeFile]);
+
+  // Goes on with a recording that was cut off.
+  const resumeDraft = useCallback(async (draft: RecordingDraft) => {
+    releaseDraft();
+    const audio = await readDraftAudio(draft);
+    draftRef.current = holdDraft(draft.id);
+    await transcribeFile(new File([audio], `recording-${draft.startedAt}.${extensionForMimeType(draft.mimeType)}`, { type: draft.mimeType }));
+  }, [transcribeFile]);
+
   // Downloads whatever raw source material is currently available —
   // the originally uploaded file at full quality, or the raw recorded
   // blob — regardless of whether transcription has finished or even
@@ -1189,6 +1226,8 @@ export const useVoiceNotePipeline = ({ groqApiKey, geminiApiKey, onNoteGenerated
   const cancel = useCallback(() => {
     cancelledRef.current = true;
     runRef.current += 1;
+    void draftRef.current?.discard();
+    draftRef.current = null;
     isStillRecordingRef.current = false;
     discardRef.current = true;
     recordingStartedAtRef.current = null;
@@ -1257,6 +1296,7 @@ export const useVoiceNotePipeline = ({ groqApiKey, geminiApiKey, onNoteGenerated
   // the user already had.
   const regenerateFromTranscript = useCallback((transcript: string, timestampedTranscript: string, file?: File) => {
     if (!transcript.trim()) return;
+    releaseDraft();
     cancelledRef.current = false;
     finalizedRef.current = true;
     transcriptPartsRef.current = [transcript];
@@ -1340,15 +1380,9 @@ export const useVoiceNotePipeline = ({ groqApiKey, geminiApiKey, onNoteGenerated
     };
   }, []);
 
-  // Warns before an accidental page refresh/close/navigation while a
-  // recording or the upload/transcribe/generate pipeline is active — a
-  // reload destroys all of it, since the captured audio only lives in this
-  // tab's memory (chunksRef/audioSegmentsRef) until finalizeAndGenerate()
-  // successfully hands a finished note off to the caller. This can only
-  // stop an *accidental* reload (browsers show their own generic "Leave
-  // site?" text regardless of what's set here, and there's no way to
-  // recover a session that's already gone) — a deliberate reload still
-  // loses everything, same as before.
+  // Warns before an accidental refresh, close or navigation while something
+  // is running. A recording can be picked up again afterwards from its draft;
+  // an uploaded file's progress and a shared screen's video can't.
   useEffect(() => {
     if (state.stage === 'idle') return;
     const handleBeforeUnload = (e: BeforeUnloadEvent) => {
@@ -1374,7 +1408,7 @@ export const useVoiceNotePipeline = ({ groqApiKey, geminiApiKey, onNoteGenerated
     state,
     microphoneDeviceId,
     actions: {
-      startRecording, stopRecording, selectFile, cancel, retry, setInputMode, downloadRecording, confirmVideoReviewed,
+      startRecording, stopRecording, selectFile, resumeDraft, cancel, retry, setInputMode, downloadRecording, confirmVideoReviewed,
       regenerateFromTranscript, takeTranscript,
       setMicrophoneDeviceId,
       readLevel,

@@ -11,6 +11,11 @@ const FRESH_MS = 20 * 1000;
 // Taps and scrolling this soon after opening don't hold a new version back:
 // on a phone they start at once. Typing always does.
 const SETTLE_MS = 5 * 1000;
+// The switch normally takes well under a second. But the browser waits for
+// whatever the old version's service worker is still doing, for minutes.
+const STUCK_MS = 4 * 1000;
+const FORCED_KEY = 'mind-map-update-forced-at';
+const FORCE_AGAIN_MS = 10 * 60 * 1000;
 const ACTIVE_TAB_LOCK = 'mind-map-active-tab';
 
 // Held by every tab that is on screen or busy. Switching versions removes the
@@ -71,6 +76,25 @@ export const useAutoUpdate = (isBusy: () => boolean): void => {
             if (!(await isOnlyActiveTab().catch(() => false)) || applying || !isSafe()) return;
             applying = true;
             void update(true);
+            window.setTimeout(() => { void force(); }, STUCK_MS);
+        };
+        // Still on the old version: drops its service worker, so that the page
+        // loads from the site itself and sets up the new one.
+        const force = async () => {
+            if (!registration?.waiting) return;
+            const forcedAt = Number(sessionStorage.getItem(FORCED_KEY));
+            // Without the site, there would be no page at all.
+            const isOnline = await fetch('/sw.js', { method: 'HEAD', cache: 'no-store' }).then(response => response.ok, () => false);
+            if (Date.now() - forcedAt > FORCE_AGAIN_MS && isOnline && isSafe() && await isOnlyActiveTab().catch(() => false)) {
+                sessionStorage.setItem(FORCED_KEY, String(Date.now()));
+                await registration.unregister();
+                window.location.reload();
+                return;
+            }
+            // Now in use. If the switch comes later, it is treated like one
+            // made by another tab: the page reloads only when it is free.
+            applying = false;
+            ready = false;
         };
         const check = () => {
             if (isVisible()) registration?.update().catch(() => {});

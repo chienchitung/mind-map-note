@@ -39,6 +39,8 @@ import VoiceNoteStatusPill from './components/VoiceNoteStatusPill';
 // to fetch a deleted hashed chunk just to open the recorder.
 import VoiceNoteModal from './components/VoiceNoteModal';
 import NoteRecording from './components/NoteRecording';
+import RecordingDraftModal from './components/RecordingDraftModal';
+import { useUnfinishedRecordings } from './hooks/useUnfinishedRecordings';
 import { useImportQueue, type ImportQueue } from './hooks/useImportQueue';
 import { useWakeLock } from './hooks/useWakeLock';
 import { isTranscriptFile, parseTranscript, readTranscriptFile, type ImportedTranscript } from './utils/transcriptFile';
@@ -912,7 +914,7 @@ const App: React.FC<{ signedInUser: CloudUser; busyRef: React.RefObject<boolean>
   //
   // One of several imported files leaves the user where they are.
   const importQueueRef = useRef<ImportQueue | null>(null);
-  const handleVoiceNoteGenerated = (generatedMarkdown: string, recording: VoiceRecordingData) => {
+  const handleVoiceNoteGenerated = (generatedMarkdown: string, recording: VoiceRecordingData, clearDraft: () => Promise<void>) => {
     const newNoteId = createNode('file', 'root');
     updateNote(newNoteId, generatedMarkdown, { collectGarbage: true });
     const firstHeadingMatch = generatedMarkdown.match(/^#{1,6}\s+(.+)$/m);
@@ -935,7 +937,9 @@ const App: React.FC<{ signedInUser: CloudUser; busyRef: React.RefObject<boolean>
         : { text: t('app.voiceNoteCreated'), variant: 'success' }
     );
 
-    voiceRecordingsStorage.saveRecording(newNoteId, recording.transcript, recording.timestampedTranscript, recording.segments).catch(error => {
+    const save = () => voiceRecordingsStorage.saveRecording(newNoteId, recording.transcript, recording.timestampedTranscript, recording.segments);
+    // Short of space: the draft holds the same audio, so try again without it.
+    save().catch(async () => { await clearDraft(); await save(); }).then(clearDraft).catch(error => {
       console.error('Failed to save voice recording:', error);
       setActionMessage({ text: t('app.voiceNoteSaveError'), variant: 'warning' });
     });
@@ -1033,6 +1037,16 @@ const App: React.FC<{ signedInUser: CloudUser; busyRef: React.RefObject<boolean>
   const handleOpenImport = () => {
     if (!isVoiceNoteBusy) voiceNotePipeline.actions.setInputMode('upload');
     handleOpenVoiceNote();
+  };
+
+  const unfinishedRecordings = useUnfinishedRecordings();
+  const unfinishedRecording = isVoiceNoteBusy || isVoiceNoteModalOpen || isSettingsOpen || cloudSync.conflict ? undefined : unfinishedRecordings.next;
+  const handleResumeRecording = async () => {
+    if (!unfinishedRecording) return;
+    if (!apiKey) return askForKey(t('app.voiceNoteMissingKeys'));
+    if (!groqApiKey) return askForKey(t('import.missingGroqKey'));
+    await voiceNotePipeline.actions.resumeDraft(unfinishedRecording);
+    setIsVoiceNoteModalOpen(true);
   };
 
   // The microphone in the phone header: records at once, and shows the
@@ -1564,8 +1578,16 @@ const App: React.FC<{ signedInUser: CloudUser; busyRef: React.RefObject<boolean>
         onExportBackup={handleExportBackup}
         onImportBackup={(file) => { setIsAccountOpen(false); handleImportBackup(file); }}
       />
+      {unfinishedRecording && (
+        <RecordingDraftModal
+          key={unfinishedRecording.id}
+          draft={unfinishedRecording}
+          onResume={handleResumeRecording}
+          onClose={() => unfinishedRecordings.dismiss(unfinishedRecording.id)}
+        />
+      )}
       {driveAudio.status === 'undecided' && !driveAudio.checking && driveAudio.unsavedCount > 0 && !isDrivePromptClosed && !cloudSync.conflict
-        && !isVoiceNoteBusy && !isVoiceNoteModalOpen && (
+        && !isVoiceNoteBusy && !isVoiceNoteModalOpen && !unfinishedRecording && (
         <DrivePromptModal drive={driveAudio} onClose={() => setIsDrivePromptClosed(true)} />
       )}
       {cloudSync.conflict && (

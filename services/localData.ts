@@ -15,7 +15,7 @@ const KEPT_KEYS = new Set([
     'mind-map-sidebar-open', 'mind-map-sidebar-tab', 'mind-map-file-sort', 'mindmap-ai-panel-width',
     'voice-note-microphone-device-id', CLEARED_KEY,
 ]);
-const DATABASES = ['mind-map-images', 'mind-map-note-versions', 'mind-map-voice-recordings'];
+const DATABASES = ['mind-map-images', 'mind-map-note-versions', 'mind-map-voice-recordings', 'mind-map-recording-drafts'];
 
 export const readDeviceUser = (): CloudUser | null => {
     try {

@@ -257,6 +257,7 @@ const HomePage: React.FC = () => {
         ['home.faqPriceQ', 'home.faqPriceA'],
         ['home.faqMarkdownQ', 'home.faqMarkdownA'],
         ['home.faqLeaveQ', 'home.faqLeaveA'],
+        ['home.faqNotebookQ', 'home.faqNotebookA'],
         ['home.faqInstallQ', 'home.faqInstallA'],
     ];
     const footerLink = 'text-sm text-text-secondary hover:text-text-main';

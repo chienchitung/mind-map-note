@@ -45,7 +45,7 @@ const SoundWave: React.FC<{ readLevel: () => number | null; bars: number; classN
       <svg ref={ref} data-sound-wave viewBox={`0 0 ${bars * WAVE_STEP} ${WAVE_HEIGHT}`} fill="currentColor" className={className} aria-hidden>
         {Array.from({ length: bars }, (_, index) => <WaveBar key={index} index={index} />)}
       </svg>
-      {silenceHint && <p role="status" className="text-xs font-medium text-amber-600 dark:text-amber-400">{isSilent ? silenceHint : ''}</p>}
+      {silenceHint && <span role="status" className="block text-xs font-medium text-amber-600 dark:text-amber-400">{isSilent ? silenceHint : ''}</span>}
     </>
   );
 };

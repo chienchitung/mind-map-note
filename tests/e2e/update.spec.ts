@@ -12,7 +12,8 @@ const TYPES: Record<string, string> = { '.html': 'text/html', '.js': 'text/javas
 // Serves the build like the real site, and can "deploy" a next version whose
 // page has another title.
 // `before` serves the version as it was before sw-rescue.js.
-const site = async ({ before = false } = {}) => {
+// `stuck` keeps the old version's service worker busy for good.
+const site = async ({ before = false, stuck = false } = {}) => {
   let deployed = false;
   const server = createServer(async (request, response) => {
     const name = new URL(request.url!, 'http://localhost').pathname.replace(/\/$/, '/index.html');
@@ -20,6 +21,7 @@ const site = async ({ before = false } = {}) => {
       let body: Buffer | string = await readFile(path.join('dist', path.normalize(name)));
       if (deployed && name === '/index.html') body = String(body).replace(/<title>.*?<\/title>/, '<title>Next version</title>');
       if (before && !deployed && name === '/sw.js') body = String(body).replace(/importScripts\("sw-rescue\.js"\),?/, '');
+      if (stuck && !deployed && name === '/sw.js') body = `self.addEventListener('message', event => { if (event.data === 'hang') event.waitUntil(new Promise(() => {})); });${String(body)}`;
       if (deployed && name === '/sw.js') body = String(body).replace(/(url:"index\.html",revision:")[^"]*/, '$1next');
       response.writeHead(200, { 'content-type': TYPES[path.extname(name)] ?? 'application/octet-stream', 'cache-control': 'no-cache' }).end(body);
     } catch {
@@ -64,6 +66,27 @@ test('the sign-in page: moves to a new version when opened, not while in use', a
 
     await page.reload();
     await expect(page).toHaveTitle(NEW);
+  } finally {
+    close();
+  }
+});
+
+test('moves on even when the old version will not let go', async ({ page }) => {
+  const { url, deploy, close } = await site({ stuck: true });
+  try {
+    await open(page, `${url}#signin`);
+    deploy();
+    await page.locator('main input[type=email]').fill('half@example.com');
+    await download(page);
+    await page.evaluate(() => navigator.serviceWorker.controller!.postMessage('hang'));
+    await page.reload();
+    await expect(page).toHaveTitle(NEW, { timeout: 15_000 });
+    // And stays there, with the new version's service worker in charge.
+    await page.waitForTimeout(6000);
+    await page.reload();
+    await page.waitForTimeout(1000);
+    expect(await title(page)).toBe(NEW);
+    expect(await isWaiting(page)).toBe(false);
   } finally {
     close();
   }

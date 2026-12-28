@@ -21,6 +21,8 @@ export class FakeVoice {
 
   async connect(context: BrowserContext) {
     await context.addInitScript(() => {
+      // A tab that has just opened, before it goes to the site.
+      if (location.protocol === 'about:') return;
       localStorage.setItem('gemini-api-key', '"gemini-test"');
       localStorage.setItem('groq-api-key', '"groq-test"');
     });

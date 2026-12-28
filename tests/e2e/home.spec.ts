@@ -2,18 +2,18 @@ import { test, expect, signInForm, signUp, appReady } from './helpers';
 
 test('the home page says what this is and leads to signing in', async ({ page }) => {
   await page.goto('/');
-  await expect(page.locator('h1')).toContainText('整理成心智圖');
+  await expect(page.locator('h1')).toContainText('整理成自己的筆記');
   await expect(signInForm(page)).toHaveCount(0);
 
   await page.locator('header a[href="#signin"]').click();
   await expect(signInForm(page).locator('button[type=submit]')).toHaveText('登入');
   await page.goBack();
-  await expect(page.locator('h1')).toContainText('整理成心智圖');
+  await expect(page.locator('h1')).toContainText('整理成自己的筆記');
 
   await page.locator('main a:text-is("免費註冊")').click();
   await expect(signInForm(page).locator('button[type=submit]')).toHaveText('註冊');
   await page.locator('a:text-is("回到首頁")').click();
-  await expect(page.locator('h1')).toContainText('整理成心智圖');
+  await expect(page.locator('h1')).toContainText('整理成自己的筆記');
   expect(new URL(page.url()).hash).toBe('');
 });
 

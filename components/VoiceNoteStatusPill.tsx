@@ -80,7 +80,11 @@ const VoiceNoteStatusPill: React.FC<VoiceNoteStatusPillProps> = ({ state, readLe
         )}
       </div>
       <span className="text-sm font-medium text-text-main tabular-nums">{label}</span>
-      {stage === 'recording' && <SoundWave readLevel={readLevel} bars={8} className="w-10 h-5 text-red-500" />}
+      {stage === 'recording' && (
+        <span className="flex items-center [&>[role=status]:not(:empty)]:ml-2">
+          <SoundWave readLevel={readLevel} bars={8} className="w-10 h-5 text-red-500" silenceHint={t('voicePill.noSound')} />
+        </span>
+      )}
     </button>
   );
 };

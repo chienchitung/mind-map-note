@@ -253,6 +253,11 @@ export const useDriveAudio = ({ user, recordings, getNoteTitle }: UseDriveAudioO
         return current.choice === 'drive' && current.saved.includes(keyOf(recording));
     }, [userId]);
 
+    // Whether Drive has all of this device's audio, and its deletions too.
+    const isUpToDate = useCallback((all: VoiceRecordingSummary[]) => (
+        readState(userId).deletes.length === 0 && all.every(recording => !recording.hasAudio || isSaved(recording))
+    ), [userId, isSaved]);
+
     const status: DriveStatus = !state.choice ? 'undecided'
         : state.choice === 'browser' ? 'browser'
         : !connected ? 'reconnect'
@@ -278,6 +283,7 @@ export const useDriveAudio = ({ user, recordings, getNoteTitle }: UseDriveAudioO
         sync,
         getAudio,
         isSaved,
+        isUpToDate,
     };
 };
 export type DriveAudioControls = ReturnType<typeof useDriveAudio>;

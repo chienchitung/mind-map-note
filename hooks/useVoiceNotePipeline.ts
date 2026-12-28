@@ -17,8 +17,8 @@ import { transcribeViaBackend, MAX_BACKEND_UPLOAD_BYTES, type BackendTranscribeP
 import { generateNoteFromTranscript, proofreadNote, MissingApiKeyError, isRetryableGeminiError, isGeminiQuotaError, extractGeminiErrorMessage } from '../services/geminiChatService';
 import { normalizeAiMarkdown } from '../utils/normalizeAiMarkdown';
 import { tablesToLists } from '../utils/markdownTables';
-import { extractShotMarkers, insertScreenshots } from '../utils/screenshotPlacement';
-import { grabVideoFrames, isSameScreen } from '../utils/videoFrames';
+import { placeSlides } from '../utils/slidePlacement';
+import { readSlides, watchScreen, type VideoSlide } from '../utils/videoSlides';
 import { formatTimestamp } from '../utils/transcriptFile';
 import { downloadBlob } from '../utils/downloadBlob';
 import { holdDraft, readDraftAudio, type DraftHolder, type RecordingDraft } from '../services/recordingDraftStorage';
@@ -192,13 +192,6 @@ const pickSupportedVideoMimeType = (): string | undefined => {
   return VIDEO_MIME_CANDIDATES.find(type => MediaRecorder.isTypeSupported?.(type));
 };
 
-// Most screenshots one note can get, however many moments the note marks —
-// each is stored as an image alongside the note.
-const MAX_SCREENSHOTS_PER_NOTE = 40;
-// Frames are taken a moment after the marked second: by the time the
-// speaker is explaining a slide it's fully shown, past any transition.
-const SCREENSHOT_OFFSET_SECONDS = 1;
-
 // Maps a recorded/uploaded Blob's mimeType to a download filename extension.
 // Deliberately different from extensionForMimeType (which picks an
 // extension Groq's API will accept as an upload hint) — this is purely
@@ -350,6 +343,9 @@ export const useVoiceNotePipeline = ({ groqApiKey, geminiApiKey, onNoteGenerated
   const uploadedFileRef = useRef<File | null>(null);
   const rawRecordingBlobRef = useRef<Blob | null>(null);
   const hasVideoRef = useRef(false);
+  const screenWatchRef = useRef<ReturnType<typeof watchScreen>>(null);
+  // Null until collected.
+  const slidesRef = useRef<VideoSlide[] | null>(null);
   const previewUrlRef = useRef<string | null>(null);
   // Gates finalizeAndGenerate() behind an explicit user confirmation after a
   // video recording stops — see awaitingVideoReview on VoiceNoteState.
@@ -447,6 +443,11 @@ export const useVoiceNotePipeline = ({ groqApiKey, geminiApiKey, onNoteGenerated
     microphoneSourceNodeRef.current = null;
     microphoneRecoveryInFlightRef.current = false;
   };
+  const forgetSlides = () => {
+    screenWatchRef.current?.stop();
+    screenWatchRef.current = null;
+    slidesRef.current = null;
+  };
   const revokePreviewUrl = () => {
     if (previewUrlRef.current) {
       URL.revokeObjectURL(previewUrlRef.current);
@@ -492,6 +493,7 @@ export const useVoiceNotePipeline = ({ groqApiKey, geminiApiKey, onNoteGenerated
     uploadedFileRef.current = null;
     rawRecordingBlobRef.current = null;
     hasVideoRef.current = false;
+    forgetSlides();
     videoReviewPendingRef.current = false;
     revokePreviewUrl();
     setState(s => ({
@@ -578,36 +580,31 @@ export const useVoiceNotePipeline = ({ groqApiKey, geminiApiKey, onNoteGenerated
     setState(s => ({ ...s, generationRetrySeconds: null }));
   }, []);
 
-  // Replaces the note's `<!--shot:SECONDS-->` markers with frames taken
-  // from the video at those moments. A frame showing the same screen as
-  // one already used is skipped, so a slide discussed in several places
-  // appears once. Never fails the note: without a video, or if frames
-  // can't be read, the markers are just removed.
-  const addScreenshots = async (markdown: string, videoSource: Blob | null): Promise<string> => {
-    const { markdown: cleaned, shots } = extractShotMarkers(markdown);
-    if (!videoSource || shots.length === 0) return cleaned;
-    const ordered = [...shots].sort((a, b) => a.lineIndex - b.lineIndex).slice(0, MAX_SCREENSHOTS_PER_NOTE);
-    setState(s => ({ ...s, processingPhase: 'capturing', totalSegments: ordered.length, completedSegments: 0 }));
-    let frames;
+  // The pages shown in the video, collected while recording or read from the
+  // file now. Never fails the note: without them it just has no pictures.
+  const collectSlides = async (): Promise<VideoSlide[]> => {
+    if (!hasVideoRef.current) return [];
+    if (slidesRef.current) return slidesRef.current;
+    const video = rawRecordingBlobRef.current ?? uploadedFileRef.current;
+    if (!video) return [];
+    const controller = new AbortController();
+    abortControllerRef.current = controller;
+    setState(s => ({ ...s, processingPhase: 'capturing', totalSegments: 0, completedSegments: 0 }));
     try {
-      frames = await grabVideoFrames(
-        videoSource,
-        ordered.map(shot => shot.seconds + SCREENSHOT_OFFSET_SECONDS),
-        (done, total) => setState(s => ({ ...s, totalSegments: total, completedSegments: done })),
-      );
+      const slides = await readSlides(video, {
+        signal: controller.signal,
+        onProgress: (done, total) => {
+          const percent = Math.floor((done / total) * 100);
+          setState(s => (controller.signal.aborted || s.completedSegments === percent
+            ? s : { ...s, totalSegments: 100, completedSegments: percent }));
+        },
+      });
+      slidesRef.current = slides;
+      return slides;
     } catch (error) {
-      console.warn('Could not take screenshots from the video:', error);
-      return cleaned;
+      if (!controller.signal.aborted) console.warn('Could not read the slides from the video:', error);
+      return [];
     }
-    const kept: Uint8ClampedArray[] = [];
-    const placements: { lineIndex: number; dataUrl: string }[] = [];
-    ordered.forEach((shot, i) => {
-      const frame = frames[i];
-      if (!frame || kept.some(thumb => isSameScreen(thumb, frame.thumb))) return;
-      kept.push(frame.thumb);
-      placements.push({ lineIndex: shot.lineIndex, dataUrl: frame.dataUrl });
-    });
-    return insertScreenshots(cleaned, placements, insertImageRef.current, translate('voiceNote.screenshotAlt'));
   };
 
   const finalizeAndGenerate = useCallback(async () => {
@@ -618,17 +615,11 @@ export const useVoiceNotePipeline = ({ groqApiKey, geminiApiKey, onNoteGenerated
       handlePipelineError(new Error(translate('pipeline.noSpeechDetected')));
       return;
     }
-    // With a video to take frames from (a recording that kept the shared
-    // screen, or an uploaded video file), Gemini gets the timestamped
-    // transcript and marks the moments worth a screenshot (see
-    // generateNoteFromTranscript's withScreenshotAnchors); addScreenshots
-    // then takes those frames from the video. Audio-only sessions are
-    // unaffected: no markers are requested.
-    const videoSource = hasVideoRef.current ? (rawRecordingBlobRef.current ?? uploadedFileRef.current) : null;
-    const hasScreenshots = videoSource !== null;
-    const transcriptForGeneration = hasScreenshots
-      ? timestampedTranscriptPartsRef.current.join('\n')
-      : combinedTranscript;
+    // With a video, Gemini gets the timestamped transcript and the times each
+    // slide was shown, and says which part of the note each belongs to.
+    const slides = await collectSlides();
+    if (isGone()) return;
+    const transcriptForGeneration = (slides.length > 0 && timestampedTranscriptPartsRef.current.join('\n')) || combinedTranscript;
     setState(s => ({ ...s, processingPhase: 'generating' }));
     try {
       let attempt = 0;
@@ -637,7 +628,7 @@ export const useVoiceNotePipeline = ({ groqApiKey, geminiApiKey, onNoteGenerated
           const draftMarkdown = await generateNoteFromTranscript(
             transcriptForGeneration,
             geminiApiKeyRef.current,
-            hasScreenshots ? { withScreenshotAnchors: true } : undefined
+            slides.map(slide => slide.shown),
           );
           if (isGone()) return;
           // Never throws: falls back to the draft on any failure.
@@ -645,8 +636,7 @@ export const useVoiceNotePipeline = ({ groqApiKey, geminiApiKey, onNoteGenerated
           const noteMarkdown = await proofreadNote(draftMarkdown, transcriptForGeneration, geminiApiKeyRef.current);
           if (isGone()) return;
           const listsOnly = tablesToLists(normalizeAiMarkdown(noteMarkdown), getCurrentLanguage() === 'en' ? ': ' : '：');
-          const finalMarkdown = await addScreenshots(listsOnly, videoSource);
-          if (isGone()) return;
+          const finalMarkdown = placeSlides(listsOnly, slides, insertImageRef.current);
           const draft = draftRef.current;
           draftRef.current = null;
           onNoteGeneratedRef.current(finalMarkdown, {
@@ -1085,6 +1075,7 @@ export const useVoiceNotePipeline = ({ groqApiKey, geminiApiKey, onNoteGenerated
       rawRecordingBlobRef.current = null;
       uploadedFileRef.current = null;
       hasVideoRef.current = !!videoTrack;
+      forgetSlides();
       revokePreviewUrl();
 
       setState(s => ({
@@ -1121,6 +1112,8 @@ export const useVoiceNotePipeline = ({ groqApiKey, geminiApiKey, onNoteGenerated
       };
       recorder.onstop = () => {
         isStillRecordingRef.current = false;
+        slidesRef.current = screenWatchRef.current?.stop() ?? null;
+        screenWatchRef.current = null;
         releaseStream();
         if (discardRef.current || cancelledRef.current) return;
 
@@ -1154,6 +1147,7 @@ export const useVoiceNotePipeline = ({ groqApiKey, geminiApiKey, onNoteGenerated
       }
       if (videoTrack) {
         startDownloadRecorder(mixedAudioStream, videoTrack);
+        screenWatchRef.current = watchScreen(videoTrack, startedAt);
       }
       elapsedTimerRef.current = window.setInterval(() => {
         updateElapsedFromClock();
@@ -1240,6 +1234,7 @@ export const useVoiceNotePipeline = ({ groqApiKey, geminiApiKey, onNoteGenerated
     rawRecordingBlobRef.current = null;
     uploadedFileRef.current = file;
     hasVideoRef.current = fileIsVideo;
+    forgetSlides();
     revokePreviewUrl();
     if (fileIsVideo) previewUrlRef.current = URL.createObjectURL(file);
 
@@ -1323,6 +1318,7 @@ export const useVoiceNotePipeline = ({ groqApiKey, geminiApiKey, onNoteGenerated
     rawRecordingBlobRef.current = null;
     uploadedFileRef.current = null;
     hasVideoRef.current = false;
+    forgetSlides();
     videoReviewPendingRef.current = false;
     revokePreviewUrl();
     // Resets the visible UI state but deliberately does NOT flip
@@ -1378,6 +1374,7 @@ export const useVoiceNotePipeline = ({ groqApiKey, geminiApiKey, onNoteGenerated
     rawRecordingBlobRef.current = null;
     uploadedFileRef.current = file ?? null;
     hasVideoRef.current = Boolean(file && isVideoFile(file));
+    forgetSlides();
     revokePreviewUrl();
     setState(s => ({
       ...s,
@@ -1438,6 +1435,7 @@ export const useVoiceNotePipeline = ({ groqApiKey, geminiApiKey, onNoteGenerated
       recordingStartedAtRef.current = null;
       clearElapsedTimer();
       abortControllerRef.current?.abort();
+      forgetSlides();
       releaseStream();
       const recorder = mediaRecorderRef.current;
       if (recorder && recorder.state !== 'inactive') {

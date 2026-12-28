@@ -1619,6 +1619,7 @@ const App: React.FC<{ signedInUser: CloudUser; busyRef: React.RefObject<boolean>
       {!isVoiceNoteModalOpen && (voiceStage !== 'idle' || importQueue.items.length > 0) && (
         <VoiceNoteStatusPill
           state={voiceNotePipeline.state}
+          readLevel={voiceNotePipeline.actions.readLevel}
           onClick={() => setIsVoiceNoteModalOpen(true)}
           queue={{ isActive: importQueue.isActive, done: importQueue.doneCount, total: importQueue.items.length, unfinished: importQueue.unfinishedCount }}
         />

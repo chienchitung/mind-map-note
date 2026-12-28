@@ -1,7 +1,8 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useId, useRef, useState } from 'react';
 import {
     CloudIcon, ExportIcon, FolderIcon, HistoryIcon, ImageIcon, KeyIcon, LogoIcon, MicIcon, MindMapIcon, SearchIcon, ChevronDownIcon,
 } from './icons';
+import { WAVE_HEIGHT, WAVE_STEP, WaveBar } from './SoundWave';
 import { useTranslation } from '../contexts/LanguageContext';
 import { useTheme } from '../hooks/useTheme';
 import type { TranslationKey } from '../i18n/translations';
@@ -33,6 +34,24 @@ const useSequence = (ref: React.RefObject<HTMLElement | null>, durations: readon
         return () => clearTimeout(timer);
     }, [count, durations, isDone, isInView, isStill, isStopped]);
     return isStill ? last : count % durations.length;
+};
+
+// Whether `ref` has been on screen yet.
+const useSeen = (ref: React.RefObject<HTMLElement | null>, threshold: number): boolean => {
+    const [isSeen, setIsSeen] = useState(false);
+    useEffect(() => {
+        const observer = new IntersectionObserver(([entry]) => { if (entry.isIntersecting) setIsSeen(true); }, { threshold });
+        observer.observe(ref.current!);
+        return () => observer.disconnect();
+    }, [ref, threshold]);
+    return isSeen;
+};
+
+// Comes up softly the first time it is scrolled to.
+const Rise: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+    const ref = useRef<HTMLDivElement>(null);
+    const isSeen = useSeen(ref, 0.1);
+    return <div ref={ref} className={`transition duration-700 ease-apple motion-reduce:transition-none ${isSeen ? '' : 'opacity-0 translate-y-6 motion-reduce:opacity-100 motion-reduce:translate-y-0'}`}>{children}</div>;
 };
 
 const Wordmark: React.FC = () => (
@@ -93,6 +112,15 @@ const Screens: React.FC<{ names: string[]; alt: string }> = ({ names, alt }) => 
     );
 };
 
+// The app's own sound wave (SoundWave.tsx), moving over the picture of a
+// recording, which was taken without it. Drawn twice, to go round.
+const SPEECH = [2, 5, 7, 4, 8, 6, 3, 1, 0, 3, 6, 9, 7, 5, 8, 4, 2, 0, 0, 2, 5, 8, 10, 7, 6, 9, 5, 3, 6, 4, 1, 0, 2, 6, 8, 5, 7, 4, 3, 1];
+const MovingWave: React.FC = () => (
+    <svg viewBox={`0 0 ${SPEECH.length * WAVE_STEP} ${WAVE_HEIGHT}`} fill="currentColor" className="home-wave text-red-500" aria-hidden>
+        <g>{[...SPEECH, ...SPEECH].map((level, index) => <WaveBar key={index} index={index} level={level / 10} />)}</g>
+    </svg>
+);
+
 const DEMO_VIEWS = ['record', 'note', 'map'] as const;
 type DemoView = typeof DEMO_VIEWS[number];
 const DEMO_TIMES = [2600, 4200, 5200] as const;
@@ -109,7 +137,7 @@ const RecordingToMap: React.FC = () => {
     const layer = (id: DemoView) => `transition-opacity duration-300 ease-apple ${DEMO_VIEWS.indexOf(view) >= DEMO_VIEWS.indexOf(id) ? '' : 'opacity-0'}`;
     const pictures = (phone: boolean) => (
         <>
-            <div aria-hidden={view !== 'record'}><Shot name={phone ? 'phone-record' : 'record'} alt={t('home.altRecord')} phone={phone} /></div>
+            <div aria-hidden={view !== 'record'}><Shot name={phone ? 'phone-record' : 'record'} alt={t('home.altRecord')} phone={phone} /><MovingWave /></div>
             <div className={`absolute inset-0 overflow-hidden ${layer('note')}`} aria-hidden={view !== 'note'}>
                 <Shot name={phone ? 'phone' : 'write'} alt={t('home.altWrite')} phone={phone} />
                 <span className="home-cover home-cover-note" />
@@ -123,14 +151,18 @@ const RecordingToMap: React.FC = () => {
     );
     return (
         <div ref={ref} data-view={view} className="home-demo home-fold rounded-[1.25rem] md:rounded-[2rem] px-3 pt-4 pb-3 sm:px-8 sm:pt-6 sm:pb-8 lg:px-14 lg:pb-14">
-            <div className="flex w-fit mx-auto mb-4 sm:mb-6 p-1 rounded-full bg-[#0052ad]/60" role="group" aria-label={t('home.demoLabel')}>
+            <div className="relative grid grid-cols-3 w-fit mx-auto mb-4 sm:mb-6 p-1 rounded-full bg-[#0052ad]/60" role="group" aria-label={t('home.demoLabel')}>
+                <span
+                    className="absolute inset-y-1 left-1 w-[calc((100%-0.5rem)/3)] rounded-full bg-white transition-transform duration-300 ease-apple motion-reduce:transition-none"
+                    style={{ transform: `translateX(${DEMO_VIEWS.indexOf(view) * 100}%)` }}
+                />
                 {DEMO_VIEWS.map(id => (
                     <button
                         key={id}
                         type="button"
                         aria-pressed={view === id}
                         onClick={() => setPicked(id)}
-                        className={`px-4 sm:px-5 h-9 rounded-full text-sm font-medium transition-colors duration-150 ease-apple ${view === id ? 'bg-white text-[#0058b9]' : 'text-white hover:bg-white/15'}`}
+                        className={`relative px-3 sm:px-5 h-9 rounded-full text-sm font-medium transition-colors duration-300 ease-apple ${view === id ? 'text-[#0058b9]' : 'text-white hover:bg-white/15'}`}
                     >
                         {labels[id]}
                     </button>
@@ -146,12 +178,7 @@ const RecordingToMap: React.FC = () => {
 const TwoDevices: React.FC = () => {
     const { t } = useTranslation();
     const ref = useRef<HTMLDivElement>(null);
-    const [isSeen, setIsSeen] = useState(false);
-    useEffect(() => {
-        const observer = new IntersectionObserver(([entry]) => { if (entry.isIntersecting) setIsSeen(true); }, { threshold: 0.5 });
-        observer.observe(ref.current!);
-        return () => observer.disconnect();
-    }, []);
+    const isSeen = useSeen(ref, 0.5);
     return (
         <div ref={ref} className="relative pb-10 sm:pb-14 pr-6 sm:pr-10">
             <div className={frame}><Shot name="write" alt={t('home.altWrite')} /></div>
@@ -183,6 +210,24 @@ const Feature: React.FC<{ title: string; body: string; points?: string[]; imageF
         <div className="lg:col-span-7 min-w-0">{children}</div>
     </div>
 );
+
+const Question: React.FC<{ question: string; answer: string }> = ({ question, answer }) => {
+    const id = useId();
+    const [isOpen, setIsOpen] = useState(false);
+    return (
+        <div className="border-b border-border-color">
+            <h3>
+                <button type="button" aria-expanded={isOpen} aria-controls={id} onClick={() => setIsOpen(open => !open)} className="w-full flex items-center justify-between gap-4 py-5 text-left text-base sm:text-lg font-medium">
+                    {question}
+                    <ChevronDownIcon className={`w-5 h-5 flex-shrink-0 text-text-secondary transition-transform duration-300 ease-apple motion-reduce:transition-none ${isOpen ? 'rotate-180' : ''}`} />
+                </button>
+            </h3>
+            <div id={id} className={`grid transition-all duration-300 ease-apple motion-reduce:transition-none ${isOpen ? 'grid-rows-[1fr]' : 'grid-rows-[0fr] opacity-0 invisible'}`}>
+                <p className="overflow-hidden text-[15px] sm:text-base text-text-secondary leading-relaxed"><span className="block pb-6 pr-9">{answer}</span></p>
+            </div>
+        </div>
+    );
+};
 
 const primaryButton = 'inline-flex items-center justify-center rounded-full font-medium whitespace-nowrap transition-opacity duration-150 ease-apple hover:opacity-90';
 
@@ -249,23 +294,32 @@ const HomePage: React.FC = () => {
                 </section>
 
                 <section className="home-width pt-24 sm:pt-32 text-center">
+                    <Rise>
                     <h2 className="home-h2"><Phrases text={t('home.whyTitle')} /></h2>
                     <p className="mt-5 mx-auto max-w-[38rem] text-base sm:text-lg text-text-secondary leading-relaxed [text-wrap:pretty]">{t('home.whyBody')}</p>
+                    </Rise>
                 </section>
 
                 <section id="features" className="home-width scroll-mt-16 pt-24 sm:pt-32 flex flex-col gap-24 sm:gap-32">
+                    <Rise>
                     <Feature title={t('home.voiceTitle')} body={t('home.voiceBody')} points={[t('home.voicePoint1'), t('home.voicePoint2'), t('home.voicePoint3')]}>
                         <Screens names={['voice-1', 'voice-2', 'voice']} alt={t('home.altVoice')} />
                     </Feature>
+                    </Rise>
+                    <Rise>
                     <Feature title={t('home.aiTitle')} body={t('home.aiBody')} imageFirst>
                         <Screens names={['ai-1', 'ai-2', 'ai']} alt={t('home.altAi')} />
                     </Feature>
+                    </Rise>
+                    <Rise>
                     <Feature title={t('home.syncTitle')} body={t('home.syncBody')} points={[t('home.syncPoint1'), t('home.syncPoint2')]}>
                         <TwoDevices />
                     </Feature>
+                    </Rise>
                 </section>
 
                 <section id="compare" className="home-width scroll-mt-16 pt-24 sm:pt-32">
+                    <Rise>
                     <h2 className="home-h2">{t('home.vsTitle')}</h2>
                     <div className="mt-10 border-t border-border-color">
                         {others.map(([title, them, here]) => (
@@ -279,9 +333,11 @@ const HomePage: React.FC = () => {
                             </div>
                         ))}
                     </div>
+                    </Rise>
                 </section>
 
                 <section className="home-width pt-24 sm:pt-32">
+                    <Rise>
                     <h2 className="home-h2">{t('home.moreTitle')}</h2>
                     <dl className="mt-10 grid sm:grid-cols-2 lg:grid-cols-3 gap-x-10 gap-y-9">
                         {extras.map(([Icon, title, body]) => (
@@ -291,6 +347,7 @@ const HomePage: React.FC = () => {
                             </div>
                         ))}
                     </dl>
+                    </Rise>
                 </section>
 
                 <section id="data" className="scroll-mt-16 mt-24 sm:mt-32 bg-secondary">
@@ -311,23 +368,17 @@ const HomePage: React.FC = () => {
                 <section id="faq" className="home-width scroll-mt-16 py-24 sm:py-32 grid lg:grid-cols-12 gap-8">
                     <h2 className="home-h2 lg:col-span-4">{t('home.navFaq')}</h2>
                     <div className="lg:col-span-8 border-t border-border-color">
-                        {questions.map(([question, answer]) => (
-                            <details key={question} className="group border-b border-border-color">
-                                <summary className="flex items-center justify-between gap-4 py-5 cursor-pointer list-none [&::-webkit-details-marker]:hidden text-base sm:text-lg font-medium">
-                                    {t(question)}
-                                    <ChevronDownIcon className="w-5 h-5 flex-shrink-0 text-text-secondary transition-transform duration-200 ease-apple group-open:rotate-180" />
-                                </summary>
-                                <p className="pb-6 pr-9 text-[15px] sm:text-base text-text-secondary leading-relaxed">{t(answer)}</p>
-                            </details>
-                        ))}
+                        {questions.map(([question, answer]) => <Question key={question} question={t(question)} answer={t(answer)} />)}
                     </div>
                 </section>
 
                 <section className="home-width pb-16 sm:pb-24">
+                    <Rise>
                     <div className="home-fold rounded-[1.25rem] md:rounded-[2rem] px-6 sm:px-14 py-14 sm:py-20 flex flex-col md:flex-row md:items-center justify-between gap-8">
                         <h2 className="home-h2 !text-white">{t('home.endTitle')}</h2>
                         <a href="#signup" className={`${primaryButton} h-12 px-7 text-base bg-white text-[#0058b9] self-start md:self-auto flex-shrink-0`}>{t('home.start')}</a>
                     </div>
+                    </Rise>
                 </section>
             </main>
 

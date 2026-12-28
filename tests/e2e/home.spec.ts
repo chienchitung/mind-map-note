@@ -53,3 +53,14 @@ for (const [name, width] of [['phone', 360], ['computer', 1400]] as const) {
     await expect(page.locator('html')).toHaveAttribute('lang', 'zh-Hant');
   });
 }
+
+test('answers open and close', async ({ page }) => {
+  await page.goto('/');
+  const question = page.locator('#faq button', { hasText: '要付費嗎？' });
+  const answer = page.locator('#faq').getByText('目前免費');
+  await expect(answer).toBeHidden();
+  await question.click();
+  await expect(answer).toBeVisible();
+  await question.click();
+  await expect(answer).toBeHidden();
+});

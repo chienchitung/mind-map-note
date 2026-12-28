@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { XIcon, MicIcon, StopCircleIcon, WarningIcon, UploadIcon, ExportIcon } from './icons';
+import SoundWave from './SoundWave';
 import Spinner from './Spinner';
 import ImportQueueView from './ImportQueueView';
 import type { ImportQueue } from '../hooks/useImportQueue';
@@ -317,6 +318,7 @@ const VoiceNoteModal: React.FC<VoiceNoteModalProps> = ({ isOpen, onClose, state,
               <span className="w-2.5 h-2.5 rounded-full bg-red-500 animate-pulse" />
               <span className="text-2xl font-semibold tabular-nums text-text-main">{formatDuration(elapsedSeconds)}</span>
             </div>
+            <SoundWave readLevel={actions.readLevel} bars={40} className="w-[200px] h-8 mt-1 mb-2 text-red-500" silenceHint={t('voiceNote.noSound')} />
             {microphoneStatus === 'reconnecting' && (
               <p className="text-xs font-medium text-amber-600 dark:text-amber-400 mb-1">
                 {t('voiceNote.microphoneReconnecting')}

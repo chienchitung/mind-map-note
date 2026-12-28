@@ -94,6 +94,12 @@ for (const language of ['zh', 'en'] as const) {
       };
       const record = async (page: Page, name: string) => {
         await expect(page.locator(`button[aria-label="${t('voiceNote.stopAndGenerate')}"]`)).toBeVisible();
+        // The home page draws a moving wave here (.home-wave in index.css).
+        const wave = page.locator('[data-sound-wave]');
+        await wave.evaluate(element => { element.style.visibility = 'hidden'; });
+        const box = (await wave.boundingBox())!;
+        const { width, height } = page.viewportSize()!;
+        console.log(name, language, [box.x / width, box.y / height, box.width / width].map(part => `${(part * 100).toFixed(2)}%`).join(' '));
         await page.waitForTimeout(3000);
         await save(page, `${name}-${language}-${theme}`);
         await page.reload();

@@ -167,6 +167,8 @@ test('the app: tabs move to a new version one by one', async ({ page, context })
     const other = await context.newPage();
     await other.goto(url);
     await appReady(other);
+    // In use, or a tab only just opened would move along by itself.
+    await other.keyboard.press('Shift');
     deploy();
     await download(page);
     await other.evaluate(() => { Object.assign(window, { old: true }); });

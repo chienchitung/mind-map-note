@@ -31,6 +31,7 @@ import { useDriveAudio } from './hooks/useDriveAudio';
 import { useTranscriptSync } from './hooks/useTranscriptSync';
 import { useSettingsSync, markSettingsChanged, markThemeChanged } from './hooks/useSettingsSync';
 import SearchPalette from './components/SearchPalette';
+import { collectNotes } from './utils/noteCollection';
 import { markdownToPlainText } from './utils/markdownToPlainText';
 import Toast from './components/Toast';
 import Spinner from './components/Spinner';
@@ -56,7 +57,7 @@ import { resolveMarkdownImages } from './utils/resolveMarkdownImages';
 // Statically imported for the same reason as in useVoiceNotePipeline.ts —
 // keeps this out of its own lazy chunk, which a deployment mid-session
 // (e.g. while a chat reply is in flight) could otherwise 404 on.
-import { createChatSession, streamChatReply, MissingApiKeyError, extractGeminiErrorMessage, type ChatSession } from './services/geminiChatService';
+import { buildChatInstruction, createChatSession, type FolderContext, streamChatReply, MissingApiKeyError, extractGeminiErrorMessage, type ChatSession } from './services/geminiChatService';
 
 // The AI chat panel (and the @google/genai SDK it pulls in) is only ever
 // needed once a user with an API key opens it, so it's loaded on demand
@@ -391,6 +392,11 @@ const App: React.FC<{ signedInUser: CloudUser; busyRef: React.RefObject<boolean>
   const [isAIPanelOpen, setIsAIPanelOpen] = useState(false);
   const [chatSession, setChatSession] = useState<ChatSession | null>(null);
   const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
+  // The folder the AI is asked about, instead of the open note. Stays while
+  // other notes are opened, so an answer's sources can be looked up.
+  const [chosenChatFolderId, setChatFolderId] = useState<string | null>(null);
+  const chatFolder = chosenChatFolderId && !tree[chosenChatFolderId]?.deletedAt ? tree[chosenChatFolderId] : undefined;
+  const chatTargetId = chatFolder?.id ?? activeNoteId;
   const [isAILoading, setIsAILoading] = useState(false);
   const [isAIStreaming, setIsAIStreaming] = useState(false);
   // On desktop the panel stays mounted (width just collapses to 0) so its
@@ -441,16 +447,16 @@ const App: React.FC<{ signedInUser: CloudUser; busyRef: React.RefObject<boolean>
   // panel's stop button actually cancel a reply that's still generating,
   // rather than the button just sitting there disabled with no effect.
   const chatAbortControllerRef = useRef<AbortController | null>(null);
-  const previousNoteIdForChatRef = useRef(activeNoteId);
-  // Each note keeps its own conversation — switching notes doesn't discard
+  const previousChatTargetRef = useRef(chatTargetId);
+  // Each note, and each folder asked about, keeps its own conversation — switching notes doesn't discard
   // one, it just stashes it here and swaps in whichever conversation (if
   // any) belongs to the note being switched to, so leaving and coming back
   // continues right where it left off instead of restarting every time.
   const chatSessionsByNoteRef = useRef<Record<string, { session: ChatSession; messages: ChatMessage[] }>>({});
   useEffect(() => {
-    const previousNoteId = previousNoteIdForChatRef.current;
-    if (previousNoteId === activeNoteId) return;
-    previousNoteIdForChatRef.current = activeNoteId;
+    const previousTargetId = previousChatTargetRef.current;
+    if (previousTargetId === chatTargetId) return;
+    previousChatTargetRef.current = chatTargetId;
     chatAbortControllerRef.current?.abort();
     setIsAILoading(false);
     setIsAIStreaming(false);
@@ -459,11 +465,11 @@ const App: React.FC<{ signedInUser: CloudUser; busyRef: React.RefObject<boolean>
     // note so it can't land after we've already moved on to another one.
     chatSessionTokenRef.current++;
 
-    if (previousNoteId && chatSession) {
-      chatSessionsByNoteRef.current[previousNoteId] = { session: chatSession, messages: chatMessages };
+    if (previousTargetId && chatSession) {
+      chatSessionsByNoteRef.current[previousTargetId] = { session: chatSession, messages: chatMessages };
     }
 
-    const cached = activeNoteId ? chatSessionsByNoteRef.current[activeNoteId] : undefined;
+    const cached = chatTargetId ? chatSessionsByNoteRef.current[chatTargetId] : undefined;
     if (cached) {
       setChatSession(cached.session);
       setChatMessages(cached.messages);
@@ -476,12 +482,12 @@ const App: React.FC<{ signedInUser: CloudUser; busyRef: React.RefObject<boolean>
       // `notes[activeNoteId]` (not the live `markdown` state) is used here
       // since `markdown` is a separate, debounced editor buffer that hasn't
       // necessarily caught up to the new note yet at this exact point.
-      if (isAIPanelOpen && activeNoteId && apiKey) {
-        void startNewChatSession(notes[activeNoteId]);
+      if (isAIPanelOpen && chatTargetId && apiKey) {
+        void startNewChatSession(notes[chatTargetId]);
       }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeNoteId]);
+  }, [chatTargetId]);
 
 
   const activeNoteName = activeNoteId ? tree[activeNoteId]?.name ?? t('app.untitledNote') : t('app.untitledNote');
@@ -1104,9 +1110,19 @@ const App: React.FC<{ signedInUser: CloudUser; busyRef: React.RefObject<boolean>
   // (see chatSessionsByNoteRef) — that last caller passes `contentOverride`
   // since it can't rely on the live `markdown` buffer, which lags a note
   // switch by a render.
+  const getChatFolderContext = (knownIds?: string[]): FolderContext => ({
+    name: folderLabel(chatFolder!.id),
+    notes: collectNotes(tree, getCloudSnapshot().notes, chatFolder!.id, knownIds),
+  });
   const startNewChatSession = async (contentOverride?: string) => {
-    const content = contentOverride ?? markdown;
-    if (!activeNoteId || !content || !apiKey) return;
+    const folder = chatFolder && getChatFolderContext();
+    const content = folder || (contentOverride ?? markdown);
+    if (!chatTargetId || !content || !apiKey) return;
+    if (folder && folder.notes.included === 0) {
+      setChatSession(null);
+      setChatMessages([{ role: 'model', text: t(folder.notes.leftOut.length ? 'aiPanel.folderTooLong' : 'aiPanel.folderEmpty', { name: folder.name }), noActions: true }]);
+      return;
+    }
 
     setIsAILoading(true);
     setChatMessages([]);
@@ -1117,7 +1133,11 @@ const App: React.FC<{ signedInUser: CloudUser; busyRef: React.RefObject<boolean>
       const session = await createChatSession(content, apiKey);
       if (chatSessionTokenRef.current !== sessionToken) return;
       setChatSession(session);
-      setChatMessages([{ role: 'model', text: t('aiPanel.greeting', { noteName: activeNoteName }), noActions: true }]);
+      const greeting = folder
+        ? t('aiPanel.folderGreeting', { name: folder.name, count: folder.notes.included })
+          + (folder.notes.leftOut.length ? `\n\n${t('aiPanel.folderLeftOut', { count: folder.notes.leftOut.length })}` : '')
+        : t('aiPanel.greeting', { noteName: activeNoteName });
+      setChatMessages([{ role: 'model', text: greeting, noActions: true }]);
     } catch (error) {
       console.error("Failed to start chat session:", error);
       if (error instanceof MissingApiKeyError) {
@@ -1138,7 +1158,7 @@ const App: React.FC<{ signedInUser: CloudUser; busyRef: React.RefObject<boolean>
       return;
     }
 
-    if (!activeNoteId || !markdown) return;
+    if (!chatFolder && (!activeNoteId || !markdown)) return;
 
     if (!apiKey) {
       setIsSettingsOpen(true);
@@ -1157,6 +1177,32 @@ const App: React.FC<{ signedInUser: CloudUser; busyRef: React.RefObject<boolean>
     await startNewChatSession();
   };
 
+  const folderLabel = (folderId: string) => (folderId === 'root' ? t('aiPanel.allNotes') : tree[folderId]?.name ?? '');
+  // What "the folder" is in the panel: the one being asked about, or the
+  // open note's own.
+  const offeredFolderId = chatFolder?.id ?? (activeNoteId ? tree[activeNoteId]?.parentId ?? 'root' : 'root');
+  const handleAskFolder = (folderId: string) => {
+    if (!apiKey) {
+      askForKey(t('app.aiMissingKey'));
+      return;
+    }
+    if (isMobile) setIsMobileSidebarOpen(false);
+    setIsAIPanelOpen(true);
+    // Otherwise the effect above opens its conversation.
+    if (folderId === chatTargetId) {
+      if (!chatSession) void startNewChatSession();
+    } else setChatFolderId(folderId);
+  };
+  const handleOpenChatSource = (number: number) => {
+    const id = chatSession?.sourceIds?.[number - 1];
+    if (!id || !tree[id] || tree[id].deletedAt) {
+      setActionMessage({ text: t('aiPanel.sourceGone'), variant: 'warning' });
+      return;
+    }
+    setActiveNoteId(id);
+    if (isMobile) setIsAIPanelOpen(false);
+  };
+
   // The AI panel's own "clear conversation" button — explicitly discards
   // the current conversation and primes a fresh session for the active note.
   const handleNewConversation = () => {
@@ -1170,6 +1216,13 @@ const App: React.FC<{ signedInUser: CloudUser; busyRef: React.RefObject<boolean>
     const userMessage: ChatMessage = { role: 'user', text: message };
     setChatMessages(prev => [...prev, userMessage]);
     setIsAILoading(true);
+
+    // Notes added or changed since the last question count too.
+    if (chatFolder) {
+      const folder = getChatFolderContext(chatSession.sourceIds);
+      chatSession.sourceIds = folder.notes.ids;
+      chatSession.systemInstruction = buildChatInstruction(folder);
+    }
 
     const controller = new AbortController();
     chatAbortControllerRef.current = controller;
@@ -1257,6 +1310,7 @@ const App: React.FC<{ signedInUser: CloudUser; busyRef: React.RefObject<boolean>
       onExportFolderMarkdown={handleExportFolderMarkdown}
       onExportFolderMarkdownZip={handleExportFolderMarkdownZip}
       onExportFolderPDF={handleExportFolderPDF}
+      onAskFolder={handleAskFolder}
       mindMapData={mindMapData}
       activeLine={activeLine}
       onOutlineNodeClick={handleOutlineNodeClick}
@@ -1296,6 +1350,12 @@ const App: React.FC<{ signedInUser: CloudUser; busyRef: React.RefObject<boolean>
         isLoading={isAILoading}
         isStreaming={isAIStreaming}
         onInsertReply={handleInsertChatReply}
+        folderName={folderLabel(offeredFolderId)}
+        isAskingFolder={!!chatFolder}
+        onAskFolder={() => handleAskFolder(offeredFolderId)}
+        onAskNote={() => setChatFolderId(null)}
+        sourceName={number => tree[chatSession?.sourceIds?.[number - 1] ?? '']?.name}
+        onOpenSource={handleOpenChatSource}
         images={images}
       />
     </Suspense>

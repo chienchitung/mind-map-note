@@ -3,6 +3,7 @@ import { ChevronDoubleRightIcon, ChatbotIcon, RestartIcon, CopyIcon, CheckIcon, 
 import MarkdownPreview from './MarkdownPreview';
 import { Images } from '../types';
 import { useTranslation } from '../contexts/LanguageContext';
+import { linkCitations, spellOutCitations } from '../utils/noteCollection';
 
 export interface ChatMessage {
   role: 'user' | 'model';
@@ -21,6 +22,14 @@ interface AIPanelProps {
   isStreaming: boolean;
   onInsertReply: (text: string) => void;
   images: Images;
+  // The folder that can be asked about instead of the open note.
+  folderName: string;
+  isAskingFolder: boolean;
+  onAskFolder: () => void;
+  onAskNote: () => void;
+  // Notes a folder's answers cite, by number.
+  sourceName: (number: number) => string | undefined;
+  onOpenSource: (number: number) => void;
 }
 
 const ReplyActions: React.FC<{ text: string; onInsert: (text: string) => void }> = ({ text, onInsert }) => {
@@ -57,7 +66,7 @@ const ReplyActions: React.FC<{ text: string; onInsert: (text: string) => void }>
 };
 
 
-const AIPanel: React.FC<AIPanelProps> = ({ onToggleCollapse, onNewConversation, messages, onSendMessage, onStopGenerating, isLoading, isStreaming, onInsertReply, images }) => {
+const AIPanel: React.FC<AIPanelProps> = ({ onToggleCollapse, onNewConversation, messages, onSendMessage, onStopGenerating, isLoading, isStreaming, onInsertReply, images, folderName, isAskingFolder, onAskFolder, onAskNote, sourceName, onOpenSource }) => {
   const { t } = useTranslation();
   const [input, setInput] = useState('');
   const messagesEndRef = useRef<HTMLDivElement>(null);
@@ -138,6 +147,25 @@ const AIPanel: React.FC<AIPanelProps> = ({ onToggleCollapse, onNewConversation, 
     };
   }, []);
 
+  const handleSourceClick = (event: React.MouseEvent) => {
+    const number = (event.target as HTMLElement).closest('a.note-source')?.getAttribute('href')?.match(/^#note-(\d+)$/)?.[1];
+    if (!number) return;
+    event.preventDefault();
+    onOpenSource(Number(number));
+  };
+
+  const scopeButton = (isChosen: boolean, label: string, choose: () => void) => (
+    <button
+      type="button"
+      aria-pressed={isChosen}
+      onClick={() => { if (!isChosen) choose(); }}
+      title={label}
+      className={`min-w-0 flex-1 px-3 py-1.5 rounded-full text-xs font-medium truncate transition-colors duration-150 ease-apple ${isChosen ? 'bg-accent text-white' : 'text-text-secondary hover:text-text-main'}`}
+    >
+      {label}
+    </button>
+  );
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (input.trim() && !isLoading) {
@@ -171,7 +199,14 @@ const AIPanel: React.FC<AIPanelProps> = ({ onToggleCollapse, onNewConversation, 
         </div>
       </div>
 
-      <div ref={messagesRef} className="flex-grow overflow-y-auto px-4 py-5 space-y-5">
+      <div className="px-4 py-2.5 border-b border-border-color/70 flex-shrink-0">
+        <div role="group" aria-label={t('aiPanel.scope')} className="flex gap-1 p-1 rounded-full bg-border-color/40">
+          {scopeButton(!isAskingFolder, t('aiPanel.thisNote'), onAskNote)}
+          {scopeButton(isAskingFolder, folderName, onAskFolder)}
+        </div>
+      </div>
+
+      <div ref={messagesRef} onClick={handleSourceClick} className="flex-grow overflow-y-auto px-4 py-5 space-y-5">
         {messages.map((msg, index) => {
           const isStreamingThis = isStreaming && index === messages.length - 1;
           return (
@@ -183,11 +218,11 @@ const AIPanel: React.FC<AIPanelProps> = ({ onToggleCollapse, onNewConversation, 
                   </div>
                 )}
                 <div className={`chat-bubble min-w-0 px-4 py-2.5 rounded-2xl ${msg.role === 'user' ? 'max-w-[85%] bg-accent text-white rounded-br-md' : 'flex-1 bg-elevated text-text-main rounded-bl-md shadow-apple-xs'}`}>
-                  <MarkdownPreview markdown={msg.text} images={images} />
+                  <MarkdownPreview markdown={msg.role === 'model' ? linkCitations(msg.text, sourceName) : msg.text} images={images} />
                 </div>
               </div>
               {msg.role === 'model' && !msg.noActions && !isStreamingThis && (
-                <ReplyActions text={msg.text} onInsert={onInsertReply} />
+                <ReplyActions text={spellOutCitations(msg.text, sourceName)} onInsert={onInsertReply} />
               )}
             </div>
           )

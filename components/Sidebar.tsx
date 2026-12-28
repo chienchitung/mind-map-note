@@ -24,6 +24,7 @@ interface SidebarProps {
   onExportFolderMarkdown: (folderId: string) => void;
   onExportFolderMarkdownZip: (folderId: string) => void;
   onExportFolderPDF: (folderId: string) => void;
+  onAskFolder: (folderId: string) => void;
   mindMapData: MindMapNode | null;
   activeLine: number;
   onOutlineNodeClick: (lineNumber: number) => void;
@@ -55,6 +56,7 @@ const Sidebar: React.FC<SidebarProps> = ({
   onExportFolderMarkdown,
   onExportFolderMarkdownZip,
   onExportFolderPDF,
+  onAskFolder,
   mindMapData,
   activeLine,
   onOutlineNodeClick,
@@ -230,6 +232,7 @@ const Sidebar: React.FC<SidebarProps> = ({
             onExportFolderMarkdown={onExportFolderMarkdown}
             onExportFolderMarkdownZip={onExportFolderMarkdownZip}
             onExportFolderPDF={onExportFolderPDF}
+            onAskFolder={onAskFolder}
             expandedFolderIds={expandedFolderIdSet}
             onToggleFolder={handleToggleFolder}
             autoRenameNodeId={justCreatedNodeId}

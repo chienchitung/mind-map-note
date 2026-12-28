@@ -1,11 +1,13 @@
 import React from 'react';
 import { MicIcon } from './icons';
 import Spinner from './Spinner';
+import SoundWave from './SoundWave';
 import type { VoiceNoteState } from '../hooks/useVoiceNotePipeline';
 import { useTranslation } from '../contexts/LanguageContext';
 
 interface VoiceNoteStatusPillProps {
   state: VoiceNoteState;
+  readLevel: () => number | null;
   onClick: () => void;
   // Set while several files are being turned into notes.
   queue: { isActive: boolean; done: number; total: number; unfinished: number };
@@ -22,7 +24,7 @@ const formatDuration = (totalSeconds: number): string => {
 // transcribe/generate pipeline is still running in the background — lets
 // the user keep browsing other notes without losing track of it, and
 // click back in at any time. Only rendered by App.tsx while stage !== 'idle'.
-const VoiceNoteStatusPill: React.FC<VoiceNoteStatusPillProps> = ({ state, onClick, queue }) => {
+const VoiceNoteStatusPill: React.FC<VoiceNoteStatusPillProps> = ({ state, readLevel, onClick, queue }) => {
   const { t } = useTranslation();
   const { stage, elapsedSeconds, processingElapsedSeconds, processingPhase, totalSegments, completedSegments, rateLimitRetrySeconds, backendWakingUp, hasVideo, awaitingVideoReview } = state;
 
@@ -78,6 +80,7 @@ const VoiceNoteStatusPill: React.FC<VoiceNoteStatusPillProps> = ({ state, onClic
         )}
       </div>
       <span className="text-sm font-medium text-text-main tabular-nums">{label}</span>
+      {stage === 'recording' && <SoundWave readLevel={readLevel} bars={8} className="w-10 h-5 text-red-500" />}
     </button>
   );
 };

@@ -167,6 +167,15 @@ html:has(.home) { scroll-behavior: smooth; }
 @media (prefers-reduced-motion: reduce) {
   .home-cover { display: none; }
 }
+/* Where the recording picture leaves room for the wave. */
+.home-wave { position: absolute; left: 41.07%; top: 47.14%; width: 17.86%; }
+.home-demo-phone .home-wave { left: 26.74%; top: 47.85%; width: 46.51%; }
+:lang(en) .home-demo-phone .home-wave { top: 48.71%; }
+.home-wave g { animation: home-wave 3.6s steps(40) infinite; }
+@keyframes home-wave { to { transform: translateX(-200px); } }
+@media (prefers-reduced-motion: reduce) {
+  .home-wave g { animation: none; }
+}
 .home-phone {
   border: clamp(3px, 0.45vw, 5px) solid #1d1d1f;
   border-radius: clamp(0.75rem, 1.9vw, 1.75rem);

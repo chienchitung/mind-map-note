@@ -271,6 +271,7 @@ export const useVoiceNotePipeline = ({ groqApiKey, geminiApiKey, onNoteGenerated
   const displayStreamRef = useRef<MediaStream | null>(null);
   const mixAudioContextRef = useRef<AudioContext | null>(null);
   const mixerNodeRef = useRef<GainNode | null>(null);
+  const analyserRef = useRef<AnalyserNode | null>(null);
   const microphoneSourceNodeRef = useRef<MediaStreamAudioSourceNode | null>(null);
   // Keep every node in the audio graph strongly referenced for the full
   // recording. The graph is also connected to a silent AudioContext output
@@ -390,6 +391,7 @@ export const useVoiceNotePipeline = ({ groqApiKey, geminiApiKey, onNoteGenerated
       mixAudioContextRef.current = null;
     }
     mixerNodeRef.current = null;
+    analyserRef.current = null;
     microphoneSourceNodeRef.current = null;
     microphoneRecoveryInFlightRef.current = false;
   };
@@ -957,7 +959,10 @@ export const useVoiceNotePipeline = ({ groqApiKey, geminiApiKey, onNoteGenerated
         const mixer = audioContext.createGain();
         const micSource = audioContext.createMediaStreamSource(micStream);
         micSource.connect(mixer);
-        const nodes: AudioNode[] = [micSource, mixer, destination];
+        const analyser = audioContext.createAnalyser();
+        mixer.connect(analyser);
+        analyserRef.current = analyser;
+        const nodes: AudioNode[] = [micSource, mixer, analyser, destination];
         if (displayAudioTrack) {
           const tabSource = audioContext.createMediaStreamSource(new MediaStream([displayAudioTrack]));
           tabSource.connect(mixer);
@@ -1354,6 +1359,17 @@ export const useVoiceNotePipeline = ({ groqApiKey, geminiApiKey, onNoteGenerated
     return () => window.removeEventListener('beforeunload', handleBeforeUnload);
   }, [state.stage]);
 
+  // How loud the recording is right now, from 0 (below about -55 dB: a quiet
+  // room) to 1; null where Web Audio is missing.
+  const readLevel = useCallback((): number | null => {
+    const analyser = analyserRef.current;
+    if (!analyser) return null;
+    const samples = new Float32Array(analyser.fftSize);
+    analyser.getFloatTimeDomainData(samples);
+    const loudness = Math.sqrt(samples.reduce((sum, sample) => sum + sample * sample, 0) / samples.length);
+    return Math.min(1, Math.max(0, (20 * Math.log10(loudness || 1e-6) + 55) / 40));
+  }, []);
+
   return {
     state,
     microphoneDeviceId,
@@ -1361,6 +1377,7 @@ export const useVoiceNotePipeline = ({ groqApiKey, geminiApiKey, onNoteGenerated
       startRecording, stopRecording, selectFile, cancel, retry, setInputMode, downloadRecording, confirmVideoReviewed,
       regenerateFromTranscript, takeTranscript,
       setMicrophoneDeviceId,
+      readLevel,
     },
   };
 };

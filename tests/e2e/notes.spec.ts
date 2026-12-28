@@ -66,7 +66,7 @@ test('undo takes back typing, but never reaches another note', async ({ page }) 
 
 test('mind map: undo after switching notes changes nothing', async ({ page }) => {
   await openNote(page, '甲');
-  await page.locator('header button[aria-label="思維導圖模式"]').click();
+  await page.locator('header button[aria-label="心智圖模式"]').click();
   await expect(page.locator('svg').getByText('甲 第一點').first()).toBeVisible();
   await openNote(page, '丙');
   await expect(page.locator('svg').getByText('丙 第一點').first()).toBeVisible();

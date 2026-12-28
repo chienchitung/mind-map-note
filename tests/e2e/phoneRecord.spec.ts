@@ -14,6 +14,9 @@ test('one tap records, another makes the note', async ({ page }) => {
   await microphone.tap();
   const stop = page.locator('button[aria-label="停止並生成筆記"]');
   await expect(stop).toBeVisible();
+  // The test microphone beeps once a second.
+  const tallest = () => page.locator('[data-sound-wave] rect').evaluateAll(bars => Math.max(...bars.map(bar => Number(bar.getAttribute('height')))));
+  await expect.poll(tallest).toBeGreaterThan(8);
   await page.waitForTimeout(1200);
   await stop.tap();
   await expect(page.locator('.rich-editor-content h1')).toHaveText('筆記 手機錄的', { timeout: 20_000 });
@@ -72,4 +75,16 @@ test('the note and transcript switch sits under the header and slides away with 
   expect(Math.abs(await middle('暫停'))).toBe(0);
   expect(await middle('倒退 15 秒') + await middle('快轉 15 秒')).toBe(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+});
+
+test('a microphone that picks nothing up is pointed out', async ({ page }) => {
+  await new FakeVoice().connect(page.context());
+  await page.addInitScript(() => {
+    AnalyserNode.prototype.getFloatTimeDomainData = samples => { samples.fill(0); };
+  });
+  await openApp(page);
+  await page.locator('button[aria-label="開始錄音"]').tap();
+  await expect(page.locator('[data-sound-wave]')).toBeVisible();
+  await expect(page.getByText('一直沒有收到聲音')).toHaveCount(0);
+  await expect(page.getByText('一直沒有收到聲音')).toBeVisible({ timeout: 20_000 });
 });

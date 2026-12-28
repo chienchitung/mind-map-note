@@ -12,6 +12,8 @@ const MAX_NODE_WIDTH = 280;
 const HORIZONTAL_GAP = 80;
 const VERTICAL_GAP = 24;
 const IMAGE_HEIGHT = 120;
+// Room for a widescreen picture at that height, however short the text.
+const IMAGE_NODE_WIDTH = 240;
 
 
 // Zoom levels the +/- buttons and shortcuts step through, as in XMind.
@@ -253,7 +255,7 @@ const MindMap = forwardRef<MindMapHandle, MindMapProps>(({ data, layout, onNodeU
             const imageContribution = hasImage ? IMAGE_HEIGHT + PADDING_Y / 2 : 0;
             
             newSizes.set(node.data.id, { 
-                width: rect.width, 
+                width: hasImage ? Math.max(rect.width, IMAGE_NODE_WIDTH) : rect.width,
                 height: rect.height + imageContribution 
             });
         }

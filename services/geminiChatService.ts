@@ -1,3 +1,4 @@
+import { formatTimestamp } from '../utils/transcriptFile';
 import type { GoogleGenAI, Chat, ApiError, FinishReason, GenerateContentConfig, ThinkingLevel as ThinkingLevelEnum } from "@google/genai";
 
 // The Gemini SDK is several hundred KB, so it's loaded the first time AI
@@ -623,7 +624,9 @@ ${transcript}
 export const generateNoteFromTranscript = async (
     transcript: string,
     apiKey: string,
-    options?: { withScreenshotAnchors?: boolean }
+    // When each slide of the video was shown; the transcript then has a
+    // [MM:SS] at the start of each line.
+    slides: { from: number; to: number }[][] = [],
 ): Promise<string> => {
     if (!apiKey) {
         throw new MissingApiKeyError();
@@ -631,21 +634,19 @@ export const generateNoteFromTranscript = async (
     if (!transcript.trim()) {
         throw new Error(translate('gemini.emptyTranscript'));
     }
-    const withScreenshotAnchors = options?.withScreenshotAnchors ?? false;
 
     try {
         const ai = await createClient(apiKey);
         const language = getCurrentLanguage();
-        // Only used when the recording also captured screen-share
-        // screenshots (see useVoiceNotePipeline's appendScreenshotsSection
-        // and utils/screenshotPlacement.ts) — the transcript passed in is
-        // then the `[MM:SS] text` per-segment form instead of plain text,
-        // and each heading/top-level bullet gets a hidden, HTML-comment
-        // time-range marker the caller uses to place the matching
-        // screenshot right after it, then strips before showing the note.
-        const screenshotAnchorInstruction = !withScreenshotAnchors ? '' : (language === 'en'
-            ? `\n9. This recording also captured the shared screen, and the transcript below starts each line with a "[MM:SS]" timestamp. Wherever seeing the screen would genuinely help understand the content — a slide being explained, code, a formula or diagram on screen, a demo or interface steps — add a hidden marker on its own line directly below that heading or bullet: \`<!--shot:SECONDS-->\`, where SECONDS is the integer second (taken from the transcript's timestamps) when that visual was on screen and being explained, e.g. \`<!--shot:754-->\` for 12:34. The program replaces each marker with a screenshot of that moment. Add a marker for every distinct slide or screen the speaker walks through, but not for small talk, and at most one per bullet. Never mention timestamps or screenshots in the visible note text.`
-            : `\n9. 這份錄音同時錄下了分享的畫面，以下逐字稿每行開頭有「[MM:SS]」時間戳。凡是看到畫面能真正幫助理解的內容——正在講解的投影片、程式碼、畫面上的公式或圖表、操作示範或介面步驟——就在該標題或列點的下一行，單獨加上一個隱藏標記：\`<!--shot:秒數-->\`。秒數是整數秒，取自逐字稿的時間戳，代表講解這個畫面的時間點（例如 12:34 寫成 \`<!--shot:754-->\`）。程式會把每個標記換成那個時間點的畫面截圖。講者講解的每一張不同投影片或畫面都要加，閒聊不要加，每個列點最多一個。筆記正文中不要提到時間戳或截圖。`);
+        // The slides' hidden markers are replaced by the pictures in
+        // utils/slidePlacement.ts.
+        const slideTimes = slides.map(shown => {
+            const times = shown.map(({ from, to }) => `${formatTimestamp(from)}–${formatTimestamp(to)}`).join(', ');
+            return `   - <!--shot:${Math.ceil(shown[0].from)}--> ${times}`;
+        }).join('\n');
+        const screenshotAnchorInstruction = slides.length === 0 ? '' : (language === 'en'
+            ? `\n9. This recording comes with a video, and the transcript below starts each line with a "[MM:SS]" timestamp. These are the pages (slides or screens) shown in the video, each with its hidden marker and the times it was on screen:\n${slideTimes}\n   Put each marker exactly as given on its own line directly below the heading or bullet of the note that covers what was said while that page was shown. Use each marker once. Leave out a marker only if nothing in the note belongs to it. The program replaces each marker with the picture of that page. Never mention timestamps or pictures in the visible note text.`
+            : `\n9. 這份錄音附有影片，以下逐字稿每行開頭有「[MM:SS]」時間戳。影片中出現過這些頁面（投影片或畫面），每一頁都列出它的隱藏標記與出現的時間：\n${slideTimes}\n   請把每個標記照原樣單獨放在一行，放在筆記中整理該頁出現期間所講內容的標題或列點的正下方。每個標記只用一次；只有筆記中完全沒有相關內容時才省略。程式會把標記換成那一頁的畫面。筆記正文中不要提到時間戳或圖片。`);
         const contents = language === 'en'
             ? `Create a comprehensive note from the speech transcript below. This is a faithful reconstruction task, not a short summary.
 

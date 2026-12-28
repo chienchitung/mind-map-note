@@ -16,6 +16,8 @@ export class FakeVoice {
   answers: Answer[] = [];
   // Gemini refuses transcripts containing this.
   refuses = '';
+  // What Gemini writes, instead of a heading and one point.
+  writes: ((prompt: string) => string) | null = null;
   // Gemini answers only once this is settled.
   hold: Promise<void> = Promise.resolve();
 
@@ -52,7 +54,7 @@ export class FakeVoice {
       const isProofreading = prompt.includes('alreadyFixed');
       if (!isProofreading) this.written += 1;
       await this.hold;
-      const text = isProofreading ? '{"corrections":[],"flags":[],"alreadyFixed":[]}' : `# 筆記 ${transcript ?? this.written}\n\n- 重點`;
+      const text = isProofreading ? '{"corrections":[],"flags":[],"alreadyFixed":[]}' : this.writes?.(prompt) ?? `# 筆記 ${transcript ?? this.written}\n\n- 重點`;
       const reply = { candidates: [{ content: { role: 'model', parts: [{ text }] }, finishReason: 'STOP', index: 0 }] };
       return route.fulfill({ headers: { ...CORS, 'content-type': 'text/event-stream' }, body: `data: ${JSON.stringify(reply)}\n\n` });
     });

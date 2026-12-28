@@ -193,3 +193,62 @@ test('a finished or discarded recording leaves no copy behind', async ({ page, c
   await page.waitForTimeout(500);
   await expect(page.getByText(draftTitle)).toHaveCount(0);
 });
+
+// An iPhone being locked: the page is hidden, the microphone muted, and
+// asking for it again refused.
+const pretendLockable = (page: Page) => page.addInitScript(() => {
+  const devices = navigator.mediaDevices;
+  const ask = devices.getUserMedia.bind(devices);
+  const tracks: MediaStreamTrack[] = [];
+  const phone = { locked: false, asked: 0 };
+  devices.getUserMedia = async constraints => {
+    phone.asked += 1;
+    if (phone.locked) throw new DOMException('locked', 'InvalidStateError');
+    const stream = await ask(constraints);
+    tracks.push(...stream.getAudioTracks());
+    return stream;
+  };
+  const show = (state: string) => {
+    Object.defineProperty(document, 'visibilityState', { value: state, configurable: true });
+    document.dispatchEvent(new Event('visibilitychange'));
+  };
+  const mute = (muted: boolean) => tracks.filter(track => track.readyState === 'live').forEach(track => {
+    Object.defineProperty(track, 'muted', { value: muted, configurable: true });
+    track.dispatchEvent(new Event(muted ? 'mute' : 'unmute'));
+  });
+  Object.assign(window, {
+    phone,
+    lock: () => { phone.locked = true; show('hidden'); mute(true); },
+    unlock: (soundReturns: boolean) => { phone.locked = false; show('visible'); if (soundReturns) mute(false); },
+  });
+});
+const lockFor = async (page: Page, ms: number, soundReturns: boolean) => {
+  await page.evaluate(() => (window as unknown as { lock: () => void }).lock());
+  await page.waitForTimeout(ms);
+  await page.evaluate(returns => (window as unknown as { unlock: (returns: boolean) => void }).unlock(returns), soundReturns);
+};
+
+for (const soundReturns of [true, false]) {
+  test(`locking the phone doesn't end the recording (the sound ${soundReturns ? 'returns' : 'has to be asked for'})`, async ({ page, context }) => {
+    const fake = new FakeVoice();
+    await fake.connect(context);
+    await pretendLockable(page);
+    await openApp(page);
+    await page.locator('button[aria-label="開始錄音"]').tap();
+    const stop = page.locator('button[aria-label="停止並生成筆記"]');
+    await expect(stop).toBeVisible();
+    await expect(page.getByText('請保持螢幕開著')).toBeVisible();
+    await page.waitForTimeout(1000);
+    await lockFor(page, 9000, soundReturns);
+    await expect(page.locator('[role=dialog]').getByText(/大約 (9|1\d) 秒沒有錄到聲音/)).toBeVisible();
+    await expect(stop).toBeVisible();
+    expect(fake.uploads).toHaveLength(0);
+    // Asked for once to begin with, and again only if it has to be.
+    expect(await page.evaluate(() => (window as unknown as { phone: { asked: number } }).phone.asked)).toBe(soundReturns ? 1 : 2);
+    const tallest = () => page.locator('[data-sound-wave] rect').evaluateAll(bars => Math.max(...bars.slice(-10).map(bar => Number(bar.getAttribute('height')))));
+    await expect.poll(tallest).toBeGreaterThan(8);
+    await stop.tap();
+    await expect(page.locator('.rich-editor-content h1')).toContainText('逐字稿', { timeout: 20_000 });
+    expect(fake.uploads).toHaveLength(1);
+  });
+}

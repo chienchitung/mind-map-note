@@ -69,6 +69,9 @@ export interface VoiceNoteState {
   backendWakingUp: boolean;
   // Tracks automatic input recovery when an external microphone disappears.
   microphoneStatus: 'connected' | 'reconnecting' | 'recovered' | 'failed';
+  // How long this recording went without the microphone, e.g. while an
+  // iPhone was locked.
+  missedSeconds: number;
   // Whether the current session's source material includes a video track
   // (an uploaded video file, or a screen recording that kept its video) —
   // drives the "extracting audio" label, the <video> preview, and download
@@ -232,6 +235,7 @@ const initialState: VoiceNoteState = {
   generationRetrySeconds: null,
   backendWakingUp: false,
   microphoneStatus: 'connected',
+  missedSeconds: 0,
   hasVideo: false,
   canDownload: false,
   previewUrl: null,
@@ -240,6 +244,14 @@ const initialState: VoiceNoteState = {
 
 // How often the recording so far is saved: the most a crash can cost.
 const DRAFT_INTERVAL_MS = 10_000;
+
+// Phones and tablets. iPhones mute the microphone, or stop the page
+// altogether, while the screen is locked or another app is open. That is no
+// broken microphone: it comes back with the page.
+export const isTouchDevice = (): boolean => window.matchMedia('(pointer: coarse)').matches;
+const isAwayOnPhone = () => document.visibilityState === 'hidden' && isTouchDevice();
+// Shorter gaps than this aren't worth a message.
+const MIN_MISSED_MS = 3000;
 
 export const useVoiceNotePipeline = ({ groqApiKey, geminiApiKey, onNoteGenerated, onError, insertImage, isPatient }: UseVoiceNotePipelineOptions) => {
   const [state, setState] = useState<VoiceNoteState>(initialState);
@@ -365,6 +377,31 @@ export const useVoiceNotePipeline = ({ groqApiKey, geminiApiKey, onNoteGenerated
     };
   }, [state.stage, state.awaitingVideoReview]);
 
+  // Since when the microphone has been silent, and when the page was left
+  // (with the audio clock, which stands still while the page is stopped).
+  const mutedAtRef = useRef<number | null>(null);
+  const leftAtRef = useRef<{ at: number; audioTime: number } | null>(null);
+  // Once sound comes in again, adds up what was missed. False while it doesn't.
+  const settleMissed = useCallback((): boolean => {
+    const track = micStreamRef.current?.getAudioTracks()[0];
+    const audioContext = mixAudioContextRef.current;
+    if (!track || track.readyState !== 'live' || track.muted || isAwayOnPhone()) return false;
+    if (audioContext && audioContext.state !== 'running') return false;
+    const now = Date.now();
+    const muted = mutedAtRef.current === null ? 0 : now - mutedAtRef.current;
+    const left = leftAtRef.current;
+    const stopped = left && audioContext ? now - left.at - (audioContext.currentTime - left.audioTime) * 1000 : 0;
+    mutedAtRef.current = null;
+    leftAtRef.current = null;
+    const missed = Math.max(muted, stopped);
+    setState(s => ({
+      ...s,
+      microphoneStatus: s.microphoneStatus === 'reconnecting' ? 'connected' : s.microphoneStatus,
+      missedSeconds: s.missedSeconds + (missed >= MIN_MISSED_MS ? Math.round(missed / 1000) : 0),
+    }));
+    return true;
+  }, []);
+
   const clearElapsedTimer = () => {
     if (elapsedTimerRef.current !== null) {
       window.clearInterval(elapsedTimerRef.current);
@@ -384,6 +421,8 @@ export const useVoiceNotePipeline = ({ groqApiKey, geminiApiKey, onNoteGenerated
   }, []);
   const releaseStream = () => {
     clearMicrophoneMuteTimer();
+    mutedAtRef.current = null;
+    leftAtRef.current = null;
     streamRef.current?.getTracks().forEach(track => track.stop());
     streamRef.current = null;
     micStreamRef.current?.getTracks().forEach(track => {
@@ -468,6 +507,7 @@ export const useVoiceNotePipeline = ({ groqApiKey, geminiApiKey, onNoteGenerated
       generationRetrySeconds: null,
       backendWakingUp: false,
       microphoneStatus: 'connected',
+      missedSeconds: 0,
       hasVideo: false,
       canDownload: false,
       previewUrl: null,
@@ -749,19 +789,27 @@ export const useVoiceNotePipeline = ({ groqApiKey, geminiApiKey, onNoteGenerated
   const monitorMicrophoneStream = useCallback((stream: MediaStream) => {
     stream.getAudioTracks().forEach(track => {
       track.onmute = () => {
+        mutedAtRef.current ??= Date.now();
         clearMicrophoneMuteTimer();
         microphoneMuteTimerRef.current = window.setTimeout(() => {
           microphoneMuteTimerRef.current = null;
-          if (track.muted) recoverMicrophoneRef.current();
+          // Back from another app: handled when the page is shown again.
+          if (track.muted && !(isTouchDevice() && leftAtRef.current)) recoverMicrophoneRef.current();
         }, 3000);
       };
-      track.onunmute = clearMicrophoneMuteTimer;
-      track.onended = () => recoverMicrophoneRef.current();
+      track.onunmute = () => {
+        clearMicrophoneMuteTimer();
+        settleMissed();
+      };
+      track.onended = () => {
+        mutedAtRef.current ??= Date.now();
+        recoverMicrophoneRef.current();
+      };
     });
-  }, []);
+  }, [settleMissed]);
 
   const recoverMicrophone = useCallback(async () => {
-    if (!isStillRecordingRef.current || microphoneRecoveryInFlightRef.current) return;
+    if (!isStillRecordingRef.current || microphoneRecoveryInFlightRef.current || isAwayOnPhone()) return;
     microphoneRecoveryInFlightRef.current = true;
     clearMicrophoneMuteTimer();
     setState(s => ({ ...s, microphoneStatus: 'reconnecting' }));
@@ -824,6 +872,7 @@ export const useVoiceNotePipeline = ({ groqApiKey, geminiApiKey, onNoteGenerated
           micStreamRef.current = replacementStream;
           monitorMicrophoneStream(replacementStream);
           replacementStream = null;
+          settleMissed();
           setState(s => ({ ...s, microphoneStatus: 'recovered' }));
           return;
         } catch (error) {
@@ -832,11 +881,11 @@ export const useVoiceNotePipeline = ({ groqApiKey, geminiApiKey, onNoteGenerated
           if (attempt < 2) await new Promise(resolve => window.setTimeout(resolve, 1000));
         }
       }
-      stopForMicrophoneDisconnect();
+      if (!isAwayOnPhone()) stopForMicrophoneDisconnect();
     } finally {
       microphoneRecoveryInFlightRef.current = false;
     }
-  }, [monitorMicrophoneStream, stopForMicrophoneDisconnect]);
+  }, [monitorMicrophoneStream, settleMissed, stopForMicrophoneDisconnect]);
   recoverMicrophoneRef.current = () => { void recoverMicrophone(); };
 
   // Lets a paused-for-video-review pipeline proceed to note generation —
@@ -1050,6 +1099,7 @@ export const useVoiceNotePipeline = ({ groqApiKey, geminiApiKey, onNoteGenerated
         generationRetrySeconds: null,
         backendWakingUp: false,
         microphoneStatus: usedFallbackDevice ? 'recovered' : 'connected',
+        missedSeconds: 0,
         hasVideo: !!videoTrack,
         canDownload: false,
         previewUrl: null,
@@ -1124,24 +1174,45 @@ export const useVoiceNotePipeline = ({ groqApiKey, geminiApiKey, onNoteGenerated
   // otherwise the UI can briefly show the last throttled timer value.
   useEffect(() => {
     if (state.stage !== 'recording') return;
-    const syncOnVisibilityChange = () => {
-      if (document.visibilityState === 'visible') updateElapsedFromClock();
-      // A phone may close a page in the background without asking: save now.
-      else if (mediaRecorderRef.current?.state === 'recording') mediaRecorderRef.current.requestData();
+    let backTimer: number | undefined;
+    const resumeAudio = () => {
       const audioContext = mixAudioContextRef.current;
-      if (audioContext?.state === 'suspended') {
-        void audioContext.resume().catch(error => {
-          console.warn('Could not resume audio mixing after a tab switch:', error);
-        });
+      // 'suspended', or 'interrupted' on an iPhone.
+      if (!audioContext || audioContext.state === 'running' || audioContext.state === 'closed') return;
+      void audioContext.resume().catch(error => {
+        console.warn('Could not resume audio mixing after a tab switch:', error);
+      });
+    };
+    // The microphone normally returns by itself in a moment; if not, asks
+    // for it again.
+    const comeBack = (tries = 0) => {
+      window.clearTimeout(backTimer);
+      if (settleMissed()) return;
+      resumeAudio();
+      const track = micStreamRef.current?.getAudioTracks()[0];
+      if (tries === 4 && (!track || track.muted || track.readyState !== 'live')) recoverMicrophoneRef.current();
+      if (tries < 60) backTimer = window.setTimeout(() => comeBack(tries + 1), 500);
+    };
+    const syncOnVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        updateElapsedFromClock();
+        comeBack();
+        return;
       }
+      window.clearTimeout(backTimer);
+      leftAtRef.current ??= { at: Date.now(), audioTime: mixAudioContextRef.current?.currentTime ?? 0 };
+      // A phone may close a page in the background without asking: save now.
+      if (mediaRecorderRef.current?.state === 'recording') mediaRecorderRef.current.requestData();
+      resumeAudio();
     };
     document.addEventListener('visibilitychange', syncOnVisibilityChange);
     window.addEventListener('focus', updateElapsedFromClock);
     return () => {
+      window.clearTimeout(backTimer);
       document.removeEventListener('visibilitychange', syncOnVisibilityChange);
       window.removeEventListener('focus', updateElapsedFromClock);
     };
-  }, [state.stage, updateElapsedFromClock]);
+  }, [state.stage, settleMissed, updateElapsedFromClock]);
 
   // Every file (audio or video, any size up to MAX_BACKEND_UPLOAD_BYTES)
   // goes through the same backend call — the backend's normalize step
@@ -1183,6 +1254,7 @@ export const useVoiceNotePipeline = ({ groqApiKey, geminiApiKey, onNoteGenerated
       generationRetrySeconds: null,
       backendWakingUp: false,
       microphoneStatus: 'connected',
+      missedSeconds: 0,
       hasVideo: fileIsVideo,
       canDownload: true,
       previewUrl: previewUrlRef.current,
@@ -1276,6 +1348,7 @@ export const useVoiceNotePipeline = ({ groqApiKey, geminiApiKey, onNoteGenerated
       generationRetrySeconds: null,
       backendWakingUp: false,
       microphoneStatus: 'connected',
+      missedSeconds: 0,
       hasVideo: false,
       canDownload: false,
       previewUrl: null,

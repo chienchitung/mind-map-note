@@ -77,9 +77,18 @@ test('every slide of a shared course gets into the note, once', async ({ page })
   await window.locator('input[type=file]').setInputFiles({ name: 'course.webm', mimeType: 'video/webm', buffer: video });
   await check('匯入');
 
-  // Large enough to make out on the mind map, too.
+  // On the mind map the slides stay folded away until asked for.
   await page.locator('button[aria-label="心智圖模式"]').click();
-  const picture = page.locator('foreignObject img').first();
-  await expect(picture).toBeVisible();
-  expect(await picture.evaluate((image: HTMLImageElement) => image.offsetWidth)).toBeGreaterThan(180);
+  const map = page.locator('svg.cursor-move');
+  await expect(map).toContainText('均方誤差');
+  await expect(map.locator('img')).toHaveCount(0);
+  await expect(map).not.toContainText('00:');
+  await map.locator('button[aria-label="看投影片（2 張）"]').click();
+  const viewer = page.locator('[role=dialog][aria-label="「其他畫面」的投影片"]');
+  await expect(viewer).toContainText('1 / 2');
+  await expect.poll(() => viewer.locator('img').evaluate((image: HTMLImageElement) => image.naturalWidth)).toBe(1280);
+  await page.keyboard.press('ArrowRight');
+  await expect(viewer).toContainText('2 / 2');
+  await page.keyboard.press('Escape');
+  await expect(viewer).toHaveCount(0);
 });

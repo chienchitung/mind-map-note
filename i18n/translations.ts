@@ -449,7 +449,7 @@ const zh = {
   'home.faqLeaveQ': "以後不用了，筆記帶得走嗎？",
   'home.faqLeaveA': "可以。單篇能存成 Markdown 或 PDF，全部的筆記、資料夾和圖片也能一次匯出成備份檔。",
   'home.faqNotebookQ': "可以搭配 Gemini Notebook 用嗎？",
-  'home.faqNotebookA': "可以。把筆記或整個資料夾匯出成 Markdown 或 PDF，再加進 Gemini Notebook 當來源，就能跟其他教材一起問，或在那邊做測驗。之後筆記有改，要重新匯出一次。",
+  'home.faqNotebookA': "可以。把筆記或整個資料夾匯出成 PDF，再加進 Gemini Notebook 當來源（沒有圖片的筆記也可以用 Markdown），就能跟其他教材一起問，或在那邊做測驗。之後筆記有改，要重新匯出一次。",
   'home.faqInstallQ': "手機要下載 App 嗎？",
   'home.faqInstallA': "不用，瀏覽器打開就能用。想放在手機桌面的話，選「加入主畫面」，之後點圖示就能開。電腦的 Chrome 和 Edge 也可以安裝。",
   'home.endTitle': "拿一段錄音試試看",
@@ -627,6 +627,10 @@ const zh = {
   'mindMap.selectNodeImage': '選擇節點圖片',
   'mindMap.addNodeImage': '新增圖片',
   'mindMap.removeNodeImage': '移除圖片',
+  'mindMap.showSlides': '看投影片（{{count}} 張）',
+  'mindMap.slidesOf': '「{{title}}」的投影片',
+  'mindMap.previousSlide': '上一張',
+  'mindMap.nextSlide': '下一張',
   'outline.imageOnlyNode': '圖片',
 
   // --- search ---
@@ -1189,7 +1193,7 @@ const en: Record<TranslationKey, string> = {
   'home.faqLeaveQ': "Can I take my notes with me if I leave?",
   'home.faqLeaveA': "Yes. Save a note as Markdown or PDF, or export every note, folder and image in one backup file.",
   'home.faqNotebookQ': "Does it work with Gemini Notebook?",
-  'home.faqNotebookA': "Yes. Export a note or a whole folder as Markdown or PDF and add it to Gemini Notebook as a source. You can then ask about it together with your other materials, or make a quiz there. If you change the note later, export it again.",
+  'home.faqNotebookA': "Yes. Export a note or a whole folder as PDF and add it to Gemini Notebook as a source (Markdown works too for notes without pictures). You can then ask about it together with your other materials, or make a quiz there. If you change the note later, export it again.",
   'home.faqInstallQ': "Do I need to download an app?",
   'home.faqInstallA': "No, it runs in your browser. To keep it on your phone, choose \"Add to Home Screen\" and open it from the icon. Chrome and Edge on a computer can install it too.",
   'home.endTitle': "Try it with a recording",
@@ -1367,6 +1371,10 @@ const en: Record<TranslationKey, string> = {
   'mindMap.selectNodeImage': 'Select node image',
   'mindMap.addNodeImage': 'Add image',
   'mindMap.removeNodeImage': 'Remove image',
+  'mindMap.showSlides': 'Show slides ({{count}})',
+  'mindMap.slidesOf': 'Slides of “{{title}}”',
+  'mindMap.previousSlide': 'Previous slide',
+  'mindMap.nextSlide': 'Next slide',
   'outline.imageOnlyNode': 'Image',
 
   // --- search ---

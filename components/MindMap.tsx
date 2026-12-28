@@ -4,6 +4,8 @@ import { MindMapNode, MindMapLayout, Images } from '../types';
 import { PlusIcon, MinusIcon, ResetZoomIcon, ImageIcon, XIcon } from './icons';
 import { stripInlineMarkdown } from '../utils/markdownParser';
 import { compressImageFile } from '../utils/imageCompression';
+import { foldSlides } from '../utils/foldSlides';
+import SlideViewer from './SlideViewer';
 import { useTranslation } from '../contexts/LanguageContext';
 
 const PADDING_X = 24;
@@ -14,6 +16,8 @@ const VERTICAL_GAP = 24;
 const IMAGE_HEIGHT = 120;
 // Room for a widescreen picture at that height, however short the text.
 const IMAGE_NODE_WIDTH = 240;
+// The button with a node's slides, next to its text.
+const SLIDES_BUTTON_WIDTH = 46;
 
 
 // Zoom levels the +/- buttons and shortcuts step through, as in XMind.
@@ -124,8 +128,11 @@ const getNodeStyles = (depth: number, theme: 'light' | 'dark') => {
     }
 };
 
-const MindMap = forwardRef<MindMapHandle, MindMapProps>(({ data, layout, onNodeUpdate, onNodeImageUpdate, selectedNodeId, setSelectedNodeId, images, theme, noteId }, ref) => {
+const MindMap = forwardRef<MindMapHandle, MindMapProps>(({ data: note, layout, onNodeUpdate, onNodeImageUpdate, selectedNodeId, setSelectedNodeId, images, theme, noteId }, ref) => {
   const { t } = useTranslation();
+  const { tree: data, slidesOf } = useMemo(() => foldSlides(note), [note]);
+  const [slidesOpenId, setSlidesOpenId] = useState<string | null>(null);
+  const closeSlides = useCallback(() => setSlidesOpenId(null), []);
   const svgRef = useRef<SVGSVGElement>(null);
   const gRef = useRef<SVGGElement>(null);
   const svgContainerRef = useRef<HTMLDivElement>(null);
@@ -255,13 +262,14 @@ const MindMap = forwardRef<MindMapHandle, MindMapProps>(({ data, layout, onNodeU
             const imageContribution = hasImage ? IMAGE_HEIGHT + PADDING_Y / 2 : 0;
             
             newSizes.set(node.data.id, { 
-                width: hasImage ? Math.max(rect.width, IMAGE_NODE_WIDTH) : rect.width,
+                width: (hasImage ? Math.max(rect.width, IMAGE_NODE_WIDTH) : rect.width)
+                    + (slidesOf.has(node.data.id) ? SLIDES_BUTTON_WIDTH : 0),
                 height: rect.height + imageContribution 
             });
         }
     });
     setNodeSizes(newSizes);
-  }, [data, theme]);
+  }, [data, slidesOf, theme]);
 
 
   const { links, nodes } = useMemo(() => {
@@ -825,6 +833,7 @@ const MindMap = forwardRef<MindMapHandle, MindMapProps>(({ data, layout, onNodeU
 
             const { rect: rectStyle, text: textStyle, padding, rx: rectRadius } = getNodeStyles(node.depth, theme);
 
+            const slides = slidesOf.get(node.data.id);
             const hasImage = !!node.data.imageUrl;
             let imageUrl: string | undefined = node.data.imageUrl;
             if (imageUrl?.startsWith('image://')) {
@@ -872,7 +881,7 @@ const MindMap = forwardRef<MindMapHandle, MindMapProps>(({ data, layout, onNodeU
                     <div
                         className={`w-full h-full flex flex-col items-center justify-center text-center select-none ${!isRoot ? 'cursor-text' : ''}`}
                         onDoubleClick={!isRoot ? (e) => handleTextClick(e, node.data.id) : undefined}
-                        style={{ ...textStyle, padding: padding }}
+                        style={{ ...textStyle, padding: padding, ...(slides && { paddingRight: PADDING_X / 2 + SLIDES_BUTTON_WIDTH }) }}
                     >
                         {hasImage && imageUrl && (
                             <img
@@ -886,6 +895,21 @@ const MindMap = forwardRef<MindMapHandle, MindMapProps>(({ data, layout, onNodeU
                             <div className="flex-shrink-0">{stripInlineMarkdown(node.data.name)}</div>
                         )}
                     </div>
+                  </foreignObject>
+                )}
+
+                {slides && !isEditing && (
+                  <foreignObject x={rectWidth / 2 - SLIDES_BUTTON_WIDTH - 6} y={-12} width={SLIDES_BUTTON_WIDTH - 6} height={24}>
+                    <button
+                        type="button"
+                        className="w-full h-full flex items-center justify-center gap-1 rounded-full text-xs font-medium tabular-nums"
+                        style={{ color: textStyle.color, backgroundColor: isRoot ? 'rgba(255, 255, 255, 0.22)' : 'rgba(128, 128, 128, 0.16)' }}
+                        onClick={(e) => { e.stopPropagation(); setSlidesOpenId(node.data.id); }}
+                        title={t('mindMap.showSlides', { count: slides.length })}
+                        aria-label={t('mindMap.showSlides', { count: slides.length })}
+                    >
+                        <ImageIcon className="w-4 h-4" />{slides.length}
+                    </button>
                   </foreignObject>
                 )}
 
@@ -938,6 +962,14 @@ const MindMap = forwardRef<MindMapHandle, MindMapProps>(({ data, layout, onNodeU
           })}
         </g>
       </svg>
+      {slidesOpenId && slidesOf.has(slidesOpenId) && (
+        <SlideViewer
+          title={stripInlineMarkdown(nodeMap.get(slidesOpenId)?.data.name ?? '')}
+          slides={slidesOf.get(slidesOpenId)!}
+          sourceOf={url => (url.startsWith('image://') ? images[url.slice('image://'.length)] : url)}
+          onClose={closeSlides}
+        />
+      )}
       <ZoomControls onZoomIn={handleZoomIn} onZoomOut={handleZoomOut} onActualSize={handleActualSize} onFit={() => resetView()} zoomLabelRef={zoomLabelRef} />
     </div>
   );

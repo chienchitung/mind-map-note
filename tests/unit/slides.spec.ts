@@ -48,6 +48,34 @@ test('the speaker\'s camera and the pointer make no new pages', () => {
   expect(collect([['a', a, 30], ['b', b, 30]], camera)).toHaveLength(2);
 });
 
+// A filmed room: every shade, with somebody moving about in it.
+const room = (second: number) => {
+  const pixels = new Uint8ClampedArray(THUMB_WIDTH * THUMB_HEIGHT);
+  for (let y = 0; y < THUMB_HEIGHT; y++) {
+    for (let x = 0; x < THUMB_WIDTH; x++) {
+      const isSpeaker = Math.abs(x - 120 - (Math.floor(second / 4) % 5) * 25) < 45 && y > 40;
+      pixels[y * THUMB_WIDTH + x] = isSpeaker ? 40 + (x * 7 + y) % 60 : 60 + (x + y) * 0.35;
+    }
+  }
+  return pixels;
+};
+
+test('the speaker alone is left out next to slides, but not when it is all there is', () => {
+  const film = (withSlide: boolean) => {
+    let current = '';
+    const collector = new SlideCollector<string>(() => current, false);
+    for (let second = 0; second < 60; second++) {
+      const isSlide = withSlide && second >= 20 && second < 30;
+      collector.until(second);
+      current = isSlide ? 'slide' : 'room';
+      collector.add(second, isSlide ? picture(a) : room(second));
+    }
+    return new Set(collector.finish(60).map(({ image }) => image));
+  };
+  expect(film(true)).toEqual(new Set(['slide']));
+  expect(film(false)).toEqual(new Set(['room']));
+});
+
 test('slides go where they are marked, the rest to the end', () => {
   const slide = (dataUrl: string, ...from: number[]) => ({ dataUrl, shown: from.map(start => ({ from: start, to: start + 10 })) });
   const slides = [slide('a', 0, 100), slide('b', 20), slide('c', 40)];

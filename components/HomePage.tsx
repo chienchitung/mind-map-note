@@ -47,17 +47,10 @@ const useSeen = (ref: React.RefObject<HTMLElement | null>, threshold: number): b
     return isSeen;
 };
 
-// Comes up softly the first time it is scrolled to.
-const Rise: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-    const ref = useRef<HTMLDivElement>(null);
-    const isSeen = useSeen(ref, 0.1);
-    return <div ref={ref} className={`transition duration-700 ease-apple motion-reduce:transition-none ${isSeen ? '' : 'opacity-0 translate-y-6 motion-reduce:opacity-100 motion-reduce:translate-y-0'}`}>{children}</div>;
-};
-
 const Wordmark: React.FC = () => (
     <span className="flex items-center gap-2.5">
         <span className="w-8 h-8 logo-tile flex-shrink-0"><LogoIcon className="w-full h-full" /></span>
-        <span className="wordmark text-lg tracking-tight leading-none">
+        <span translate="no" className="wordmark text-lg tracking-tight leading-none">
             <span className="text-text-main">MindMap</span><span className="text-accent">Note</span>
         </span>
     </span>
@@ -179,7 +172,7 @@ const RecordingToMap: React.FC = () => {
                         type="button"
                         aria-pressed={view === id}
                         onClick={() => setPicked(id)}
-                        className={`relative px-3 sm:px-5 h-9 rounded-full text-sm font-medium transition-colors duration-300 ease-apple ${view === id ? 'text-[#0058b9]' : 'text-white hover:bg-white/15'}`}
+                        className={`relative px-3 sm:px-5 h-11 md:h-9 rounded-full text-sm font-medium transition-colors duration-300 ease-apple ${view === id ? 'text-[#0058b9]' : 'text-white hover:bg-white/15'}`}
                     >
                         {labels[id]}
                     </button>
@@ -212,14 +205,14 @@ const Phrases: React.FC<{ text: string }> = ({ text }) => (
 );
 
 const Feature: React.FC<{ title: string; body: string; points?: string[]; imageFirst?: boolean; children: React.ReactNode }> = ({ title, body, points, imageFirst, children }) => (
-    <div className="grid lg:grid-cols-12 gap-8 lg:gap-14 items-center">
+    <div className="grid lg:grid-cols-12 gap-8 lg:gap-10 items-center">
         <div className={`lg:col-span-5 ${imageFirst ? 'lg:order-2' : ''}`}>
             <h2 className="home-h2"><Phrases text={title} /></h2>
             <p className="mt-4 text-base sm:text-lg text-text-secondary leading-relaxed">{body}</p>
             {points && (
-                <ul className="mt-6 flex flex-col gap-3">
+                <ul className="mt-6 pl-5 flex flex-col gap-3 list-disc marker:text-accent">
                     {points.map(point => (
-                        <li key={point} className="pl-4 border-l-2 border-accent/50 text-[15px] leading-relaxed text-text-main">{point}</li>
+                        <li key={point} className="pl-1 text-[15px] leading-relaxed text-text-main">{point}</li>
                     ))}
                 </ul>
             )}
@@ -277,9 +270,10 @@ const HomePage: React.FC = () => {
         ['home.faqNotebookQ', 'home.faqNotebookA'],
         ['home.faqInstallQ', 'home.faqInstallA'],
     ];
-    const footerLink = 'text-sm text-text-secondary hover:text-text-main';
+    const footerLink = 'py-1.5 -my-1.5 text-sm text-text-secondary hover:text-text-main';
     return (
         <div className="home min-h-screen bg-primary text-text-main font-sans">
+            <a href="#top" className="sr-only focus:not-sr-only focus:fixed focus:z-40 focus:top-3 focus:left-3 focus:px-4 focus:py-2 focus:rounded-full focus:bg-accent focus:text-white">{t('home.skip')}</a>
             <header className="glass-surface sticky top-0 z-30 border-b border-border-color/60">
                 <div className="home-width h-16 flex items-center gap-2 sm:gap-6">
                     <a href="#top" className="mr-auto" aria-label="MindMapNote"><Wordmark /></a>
@@ -293,69 +287,64 @@ const HomePage: React.FC = () => {
                         type="button"
                         lang={language === 'zh' ? 'en' : 'zh-Hant'}
                         onClick={() => setLanguageChoice(language === 'zh' ? 'en' : 'zh')}
-                        className="px-3 h-9 rounded-full text-sm text-text-secondary hover:bg-secondary hover:text-text-main"
+                        className="px-3 min-w-11 h-11 md:h-9 rounded-full text-sm text-text-secondary hover:bg-secondary hover:text-text-main"
                     >
                         {language === 'zh' ? 'EN' : '中文'}
                     </button>
-                    <a href="#signin" className={`${primaryButton} h-9 px-5 text-sm bg-accent text-white`}>{t('cloud.signIn')}</a>
+                    <a href="#signin" className={`${primaryButton} h-11 md:h-9 px-5 text-sm bg-accent text-white`}>{t('cloud.signIn')}</a>
                 </div>
             </header>
 
-            <main id="top">
-                <section className="home-width pt-14 sm:pt-20">
-                    <h1 className="home-h1 text-center">
-                        <span className="inline-block whitespace-pre-wrap">{t('home.title1')}</span>
-                        <span className="inline-block">{t('home.title2')}</span>
-                    </h1>
-                    <p className="mt-5 sm:mt-7 mb-10 sm:mb-14 mx-auto max-w-[40rem] text-center text-base sm:text-xl text-text-secondary leading-relaxed [text-wrap:balance]">{t('home.intro')}</p>
+            <main id="top" tabIndex={-1} className="outline-none">
+                {/* The headline and what follows it share the columns of the features below. */}
+                <section className="home-width pt-10 sm:pt-16">
+                    <div className="mb-10 sm:mb-14 grid lg:grid-cols-12 gap-x-10 gap-y-5 lg:items-end">
+                        <h1 className="home-h1 lg:col-span-7">
+                            <span className="inline-block whitespace-pre-wrap">{t('home.title1')}</span>
+                            <span className="inline-block">{t('home.title2')}</span>
+                        </h1>
+                        <div className="lg:col-span-5">
+                            <p className="max-w-[36rem] text-base sm:text-lg text-text-secondary leading-relaxed [text-wrap:pretty]">{t('home.intro')}</p>
+                            <a href="#signup" className={`${primaryButton} mt-6 h-12 px-7 text-base bg-accent text-white`}>{t('home.start')}</a>
+                        </div>
+                    </div>
                     <RecordingToMap />
                 </section>
 
-                <section className="home-width pt-24 sm:pt-32 text-center">
-                    <Rise>
-                    <h2 className="home-h2"><Phrases text={t('home.whyTitle')} /></h2>
-                    <p className="mt-5 mx-auto max-w-[38rem] text-base sm:text-lg text-text-secondary leading-relaxed [text-wrap:pretty]">{t('home.whyBody')}</p>
-                    </Rise>
+                <section className="home-width pt-20 sm:pt-28 grid lg:grid-cols-12 gap-x-10 gap-y-4">
+                    <h2 className="home-h2 lg:col-span-5"><Phrases text={t('home.whyTitle')} /></h2>
+                    <p className="lg:col-span-7 max-w-[40rem] lg:pt-2 text-base sm:text-lg text-text-secondary leading-relaxed [text-wrap:pretty]">{t('home.whyBody')}</p>
                 </section>
 
-                <section id="features" className="home-width scroll-mt-16 pt-24 sm:pt-32 flex flex-col gap-24 sm:gap-32">
-                    <Rise>
+                <section id="features" className="home-width scroll-mt-16 pt-16 sm:pt-20 flex flex-col gap-20 sm:gap-28">
                     <Feature title={t('home.voiceTitle')} body={t('home.voiceBody')} points={[t('home.voicePoint1'), t('home.voicePoint2'), t('home.voicePoint3')]}>
                         <Screens names={['voice-1', 'voice-2', 'voice']} alt={t('home.altVoice')} />
                     </Feature>
-                    </Rise>
-                    <Rise>
                     <Feature title={t('home.aiTitle')} body={t('home.aiBody')} imageFirst>
                         <Screens names={['ai-1', 'ai-2', 'ai']} alt={t('home.altAi')} />
                     </Feature>
-                    </Rise>
-                    <Rise>
                     <Feature title={t('home.syncTitle')} body={t('home.syncBody')} points={[t('home.syncPoint1'), t('home.syncPoint2')]}>
                         <TwoDevices />
                     </Feature>
-                    </Rise>
                 </section>
 
                 <section id="compare" className="home-width scroll-mt-16 pt-24 sm:pt-32">
-                    <Rise>
                     <h2 className="home-h2">{t('home.vsTitle')}</h2>
                     <div className="mt-10 border-t border-border-color">
                         {others.map(([title, them, here]) => (
                             <div key={title} className="grid md:grid-cols-12 gap-x-10 gap-y-3 py-7 border-b border-border-color leading-relaxed">
-                                <h3 className="md:col-span-3 text-base sm:text-lg font-semibold">{t(title)}</h3>
+                                <h3 className="md:col-span-4 text-base sm:text-lg font-semibold">{t(title)}</h3>
                                 <p className="md:col-span-4 text-[15px] sm:text-base text-text-secondary">{t(them)}</p>
-                                <p className="md:col-span-5 text-[15px] sm:text-base">
+                                <p className="md:col-span-4 text-[15px] sm:text-base">
                                     <span className="wordmark block mb-1 text-[13px] text-accent">MindMapNote</span>
                                     {t(here)}
                                 </p>
                             </div>
                         ))}
                     </div>
-                    </Rise>
                 </section>
 
                 <section className="home-width pt-24 sm:pt-32">
-                    <Rise>
                     <h2 className="home-h2">{t('home.moreTitle')}</h2>
                     <dl className="mt-10 grid sm:grid-cols-2 lg:grid-cols-3 gap-x-10 gap-y-9">
                         {extras.map(([Icon, title, body]) => (
@@ -365,7 +354,6 @@ const HomePage: React.FC = () => {
                             </div>
                         ))}
                     </dl>
-                    </Rise>
                 </section>
 
                 <section id="data" className="scroll-mt-16 mt-24 sm:mt-32 bg-secondary">
@@ -383,7 +371,7 @@ const HomePage: React.FC = () => {
                     </div>
                 </section>
 
-                <section id="faq" className="home-width scroll-mt-16 py-24 sm:py-32 grid lg:grid-cols-12 gap-8">
+                <section id="faq" className="home-width scroll-mt-16 py-24 sm:py-32 grid lg:grid-cols-12 gap-x-10 gap-y-8">
                     <h2 className="home-h2 lg:col-span-4">{t('home.navFaq')}</h2>
                     <div className="lg:col-span-8 border-t border-border-color">
                         {questions.map(([question, answer]) => <Question key={question} question={t(question)} answer={t(answer)} />)}
@@ -391,18 +379,16 @@ const HomePage: React.FC = () => {
                 </section>
 
                 <section className="home-width pb-16 sm:pb-24">
-                    <Rise>
                     <div className="home-fold rounded-[1.25rem] md:rounded-[2rem] px-6 sm:px-14 py-14 sm:py-20 flex flex-col md:flex-row md:items-center justify-between gap-8">
                         <h2 className="home-h2 !text-white">{t('home.endTitle')}</h2>
                         <a href="#signup" className={`${primaryButton} h-12 px-7 text-base bg-white text-[#0058b9] self-start md:self-auto flex-shrink-0`}>{t('home.start')}</a>
                     </div>
-                    </Rise>
                 </section>
             </main>
 
             <footer className="border-t border-border-color">
-                <div className="home-width py-12 grid sm:grid-cols-12 gap-10">
-                    <div className="sm:col-span-6">
+                <div className="home-width py-12 grid grid-cols-2 sm:grid-cols-12 gap-10">
+                    <div className="col-span-2 sm:col-span-6">
                         <Wordmark />
                         <p className="mt-4 max-w-xs text-sm text-text-secondary leading-relaxed">{t('home.footerLine')}</p>
                     </div>

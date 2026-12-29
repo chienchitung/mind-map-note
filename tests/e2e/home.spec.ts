@@ -10,7 +10,7 @@ test('the home page says what this is and leads to signing in', async ({ page })
   await page.goBack();
   await expect(page.locator('h1')).toContainText('整理成自己的筆記');
 
-  await page.locator('main a:text-is("免費註冊")').click();
+  await page.locator('main a:text-is("免費註冊")').first().click();
   await expect(signInForm(page).locator('button[type=submit]')).toHaveText('註冊');
   await page.locator('a:text-is("回到首頁")').click();
   await expect(page.locator('h1')).toContainText('整理成自己的筆記');

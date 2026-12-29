@@ -4,6 +4,7 @@ import DOMPurify from 'dompurify';
 import 'katex/dist/katex.min.css';
 import { renderMathToHtml, useKatexReady } from '../utils/renderMathToHtml';
 import { Images } from '../types';
+import { countTasks, tasksForPreview, toggleTask } from '../utils/tasks';
 import { highlightCodeToHtml, languageLabel } from '../utils/codeHighlight';
 import { useTranslation } from '../contexts/LanguageContext';
 
@@ -76,14 +77,18 @@ interface MarkdownPreviewProps {
     // AI chat panel, the print-only render) can simply omit both.
     scrollToBlockOrdinal?: number | null;
     onScrollComplete?: () => void;
+    // With this, to-dos can be ticked.
+    onMarkdownChange?: (markdown: string) => void;
 }
 
-const MarkdownPreview: React.FC<MarkdownPreviewProps> = ({ markdown, images, scrollToBlockOrdinal, onScrollComplete }) => {
+const MarkdownPreview: React.FC<MarkdownPreviewProps> = ({ markdown, images, scrollToBlockOrdinal, onScrollComplete, onMarkdownChange }) => {
     const containerRef = useRef<HTMLDivElement>(null);
     const { t } = useTranslation();
     const katexReady = useKatexReady(markdown.includes('$'));
     const copyLabel = t('code.copy');
     const plainTextLabel = t('code.plainText');
+    const taskLabel = t('task.done');
+    const canTick = !!onMarkdownChange;
     const html = useMemo(() => {
         // Resolve the custom "image://" protocol to its base64 data URL only inside
         // the renderer callback, never by substituting it into the markdown string
@@ -104,6 +109,16 @@ const MarkdownPreview: React.FC<MarkdownPreviewProps> = ({ markdown, images, scr
             return out;
         };
 
+        // The words apart from what is listed under them, which isn't crossed
+        // out along with them.
+        renderer.listitem = function (item) {
+            const [first, ...rest] = item.tokens;
+            if (!item.task || !first) return marked.Renderer.prototype.listitem.call(this, item);
+            return `<li>${this.checkbox({ checked: !!item.checked })}<div class="task-text">${this.parser.parse([first], !!item.loose)}</div>${this.parser.parse(rest, !!item.loose)}</li>\n`;
+        };
+        renderer.checkbox = ({ checked }) =>
+            `<input type="checkbox" aria-label="${taskLabel}"${checked ? ' checked' : ''}${canTick ? ' data-task' : ' disabled'}>`;
+
         // Code blocks: highlighted by language, under a bar naming the
         // language with a copy button (wired up by the click handler below).
         renderer.code = ({ text, lang }) => {
@@ -114,7 +129,7 @@ const MarkdownPreview: React.FC<MarkdownPreviewProps> = ({ markdown, images, scr
                 + `<pre><code class="hljs">${highlightCodeToHtml(text, language)}</code></pre></div>`;
         };
 
-        const { text: mathExtractedMarkdown, mathHtml } = extractMath(markdown);
+        const { text: mathExtractedMarkdown, mathHtml } = extractMath(tasksForPreview(markdown));
         const parsedHtml = marked.parse(convertBoldMarkersToHtml(mathExtractedMarkdown), { renderer });
         let rawHtml = typeof parsedHtml === 'string' ? parsedHtml : '';
         for (const [token, renderedMath] of Object.entries(mathHtml)) {
@@ -133,7 +148,7 @@ const MarkdownPreview: React.FC<MarkdownPreviewProps> = ({ markdown, images, scr
             DOMPurify.removeHook('afterSanitizeAttributes', openLinksInNewTab);
         }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [markdown, images, copyLabel, plainTextLabel, katexReady]);
+    }, [markdown, images, copyLabel, plainTextLabel, taskLabel, canTick, katexReady]);
 
     // Jumps to the ordinal-th heading/list-item in the rendered HTML — see
     // findBlockOrdinal in utils/markdownParser.ts. Runs after `html` has
@@ -149,6 +164,13 @@ const MarkdownPreview: React.FC<MarkdownPreviewProps> = ({ markdown, images, scr
     }, [scrollToBlockOrdinal, html, onScrollComplete]);
 
     const handleClick = (event: React.MouseEvent) => {
+        if (event.target instanceof HTMLInputElement && event.target.hasAttribute('data-task')) {
+            // Told apart by their order, so only while both counts agree.
+            const boxes = [...containerRef.current!.querySelectorAll('[data-task]')];
+            if (boxes.length === countTasks(markdown)) onMarkdownChange?.(toggleTask(markdown, boxes.indexOf(event.target)));
+            else event.preventDefault();
+            return;
+        }
         const button = (event.target as HTMLElement).closest<HTMLButtonElement>('[data-copy-code]');
         if (!button) return;
         const code = button.closest('.code-block')?.querySelector('code')?.textContent ?? '';

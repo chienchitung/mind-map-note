@@ -1,6 +1,6 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { ViewMode, MindMapLayout } from '../types';
-import { LogoIcon, EditorIcon, MindMapIcon, ExportIcon, DocumentIcon, UndoIcon, RedoIcon, PreviewIcon, MindMapLayoutIcon, LogicDiagramIcon, OrganizationalChartIcon, TreeLayoutIcon, ChevronDownIcon, ChatbotIcon, MenuIcon, SearchIcon, MicIcon } from './icons';
+import { LogoIcon, EditorIcon, MindMapIcon, ExportIcon, DocumentIcon, UndoIcon, RedoIcon, PreviewIcon, MindMapLayoutIcon, LogicDiagramIcon, OrganizationalChartIcon, TreeLayoutIcon, ChevronDownIcon, ChatbotIcon, MenuIcon, SearchIcon, MicIcon, FullMapIcon } from './icons';
 import type { CloudStatus } from '../hooks/useCloudSync';
 import type { CloudUser } from '../services/cloudSync';
 import AccountButton from './AccountButton';
@@ -36,6 +36,7 @@ interface HeaderProps {
   cloudUser: CloudUser;
   onSignOut: () => void;
   onToggleSidebar: () => void;
+  onFocusRead: () => void;
 }
 
 const Header: React.FC<HeaderProps> = ({
@@ -65,6 +66,7 @@ const Header: React.FC<HeaderProps> = ({
   cloudStatus,
   cloudUser,
   onSignOut,
+  onFocusRead,
   onToggleSidebar,
 }) => {
   const { t } = useTranslation();
@@ -183,6 +185,18 @@ const Header: React.FC<HeaderProps> = ({
             <MindMapIcon className="w-5 h-5" />
           </button>
         </div>
+
+        {!isMindMapView && (
+          <button
+            onClick={onFocusRead}
+            disabled={!activeNoteId}
+            className={`${iconButtonClass} bg-secondary ${activeNoteId ? enabledClass : disabledClass}`}
+            title={`${t('focus.start')} (⌘4)`}
+            aria-label={t('focus.start')}
+          >
+            <FullMapIcon className="w-5 h-5" />
+          </button>
+        )}
 
         {viewMode === ViewMode.MindMap && (
           <div ref={layoutDropdownRef} className="relative">

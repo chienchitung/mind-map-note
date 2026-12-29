@@ -16,9 +16,10 @@ import DOMPurify from 'dompurify';
 import 'katex/dist/katex.min.css';
 import { Markdown } from 'tiptap-markdown';
 import { JoinAdjacentLists } from '../extensions/joinAdjacentLists';
+import { Task, Tasks } from '../extensions/tasks';
 import { ArrowInputRules } from '../extensions/arrowInputRules';
 import { Images } from '../types';
-import { BoldIcon, ItalicIcon, InlineCodeIcon, CodeBlockIcon, QuoteIcon, BulletListIcon, OrderedListIcon, ImageIcon } from './icons';
+import { BoldIcon, ItalicIcon, InlineCodeIcon, CodeBlockIcon, QuoteIcon, BulletListIcon, OrderedListIcon, TaskListIcon, ImageIcon } from './icons';
 import { scrollRangeIntoView } from '../utils/scrollRangeIntoView';
 import { compressImageFile } from '../utils/imageCompression';
 import { renderMathToHtml, useKatexReady } from '../utils/renderMathToHtml';
@@ -528,7 +529,7 @@ const ToolbarButton: React.FC<ToolbarButtonProps> = ({ onClick, active, title, l
     title={title}
     aria-label={title}
     aria-pressed={active}
-    className={`${large ? 'min-w-[40px] h-10 flex items-center justify-center' : 'px-2.5 py-1.5'} flex-shrink-0 rounded-lg text-sm font-medium transition-colors duration-150 ease-apple ${
+    className={`${large ? 'min-w-[38px] h-10 flex items-center justify-center' : 'px-2.5 py-1.5'} flex-shrink-0 rounded-lg text-sm font-medium transition-colors duration-150 ease-apple ${
       active ? 'bg-accent text-white' : 'text-text-secondary hover:bg-secondary hover:text-text-main'
     }`}
   >
@@ -593,6 +594,8 @@ const RichTextEditor = forwardRef<RichTextEditorHandle, RichTextEditorProps>(({ 
   useEffect(() => { onImagePastedRef.current = onImagePasted; }, [onImagePasted]);
 
   const editor = useEditor({
+    // The toolbar shows what the caret is in, so moving it counts too.
+    shouldRerenderOnTransaction: true,
     extensions: [
       StarterKit.configure({
         heading: { levels: [1, 2, 3] },
@@ -613,6 +616,8 @@ const RichTextEditor = forwardRef<RichTextEditorHandle, RichTextEditorProps>(({ 
       ResolvingImage.configure({ allowBase64: true }),
       Placeholder.configure({ placeholder: t('richEditor.placeholder') }),
       Markdown.configure({ html: false, transformPastedText: true, transformCopiedText: true }),
+      Tasks,
+      Task.configure({ a11y: { checkboxLabel: () => t('task.done') } }),
       JoinAdjacentLists,
       ArrowInputRules,
       MathNode,
@@ -758,7 +763,7 @@ const RichTextEditor = forwardRef<RichTextEditorHandle, RichTextEditorProps>(({ 
     let targetPos: number | null = null;
     editor.state.doc.descendants((node, pos) => {
       if (targetPos !== null) return false;
-      if (node.type.name === 'heading' || node.type.name === 'listItem') {
+      if (['heading', 'listItem', 'taskItem'].includes(node.type.name)) {
         if (count === scrollToBlockOrdinal) {
           targetPos = pos;
           return false;
@@ -887,6 +892,9 @@ const RichTextEditor = forwardRef<RichTextEditorHandle, RichTextEditorProps>(({ 
       <ToolbarButton large={compact} title={t('richEditor.orderedList')} active={editor.isActive('orderedList')} onClick={() => editor.chain().focus().toggleOrderedList().run()}>
         <OrderedListIcon className="w-4 h-4" />
       </ToolbarButton>
+      <ToolbarButton large={compact} title={t('richEditor.taskList')} active={editor.isActive('taskList')} onClick={() => editor.chain().focus().toggleTaskList().run()}>
+        <TaskListIcon className="w-4 h-4" />
+      </ToolbarButton>
     </>
   );
   const image = (
@@ -928,7 +936,7 @@ const RichTextEditor = forwardRef<RichTextEditorHandle, RichTextEditorProps>(({ 
               type="button"
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => setIsStylesOpen(open => !open)}
-              className={`min-w-[40px] h-10 flex-shrink-0 rounded-lg text-[15px] font-medium ${isStylesOpen ? 'bg-accent/15 text-accent' : 'text-text-secondary'}`}
+              className={`min-w-[38px] h-10 flex-shrink-0 rounded-lg text-[15px] font-medium ${isStylesOpen ? 'bg-accent/15 text-accent' : 'text-text-secondary'}`}
               aria-label={t('editor.textStyles')}
               aria-expanded={isStylesOpen}
             >

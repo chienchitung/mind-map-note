@@ -176,6 +176,9 @@ const zh = {
   'help.switchToEditor': '切換到編輯器視圖',
   'help.switchToPreview': "並排預覽（Markdown 編輯時）",
   'help.switchToMindMap': '切換到心智圖視圖',
+  'focus.start': '沉浸閱讀',
+  'focus.exit': '離開',
+  'focus.exitEsc': '離開沉浸閱讀（Esc）',
   'help.searchNotes': '搜尋筆記',
   'help.findReplace': '在目前筆記中尋找與取代（Windows：Ctrl+H）',
   'help.undo': '復原',
@@ -679,6 +682,8 @@ const zh = {
   'code.noLanguage': '找不到這個語言',
   'richEditor.bulletList': '項目清單',
   'richEditor.orderedList': '編號清單',
+  'richEditor.taskList': '待辦清單',
+  'task.done': '標示為完成',
   'richEditor.insertImage': '插入圖片',
 
   // --- AI chat panel ---
@@ -727,6 +732,7 @@ const zh = {
   'mindMap.selectNodeImage': '選擇節點圖片',
   'mindMap.addNodeImage': '新增圖片',
   'mindMap.removeNodeImage': '移除圖片',
+  'mindMap.tasksDone': '待辦完成 {{done}}／{{total}}',
   'mindMap.showSlides': '看投影片（{{count}} 張）',
   'mindMap.slidesOf': '「{{title}}」的投影片',
   'mindMap.previousSlide': '上一張',
@@ -1018,6 +1024,9 @@ const en: Record<TranslationKey, string> = {
   'help.switchToEditor': 'Switch to editor view',
   'help.switchToPreview': "Side-by-side preview (when editing Markdown)",
   'help.switchToMindMap': 'Switch to mind map view',
+  'focus.start': 'Focus reading',
+  'focus.exit': 'Exit',
+  'focus.exitEsc': 'Exit focus reading (Esc)',
   'help.searchNotes': 'Search notes',
   'help.findReplace': 'Find and replace in this note (Windows: Ctrl+H)',
   'help.undo': 'Undo',
@@ -1520,6 +1529,8 @@ const en: Record<TranslationKey, string> = {
   'code.noLanguage': 'No matching language',
   'richEditor.bulletList': 'Bullet list',
   'richEditor.orderedList': 'Numbered list',
+  'richEditor.taskList': 'To-do list',
+  'task.done': 'Done',
   'richEditor.insertImage': 'Insert image',
 
   // --- AI chat panel ---
@@ -1568,6 +1579,7 @@ const en: Record<TranslationKey, string> = {
   'mindMap.selectNodeImage': 'Select node image',
   'mindMap.addNodeImage': 'Add image',
   'mindMap.removeNodeImage': 'Remove image',
+  'mindMap.tasksDone': '{{done}} of {{total}} to-dos done',
   'mindMap.showSlides': 'Show slides ({{count}})',
   'mindMap.slidesOf': 'Slides of “{{title}}”',
   'mindMap.previousSlide': 'Previous slide',

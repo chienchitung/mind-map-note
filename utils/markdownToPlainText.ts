@@ -5,7 +5,7 @@
 export const markdownToPlainText = (markdown: string): string => markdown
     .replace(/!\[[^\]]*\]\([^)]*\)/g, '')
     .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
-    .replace(/^\s{0,3}(#{1,6}|>|[-*+]|\d+\.)\s+/gm, '')
+    .replace(/^\s{0,3}(#{1,6}|>|[-*+]|\d+\.)\s+(?:\\?\[[ xX]\\?\]\s+)?/gm, '')
     .replace(/(\*\*|__|~~|`)/g, '')
     .replace(/(^|[^\\\w])[*_]([^*_\n]+)[*_](?=$|[^\w])/g, '$1$2')
     .replace(/\\([\\`*_{}[\]()#+\-.!|~<>$])/g, '$1')

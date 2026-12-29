@@ -28,7 +28,7 @@ export const JoinAdjacentLists = Extension.create({
             let fixed = false;
             tr.doc.descendants((node, pos) => {
               if (fixed) return false;
-              if (node.type.name !== 'orderedList' && node.type.name !== 'bulletList') return true;
+              if (!['orderedList', 'bulletList', 'taskList'].includes(node.type.name)) return true;
 
               const afterListPos = pos + node.nodeSize;
               const nextSibling = tr.doc.resolve(afterListPos).nodeAfter;

@@ -190,8 +190,8 @@ html:has(.home) { scroll-behavior: smooth; }
 }
 /* Where the recording picture leaves room for the wave. */
 .home-wave { position: absolute; left: 41.07%; top: 47.14%; width: 17.86%; }
-.home-demo-phone .home-wave { left: 26.74%; top: 47.85%; width: 46.51%; }
-:lang(en) .home-demo-phone .home-wave { top: 48.71%; }
+.home-demo-phone .home-wave { left: 26.74%; top: 46.78%; width: 46.51%; }
+:lang(en) .home-demo-phone .home-wave { top: 47.64%; }
 .home-wave g { animation: home-wave infinite; }
 @keyframes home-wave { to { transform: translateX(var(--speech-width)); } }
 @media (prefers-reduced-motion: reduce) {
@@ -1075,10 +1075,10 @@ html:has(.home) { scroll-behavior: smooth; }
     height: var(--app-height, 100dvh);
   }
   .mobile-header { height: var(--mobile-header-height); }
-  /* Note / transcript switch: right under the header, sliding away with it. */
-  .has-recording-bar { --note-top: calc(var(--mobile-header-height) + 2.75rem + 1rem); }
+  /* Note / mind map switch: right under the header, sliding away with it. */
+  .has-recording-bar { --note-top: calc(var(--mobile-header-height) + 3rem + 1rem); }
   .has-recording-bar :is(.rich-editor-content, .editor-textarea, .note-scroll) {
-    scroll-padding-top: calc(var(--mobile-header-height) + 3.25rem);
+    scroll-padding-top: calc(var(--mobile-header-height) + 3.5rem);
   }
   .recording-bar {
     position: absolute;
@@ -1096,7 +1096,8 @@ html:has(.home) { scroll-behavior: smooth; }
     bottom: auto;
   }
   .mobile-menu { max-height: calc(var(--app-height, 100dvh) - var(--mobile-header-height) - 1.5rem); }
-  .mindmap-pane { padding-top: calc(var(--mobile-header-height) + 0.5rem); }
+  .mindmap-pane { padding: var(--mobile-header-height) 0 0; }
+  .has-recording-bar .mindmap-pane { padding-top: calc(var(--mobile-header-height) + 3rem); }
   .rich-editor-content,
   .editor-textarea,
   .note-scroll {
@@ -1105,6 +1106,23 @@ html:has(.home) { scroll-behavior: smooth; }
 
   /* Actions for a row in the file list, sliding up from the bottom. */
   .node-sheet { padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 0.75rem); animation: node-sheet-in 0.25s var(--ease-apple); }
+  /* A window that comes up from the bottom, above the keyboard. */
+  .modal-overlay.is-sheet {
+    align-items: flex-end;
+    top: var(--app-top, 0px);
+    bottom: auto;
+    height: var(--app-height, 100dvh);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+  .modal-overlay.is-sheet .modal-content {
+    width: 100%;
+    max-height: calc(100% - 1rem);
+    border: 0;
+    border-radius: 20px 20px 0 0;
+    animation: node-sheet-in 0.25s var(--ease-apple);
+  }
+  .modal-overlay.is-sheet .modal-content-scroll { padding: 1.5rem 1.25rem calc(env(safe-area-inset-bottom, 0px) + 1rem); }
   .node-sheet-backdrop { animation: apple-fade-in 0.2s var(--ease-apple); }
 
   /* Headings sized for a narrow column. */
@@ -1136,3 +1154,6 @@ html:has(.home) { scroll-behavior: smooth; }
   /* Below 16px, iOS zooms the page in when a field is focused. */
   input, textarea, select { font-size: 16px !important; }
 }
+
+/* No gap under the last line of a message. */
+.chat-bubble .markdown-preview > :last-child { margin-bottom: 0; }

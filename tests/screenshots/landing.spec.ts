@@ -77,14 +77,14 @@ for (const language of ['zh', 'en'] as const) {
           sessionStorage.setItem('mind-map-tab-note-id', JSON.stringify('note1'));
         }, [JSON.stringify(backup(sample)), language]);
         await page.reload();
-        await expect(page.locator('.rich-editor-content h1')).toHaveText(sample.name, { timeout: 20_000 });
+        await expect(page.locator('.rich-editor-content h1, [data-note-reader] h1')).toHaveText(sample.name, { timeout: 20_000 });
       };
 
       const ask = async (page: Page, name: string) => {
         await save(page, `${name}-1-${language}-${theme}`);
         let answer = () => {};
         answered = new Promise(resolve => { answer = resolve; });
-        const box = page.locator(`textarea[placeholder="${t('aiPanel.inputPlaceholder')}"]`);
+        const box = page.locator(`textarea[aria-label="${t('aiPanel.inputLabel')}"]`);
         await box.fill(sample.question);
         await box.press('Enter');
         await save(page, `${name}-2-${language}-${theme}`);
@@ -143,16 +143,15 @@ for (const language of ['zh', 'en'] as const) {
           await save(page, `phone-${language}-${theme}`);
           await page.locator(`header button[aria-label="${t('voiceNote.quickRecord')}"]`).tap();
           await record(page, 'phone-record');
-          await expect(page.locator('.rich-editor-content h1')).toBeVisible();
+          await expect(page.locator('[data-note-reader] h1')).toBeVisible();
           const more = async (key: TranslationKey) => {
             await page.locator(`header button[aria-label="${t('header.moreOptions')}"]`).tap();
             await page.locator('header [role=menu] button', { hasText: t(key) }).first().tap();
           };
-          await more('header.viewMindMap');
-          // Fits a tall screen best.
-          await more('header.layoutLogic');
+          const tab = (key: TranslationKey) => page.locator(`[role=tab]:text-is("${t(key)}")`).tap();
+          await tab('header.viewMindMap');
           await save(page, `phone-map-${language}-${theme}`);
-          await more('header.viewEdit');
+          await tab('noteRecording.note');
           await more('header.aiPartner');
           await ask(page, 'phone-ai');
           await playRecording(page, 'phone-voice');

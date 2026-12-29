@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect, useLayoutEffect } from 'react';
-import { ChevronDoubleRightIcon, ChatbotIcon, RestartIcon, CopyIcon, CheckIcon, InsertIcon } from './icons';
+import { ChevronDoubleRightIcon, XIcon, ChatbotIcon, RestartIcon, CopyIcon, CheckIcon, InsertIcon } from './icons';
 import MarkdownPreview from './MarkdownPreview';
 import { Images } from '../types';
 import { useTranslation } from '../contexts/LanguageContext';
@@ -10,10 +10,14 @@ export interface ChatMessage {
   text: string;
   // Greetings and error notices aren't content worth copying or inserting.
   noActions?: boolean;
+  // Questions offered as buttons, until one is asked.
+  suggestions?: string[];
 }
 
 interface AIPanelProps {
   onToggleCollapse: () => void;
+  /** Phones: covers the note, so there is no note beside it to go back to. */
+  isFullScreen?: boolean;
   onNewConversation: () => void;
   messages: ChatMessage[];
   onSendMessage: (message: string) => void;
@@ -66,7 +70,7 @@ const ReplyActions: React.FC<{ text: string; onInsert: (text: string) => void }>
 };
 
 
-const AIPanel: React.FC<AIPanelProps> = ({ onToggleCollapse, onNewConversation, messages, onSendMessage, onStopGenerating, isLoading, isStreaming, onInsertReply, images, folderName, isAskingFolder, onAskFolder, onAskNote, sourceName, onOpenSource }) => {
+const AIPanel: React.FC<AIPanelProps> = ({ onToggleCollapse, isFullScreen = false, onNewConversation, messages, onSendMessage, onStopGenerating, isLoading, isStreaming, onInsertReply, images, folderName, isAskingFolder, onAskFolder, onAskNote, sourceName, onOpenSource }) => {
   const { t } = useTranslation();
   const [input, setInput] = useState('');
   const messagesEndRef = useRef<HTMLDivElement>(null);
@@ -166,6 +170,8 @@ const AIPanel: React.FC<AIPanelProps> = ({ onToggleCollapse, onNewConversation, 
     </button>
   );
 
+  const iconButton = isFullScreen ? 'w-11 h-11 flex items-center justify-center' : 'p-1.5';
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (input.trim() && !isLoading) {
@@ -177,7 +183,7 @@ const AIPanel: React.FC<AIPanelProps> = ({ onToggleCollapse, onNewConversation, 
   return (
     <div className="h-full bg-secondary flex flex-col">
       <div
-        className="flex items-center justify-between p-4 border-b border-border-color/70 flex-shrink-0"
+        className={`flex items-center justify-between ${isFullScreen ? 'pl-4 pr-2 py-1' : 'p-4'} border-b border-border-color/70 flex-shrink-0`}
       >
         <div className="flex items-center gap-2.5">
             <ChatbotIcon className="w-5 h-5 text-accent" />
@@ -187,14 +193,14 @@ const AIPanel: React.FC<AIPanelProps> = ({ onToggleCollapse, onNewConversation, 
           <button
             onClick={onNewConversation}
             disabled={isLoading || messages.length === 0}
-            className="p-1.5 rounded-full text-text-secondary hover:bg-border-color/50 transition-all duration-150 ease-apple active:scale-90 disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-transparent"
+            className={`${iconButton} rounded-full text-text-secondary hover:bg-border-color/50 transition-all duration-150 ease-apple active:scale-90 disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-transparent`}
             title={t('aiPanel.newConversation')}
             aria-label={t('aiPanel.newConversation')}
           >
             <RestartIcon className="w-4 h-4" />
           </button>
-          <button onClick={onToggleCollapse} className="p-1.5 rounded-full text-text-secondary hover:bg-border-color/50 transition-all duration-150 ease-apple active:scale-90" title={t('aiPanel.collapse')} aria-label={t('aiPanel.collapseLabel')}>
-            <ChevronDoubleRightIcon className="w-4 h-4" />
+          <button onClick={onToggleCollapse} className={`${iconButton} rounded-full text-text-secondary hover:bg-border-color/50 transition-all duration-150 ease-apple active:scale-90`} title={t(isFullScreen ? 'common.close' : 'aiPanel.collapse')} aria-label={t(isFullScreen ? 'common.close' : 'aiPanel.collapseLabel')}>
+            {isFullScreen ? <XIcon className="w-5 h-5" /> : <ChevronDoubleRightIcon className="w-4 h-4" />}
           </button>
         </div>
       </div>
@@ -221,6 +227,20 @@ const AIPanel: React.FC<AIPanelProps> = ({ onToggleCollapse, onNewConversation, 
                   <MarkdownPreview markdown={msg.role === 'model' ? linkCitations(msg.text, sourceName) : msg.text} images={images} />
                 </div>
               </div>
+              {msg.suggestions && index === messages.length - 1 && !isLoading && (
+                <div className="mt-2.5 ml-[2.375rem] flex flex-col items-start gap-2">
+                  {msg.suggestions.map(question => (
+                    <button
+                      key={question}
+                      type="button"
+                      onClick={() => onSendMessage(question)}
+                      className={`${isFullScreen ? 'min-h-[44px]' : 'min-h-[36px]'} px-4 py-1.5 rounded-full border border-accent/40 bg-elevated text-sm text-left text-accent hover:bg-accent/10 active:bg-accent/10 transition-colors duration-150 ease-apple`}
+                    >
+                      {question}
+                    </button>
+                  ))}
+                </div>
+              )}
               {msg.role === 'model' && !msg.noActions && !isStreamingThis && (
                 <ReplyActions text={spellOutCitations(msg.text, sourceName)} onInsert={onInsertReply} />
               )}
@@ -262,7 +282,7 @@ const AIPanel: React.FC<AIPanelProps> = ({ onToggleCollapse, onNewConversation, 
                     handleSubmit(e);
                 }
             }}
-            placeholder={t('aiPanel.inputPlaceholder')}
+            placeholder={t(!isFullScreen ? 'aiPanel.inputPlaceholder' : isAskingFolder ? 'aiPanel.inputPlaceholderPhoneFolder' : 'aiPanel.inputPlaceholderPhone')}
             aria-label={t('aiPanel.inputLabel')}
             className="w-full pl-4 pr-14 py-3.5 bg-transparent focus:outline-none text-[14.5px] leading-relaxed text-text-main placeholder:text-text-secondary/70 resize-none"
             rows={1}

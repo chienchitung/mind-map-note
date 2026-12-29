@@ -77,6 +77,24 @@ test('on a phone the panel makes way for the note', async ({ page }) => {
   await page.keyboard.press('Enter');
   await page.locator('button:has-text("插入筆記")').last().click();
   await expect(page.locator('textarea[aria-label="向 AI 學習夥伴提問"]')).not.toBeInViewport();
-  await expect(page.locator('.ProseMirror').getByText('補充甲')).toBeInViewport();
+  await expect(page.locator('[data-note-reader]').getByText('補充甲')).toBeInViewport();
   await expect(message(page).getByRole('button', { name: '復原' })).toBeVisible();
+});
+
+test('on a phone the AI panel covers the whole screen, and closes back to the note', async ({ page }) => {
+  await setup(page);
+  await page.setViewportSize({ width: 390, height: 800 });
+  await page.locator('header button[aria-label="更多選項"]').click();
+  await page.locator('header [role=menu] button', { hasText: 'AI' }).first().click();
+  const panel = page.locator('aside', { has: page.locator('textarea[aria-label="向 AI 學習夥伴提問"]') });
+  const box = () => panel.boundingBox();
+  await expect(panel).toBeVisible();
+  expect(await box()).toEqual({ x: 0, y: 0, width: 390, height: 800 });
+  await expect(panel.locator('textarea')).toBeInViewport({ ratio: 1 });
+  // A wide phone or small tablet held upright.
+  await page.setViewportSize({ width: 700, height: 900 });
+  await expect.poll(box).toEqual({ x: 0, y: 0, width: 700, height: 900 });
+  await panel.getByRole('button', { name: '關閉', exact: true }).click();
+  await expect(panel).toHaveCount(0);
+  await expect(page.locator('[data-note-reader]')).toBeVisible();
 });

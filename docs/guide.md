@@ -5,10 +5,10 @@ English | [繁體中文](guide.zh-TW.md)
 ## Features
 
 - **Voice notes** — Record with your microphone, or import audio or video files (up to 500 MB each). The backend (`backend/`) processes the audio and Groq transcribes it, then Gemini writes it up as a structured note. If you already have a transcript (txt, md, srt, vtt, or pasted text), you can make a note from it with only a Gemini key. You apply for the keys yourself, and both have a free allowance. Several files at once are queued, one note per file. If a usage limit is reached, it waits and carries on without redoing finished parts. A note made from a recording can switch between note and transcript and play the audio; the transcript highlights the line being played and scrolls along. On a phone, the microphone in the top bar starts recording with one tap, and file import is in the "⋯" menu. The panel can be minimised: the note is created in the background and you are told when it is ready. The original recording and transcript are kept in your browser (IndexedDB) so you can check them later. The "Recordings" tab shows how much space they use and lets you clear them at any time; deleting one on one device deletes it on your others too.
-- **Markdown is the mind map** — Write with headings (`#`) and lists (`-`) and the mind map updates as you type, in three layouts: mind map, logic chart and org chart.
+- **Markdown is the mind map** — Write with headings (`#`) and lists (`-`) and the mind map updates as you type, in four layouts: mind map, logic chart, org chart and tree. Phones start with the tree, which reads from the top down; phones and computers each remember your choice.
 - **Edit from either side** — Change the text in the editor, or double-click a node on the map to rename it. Both stay in sync.
 - **Files and outline** — One sidebar with tabs: browse all your notes, or browse the current note by its headings and jump to any line. Works in every view.
-- **Made for phones too** — The top bar is a single row that hides as you scroll down. Formatting buttons appear above the keyboard while you type, and everything else is in the "⋯" menu.
+- **Made for phones too** — The top bar is a single row that hides as you scroll down. Switch between the note and its mind map right below it. Notes open for reading, so a stray tap can't change them; press Edit to write and Done when you're finished. The back button closes whatever is open first.
 - **Search everything** — Search across all notes, grouped by date with matching excerpts, and jump straight there (`⌘K`).
 - **Images** — Paste or drag images into notes and mind map nodes.
 - **Export** — Export a note as `.md` or PDF, or a whole folder at once. Mind maps export as high-resolution `.jpg`.
@@ -23,7 +23,7 @@ English | [繁體中文](guide.zh-TW.md)
 
 | Action | Shortcut |
 | --- | --- |
-| Switch between edit, preview and mind map | `⌘1` / `⌘2` / `⌘3` |
+| Switch between edit, side-by-side preview (Markdown editing only) and mind map | `⌘1` / `⌘2` / `⌘3` |
 | Search notes | `⌘K` |
 | Find and replace in the current note | `⌘⌥F` (Windows: `Ctrl+H`) |
 | Undo / redo | `⌘Z` / `⌘⇧Z` |

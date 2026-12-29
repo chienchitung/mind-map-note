@@ -9,6 +9,9 @@ import { useFileSystem } from './hooks/useFileSystem';
 import useLocalStorage from './hooks/useLocalStorage';
 import { useTheme, type ThemeChoice } from './hooks/useTheme';
 import { useIsMobile } from './hooks/useMediaQuery';
+import { useBackToClose } from './hooks/useBackToClose';
+import { EDITING_SCROLLER, READING_SCROLLER, goToNotePlace, notePlace } from './utils/notePlace';
+import KeyGuide, { type KeyPurpose } from './components/KeyGuide';
 import { useVoiceNotePipeline, VoiceRecordingData } from './hooks/useVoiceNotePipeline';
 import { useVoiceRecordingsStorage } from './hooks/useVoiceRecordingsStorage';
 import Header from './components/Header';
@@ -68,6 +71,7 @@ const AIPanel = lazy(() => import('./components/AIPanel'));
 // highlighting, several hundred KB together, so it loads just after the app
 // starts instead of holding up its first paint.
 const MarkdownPreview = lazy(() => import('./components/MarkdownPreview'));
+const NoteReader = lazy(() => import('./components/NoteReader'));
 // The mind map view (and d3) loads the first time it's opened.
 const MindMap = lazy(() => import('./components/MindMap'));
 
@@ -281,8 +285,19 @@ const App: React.FC<{ signedInUser: CloudUser; busyRef: React.RefObject<boolean>
   // Persisted so a refresh reopens on whichever view/layout was last used
   // instead of always resetting to the editor and the default mind-map
   // layout — same reasoning as Editor.tsx's own rich/plain mode toggle.
-  const [viewMode, setViewMode] = useLocalStorage<ViewMode>('mind-map-view-mode', ViewMode.Editor);
-  const [mindMapLayout, setMindMapLayout] = useLocalStorage<MindMapLayout>('mind-map-layout', MindMapLayout.MindMap);
+  const isMobile = useIsMobile();
+  const [chosenViewMode, setViewMode] = useLocalStorage<ViewMode>('mind-map-view-mode', ViewMode.Editor);
+  const [editorMode, setEditorMode] = useLocalStorage<EditMode>('mind-map-editor-mode', 'rich');
+  // The preview stands beside the Markdown source; the standard editor
+  // already shows the note as it will look, and a phone has no room.
+  const hasPreview = !isMobile && editorMode === 'plain';
+  const viewMode = chosenViewMode === ViewMode.Preview && !hasPreview ? ViewMode.Editor : chosenViewMode;
+  // A phone and a computer each keep their own layout: the tree is the one
+  // that fits a narrow screen at a readable size.
+  const [desktopLayout, setDesktopLayout] = useLocalStorage<MindMapLayout>('mind-map-layout', MindMapLayout.MindMap);
+  const [phoneLayout, setPhoneLayout] = useLocalStorage<MindMapLayout>('mind-map-layout-phone', MindMapLayout.Tree);
+  const mindMapLayout = isMobile ? phoneLayout : desktopLayout;
+  const setMindMapLayout = isMobile ? setPhoneLayout : setDesktopLayout;
   const { theme, themeChoice, setThemeChoice } = useTheme();
   const chooseTheme = (choice: ThemeChoice) => { markThemeChanged(); setThemeChoice(choice); };
   // Non-null while a folder-wide PDF export is in flight — see
@@ -315,6 +330,10 @@ const App: React.FC<{ signedInUser: CloudUser; busyRef: React.RefObject<boolean>
   const [isHelpModalOpen, setIsHelpModalOpen] = useState(false);
   const [isVersionHistoryOpen, setIsVersionHistoryOpen] = useState(false);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
+  // A key turned out to be missing: which, and what to go on with once
+  // it's there (by way of latestActionsRef, whose functions know the key).
+  const [keyGuide, setKeyGuide] = useState<{ purpose: KeyPurpose; next: () => void } | null>(null);
+  const [afterKeys, setAfterKeys] = useState<{ next: () => void } | null>(null);
   const [apiKey, setApiKey] = useLocalStorage<string>('gemini-api-key', '');
   const [groqApiKey, setGroqApiKey] = useLocalStorage<string>('groq-api-key', '');
   const [transcriptionLanguage, setTranscriptionLanguage] = useLocalStorage<TranscriptionLanguage>(TRANSCRIPTION_LANGUAGE_STORAGE_KEY, 'auto');
@@ -344,14 +363,55 @@ const App: React.FC<{ signedInUser: CloudUser; busyRef: React.RefObject<boolean>
   // state is remembered on desktop (where it sits inline next to the
   // content); on mobile it's a full-screen drawer that always starts closed
   // so it doesn't eat the whole screen on load.
-  const isMobile = useIsMobile();
   useVisualViewportHeight(isMobile);
   const editorRef = useRef<EditorHandle>(null);
-  const [editorMode, setEditorMode] = useLocalStorage<EditMode>('mind-map-editor-mode', 'rich');
 
   // Phones: the header slides away while reading down the note and returns
   // on scrolling up, at the top, or while typing.
   const [isEditingNote, setIsEditingNote] = useState(false);
+  // Phones: a note opens for reading, so a stray tap can't change it. The
+  // one being edited, until Done is pressed or another note is opened.
+  const [editingNoteId, setEditingNoteId] = useState<string | null>(null);
+  const isPhoneEditing = isMobile && editingNoteId !== null && editingNoteId === activeNoteId;
+  const isPhoneReading = isMobile && !isPhoneEditing;
+  useEffect(() => { setEditingNoteId(id => (id === activeNoteId ? id : null)); }, [activeNoteId]);
+  // A blank note just made on a phone, which takes its name from its title.
+  const [newNoteId, setNewNoteId] = useState<string | null>(null);
+  const startPhoneEditing = () => {
+    const place = viewMode === ViewMode.MindMap ? null : notePlace(READING_SCROLLER);
+    setIsTranscriptOpen(false);
+    setScrollToLine(null);
+    setEditingNoteId(activeNoteId);
+    if (place) goToNotePlace(EDITING_SCROLLER, place);
+  };
+  const stopPhoneEditing = () => {
+    const place = viewMode === ViewMode.MindMap ? null : notePlace(EDITING_SCROLLER);
+    (document.activeElement as HTMLElement | null)?.blur();
+    setEditingNoteId(null);
+    if (place) goToNotePlace(READING_SCROLLER, place);
+  };
+  // Also when leaving the new note without pressing Done.
+  const isWritingNewNote = isPhoneEditing && newNoteId === activeNoteId;
+  useEffect(() => {
+    if (!newNoteId || isWritingNewNote || newNoteId === editingNoteId) return;
+    setNewNoteId(null);
+    const title = (newNoteId === activeNoteId ? markdownRef.current : getCloudSnapshot().notes[newNoteId])?.match(/^#{1,6}\s+(.+)$/m)?.[1];
+    const name = title && markdownToPlainText(title).trim();
+    if (name && tree[newNoteId]?.name === t('app.untitledNoteName')) renameNode(newNoteId, name);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [newNoteId, isWritingNewNote, editingNoteId]);
+  // Phones start out reading: the editor is fetched before it's asked for.
+  useEffect(() => {
+    if (!isMobile) return;
+    const timer = setTimeout(() => { void import('./components/RichTextEditor'); }, 3000);
+    return () => clearTimeout(timer);
+  }, [isMobile]);
+  const findOnOpenRef = useRef(false);
+  useEffect(() => {
+    if (!isPhoneEditing || !findOnOpenRef.current) return;
+    findOnOpenRef.current = false;
+    editorRef.current?.openFind();
+  }, [isPhoneEditing]);
   const [isHeaderHidden, setIsHeaderHidden] = useState(false);
   // For a note made from a recording (see NoteRecording).
   const [isTranscriptOpen, setIsTranscriptOpen] = useState(false);
@@ -361,7 +421,7 @@ const App: React.FC<{ signedInUser: CloudUser; busyRef: React.RefObject<boolean>
   useEffect(() => {
     setIsHeaderHidden(false);
     lastScrollRef.current = { target: null, top: 0 };
-  }, [isEditingNote, activeNoteId, viewMode, editorMode, isTranscriptOpen]);
+  }, [isEditingNote, isPhoneEditing, activeNoteId, viewMode, editorMode, isTranscriptOpen]);
   const handleNoteScroll = (event: React.UIEvent<HTMLElement>) => {
     const target = event.target as HTMLElement;
     // Only the note itself, not e.g. a code block scrolled sideways in it.
@@ -524,7 +584,7 @@ const App: React.FC<{ signedInUser: CloudUser; busyRef: React.RefObject<boolean>
       if (e.metaKey || e.ctrlKey) {
           switch (e.key.toLowerCase()) {
               case '1': e.preventDefault(); setViewMode(ViewMode.Editor); break;
-              case '2': e.preventDefault(); setViewMode(ViewMode.Preview); break;
+              case '2': e.preventDefault(); if (hasPreview) setViewMode(ViewMode.Preview); break;
               case '3': e.preventDefault(); setViewMode(ViewMode.MindMap); break;
               case 'f': case 'k': e.preventDefault(); setIsSearchOpen(true); break;
               // The formatted editor undoes its own typing and marks the
@@ -542,6 +602,7 @@ const App: React.FC<{ signedInUser: CloudUser; busyRef: React.RefObject<boolean>
         if (isHelpModalOpen) setIsHelpModalOpen(false);
         if (isAIPanelOpen) setIsAIPanelOpen(false);
         if (isSettingsOpen) setIsSettingsOpen(false);
+        setKeyGuide(null);
         if (isVoiceNoteModalOpen) setIsVoiceNoteModalOpen(false);
         if (isMobile && isMobileSidebarOpen) setIsMobileSidebarOpen(false);
       }
@@ -549,7 +610,7 @@ const App: React.FC<{ signedInUser: CloudUser; busyRef: React.RefObject<boolean>
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [canUndo, canRedo, undo, redo, isHelpModalOpen, isAIPanelOpen, isSettingsOpen, isVoiceNoteModalOpen, isMobile, isMobileSidebarOpen]);
+  }, [canUndo, canRedo, undo, redo, isHelpModalOpen, isAIPanelOpen, isSettingsOpen, isVoiceNoteModalOpen, isMobile, isMobileSidebarOpen, hasPreview]);
 
   useEffect(() => {
     if (viewMode === ViewMode.MindMap && mindMapData) {
@@ -1023,8 +1084,7 @@ const App: React.FC<{ signedInUser: CloudUser; busyRef: React.RefObject<boolean>
       return;
     }
     if (!apiKey) {
-      setIsSettingsOpen(true);
-      setActionMessage({ text: t('app.aiMissingKey'), variant: 'warning' });
+      askForKeys('import', () => { void latestActionsRef.current?.handleRegenerateVoiceNote(noteId); });
       return;
     }
     const recording = await voiceRecordingsStorage.getRecording(noteId).catch(() => undefined);
@@ -1037,30 +1097,44 @@ const App: React.FC<{ signedInUser: CloudUser; busyRef: React.RefObject<boolean>
   };
 
   // Rather than opening the recorder and only then finding a key missing,
-  // sends the user straight to Settings. Every voice note needs Gemini; Groq
+  // asks for it at once and then carries on. Every voice note needs Gemini; Groq
   // only when there is a recording to transcribe. Something already running
   // just comes back into view.
-  const askForKey = (message: string) => {
+  const askForKeys = (purpose: KeyPurpose, next: () => void) => {
     setIsVoiceNoteModalOpen(false);
-    setIsSettingsOpen(true);
-    setActionMessage({ text: message, variant: 'warning' });
+    setKeyGuide({ purpose, next });
   };
+  const saveKeys = ({ gemini, groq }: { gemini?: string; groq?: string }) => {
+    if (gemini || groq) markSettingsChanged();
+    if (gemini) setApiKey(gemini);
+    if (groq) setGroqApiKey(groq);
+  };
+  const handleKeysGiven = (keys: { gemini?: string; groq?: string }) => {
+    saveKeys(keys);
+    if (keyGuide) setAfterKeys({ next: keyGuide.next });
+    setKeyGuide(null);
+  };
+  useEffect(() => {
+    if (!afterKeys) return;
+    setAfterKeys(null);
+    afterKeys.next();
+  }, [afterKeys]);
   const isVoiceNoteBusy = voiceStage !== 'idle' || importQueue.isRunning;
   const handleOpenVoiceNote = () => {
-    if (!isVoiceNoteBusy && !apiKey) askForKey(t('app.voiceNoteMissingKeys'));
+    if (!isVoiceNoteBusy && !apiKey) askForKeys('record', () => latestActionsRef.current?.handleQuickRecord());
     else setIsVoiceNoteModalOpen(true);
   };
   const handleOpenImport = () => {
     if (!isVoiceNoteBusy) voiceNotePipeline.actions.setInputMode('upload');
-    handleOpenVoiceNote();
+    if (!isVoiceNoteBusy && !apiKey) askForKeys('import', () => setIsVoiceNoteModalOpen(true));
+    else setIsVoiceNoteModalOpen(true);
   };
 
   const unfinishedRecordings = useUnfinishedRecordings();
-  const unfinishedRecording = isVoiceNoteBusy || isVoiceNoteModalOpen || isSettingsOpen || cloudSync.conflict ? undefined : unfinishedRecordings.next;
+  const unfinishedRecording = isVoiceNoteBusy || isVoiceNoteModalOpen || isSettingsOpen || keyGuide || afterKeys || cloudSync.conflict ? undefined : unfinishedRecordings.next;
   const handleResumeRecording = async () => {
     if (!unfinishedRecording) return;
-    if (!apiKey) return askForKey(t('app.voiceNoteMissingKeys'));
-    if (!groqApiKey) return askForKey(t('import.missingGroqKey'));
+    if (!apiKey || !groqApiKey) return askForKeys('files', () => { void latestActionsRef.current?.handleResumeRecording(); });
     await voiceNotePipeline.actions.resumeDraft(unfinishedRecording);
     setIsVoiceNoteModalOpen(true);
   };
@@ -1071,8 +1145,7 @@ const App: React.FC<{ signedInUser: CloudUser; busyRef: React.RefObject<boolean>
   const showsWhenRecordingRef = useRef(false);
   const handleQuickRecord = () => {
     if (isVoiceNoteBusy) setIsVoiceNoteModalOpen(true);
-    else if (!apiKey) askForKey(t('app.voiceNoteMissingKeys'));
-    else if (!groqApiKey) askForKey(t('import.missingGroqKey'));
+    else if (!apiKey || !groqApiKey) askForKeys('record', () => latestActionsRef.current?.handleQuickRecord());
     else if (!isQuickRecordingRef.current) {
       isQuickRecordingRef.current = true;
       showsWhenRecordingRef.current = true;
@@ -1088,7 +1161,7 @@ const App: React.FC<{ signedInUser: CloudUser; busyRef: React.RefObject<boolean>
     voiceNotePipeline.actions.regenerateFromTranscript(transcript, timestampedTranscript);
   const handleImportFiles = (files: File[]) => {
     if (!groqApiKey && files.some(file => !isTranscriptFile(file))) {
-      askForKey(t('import.missingGroqKey'));
+      askForKeys('files', () => { setIsVoiceNoteModalOpen(true); latestActionsRef.current?.handleImportFiles(files); });
     } else if (files.length > 1) {
       importQueue.add(files);
     } else if (isTranscriptFile(files[0])) {
@@ -1105,8 +1178,16 @@ const App: React.FC<{ signedInUser: CloudUser; busyRef: React.RefObject<boolean>
   const handleCreateNode = useCallback((type: 'file' | 'folder', parentId: string | null) => {
     const id = createNode(type, parentId);
     if (type === 'file') setActiveNoteId(id);
+    // On a phone, straight to writing it.
+    if (type === 'file' && isMobile) {
+      setIsMobileSidebarOpen(false);
+      setViewMode(ViewMode.Editor);
+      setNewNoteId(id);
+      setEditingNoteId(id);
+    }
     return id;
-  }, [createNode, setActiveNoteId]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [createNode, setActiveNoteId, isMobile]);
 
   const handleSelectNote = useCallback((noteId: string) => {
     setActiveNoteId(noteId);
@@ -1148,12 +1229,15 @@ const App: React.FC<{ signedInUser: CloudUser; busyRef: React.RefObject<boolean>
         ? t('aiPanel.folderGreeting', { name: folder.name, count: folder.notes.included })
           + (folder.notes.leftOut.length ? `\n\n${t('aiPanel.folderLeftOut', { count: folder.notes.leftOut.length })}` : '')
         : t('aiPanel.greeting', { noteName: activeNoteName });
-      setChatMessages([{ role: 'model', text: greeting, noActions: true }]);
+      const suggestions = folder
+        ? [t('aiPanel.suggestFolderSummary'), t('aiPanel.suggestFolderThemes'), t('aiPanel.suggestFolderQuiz')]
+        : [t('aiPanel.suggestSummary'), t('aiPanel.suggestQuiz'), t('aiPanel.suggestSimpler')];
+      setChatMessages([{ role: 'model', text: greeting, noActions: true, suggestions }]);
     } catch (error) {
       console.error("Failed to start chat session:", error);
       if (error instanceof MissingApiKeyError) {
         setIsAIPanelOpen(false);
-        setIsSettingsOpen(true);
+        askForKeys('ai', () => { void latestActionsRef.current?.handleToggleAIPanel(); });
         return;
       }
       const errorMessage = extractGeminiErrorMessage(error);
@@ -1172,8 +1256,7 @@ const App: React.FC<{ signedInUser: CloudUser; busyRef: React.RefObject<boolean>
     if (!chatFolder && (!activeNoteId || !markdown)) return;
 
     if (!apiKey) {
-      setIsSettingsOpen(true);
-      setActionMessage({ text: t('app.aiMissingKey'), variant: 'warning' });
+      askForKeys('ai', () => { void latestActionsRef.current?.handleToggleAIPanel(); });
       return;
     }
 
@@ -1194,7 +1277,7 @@ const App: React.FC<{ signedInUser: CloudUser; busyRef: React.RefObject<boolean>
   const offeredFolderId = chatFolder?.id ?? (activeNoteId ? tree[activeNoteId]?.parentId ?? 'root' : 'root');
   const handleAskFolder = (folderId: string) => {
     if (!apiKey) {
-      askForKey(t('app.aiMissingKey'));
+      askForKeys('ai', () => latestActionsRef.current?.handleAskFolder(folderId));
       return;
     }
     if (isMobile) setIsMobileSidebarOpen(false);
@@ -1371,10 +1454,30 @@ const App: React.FC<{ signedInUser: CloudUser; busyRef: React.RefObject<boolean>
     />
   );
 
+  const latestActions = { handleQuickRecord, handleOpenImport, handleResumeRecording, handleImportFiles, handleRegenerateVoiceNote, handleToggleAIPanel, handleAskFolder };
+  const latestActionsRef = useRef<typeof latestActions | null>(null);
+  latestActionsRef.current = latestActions;
+
+  // The first one open is what "back" closes on a phone.
+  useBackToClose(isMobile, [
+    { isOpen: Boolean(keyGuide), close: () => setKeyGuide(null) },
+    { isOpen: isSearchOpen, close: () => setIsSearchOpen(false) },
+    { isOpen: isSettingsOpen, close: () => setIsSettingsOpen(false) },
+    { isOpen: isHelpModalOpen, close: () => setIsHelpModalOpen(false) },
+    { isOpen: isAccountOpen, close: () => setIsAccountOpen(false) },
+    { isOpen: isVersionHistoryOpen, close: () => setIsVersionHistoryOpen(false) },
+    // A recording goes on in the background.
+    { isOpen: isVoiceNoteModalOpen, close: () => setIsVoiceNoteModalOpen(false) },
+    { isOpen: isAIPanelOpen, close: () => setIsAIPanelOpen(false) },
+    { isOpen: isMobileSidebarOpen, close: () => setIsMobileSidebarOpen(false) },
+    { isOpen: isPhoneEditing, close: stopPhoneEditing },
+  ]);
+
   const aiPanelElement = (
     <Suspense fallback={<div className="h-full flex items-center justify-center"><Spinner className="w-6 h-6 text-accent" /></div>}>
       <AIPanel
         onToggleCollapse={() => setIsAIPanelOpen(false)}
+        isFullScreen={isMobile}
         onNewConversation={handleNewConversation}
         messages={chatMessages}
         onSendMessage={handleSendChatMessage}
@@ -1399,10 +1502,10 @@ const App: React.FC<{ signedInUser: CloudUser; busyRef: React.RefObject<boolean>
     <MobileHeader
       title={activeNoteId ? activeNoteName : 'MindMapNote'}
       hasNote={Boolean(activeNoteId)}
-      isEditing={isEditingNote}
-      isHidden={isHeaderHidden && !isEditingNote && viewMode !== ViewMode.MindMap}
+      isEditing={isPhoneEditing}
+      onDoneEditing={stopPhoneEditing}
+      isHidden={isHeaderHidden && !isPhoneEditing && viewMode !== ViewMode.MindMap}
       viewMode={viewMode}
-      onViewChange={setViewMode}
       mindMapLayout={mindMapLayout}
       onLayoutChange={setMindMapLayout}
       editorMode={editorMode}
@@ -1418,7 +1521,7 @@ const App: React.FC<{ signedInUser: CloudUser; busyRef: React.RefObject<boolean>
       canRedo={canRedo}
       onToggleAIPanel={handleToggleAIPanel}
       isAILoading={isAILoading && !isAIPanelOpen}
-      onFindInNote={() => { setIsTranscriptOpen(false); editorRef.current?.openFind(); }}
+      onFindInNote={() => { findOnOpenRef.current = true; startPhoneEditing(); }}
       onShowVersionHistory={() => setIsVersionHistoryOpen(true)}
       onCopyNote={handleCopyNote}
       onRecord={handleQuickRecord}
@@ -1463,6 +1566,7 @@ const App: React.FC<{ signedInUser: CloudUser; busyRef: React.RefObject<boolean>
       <Header
         viewMode={viewMode}
         onViewChange={setViewMode}
+        hasPreview={hasPreview}
         mindMapLayout={mindMapLayout}
         onLayoutChange={setMindMapLayout}
         onExportMindMapImage={handleExportMindMapImage}
@@ -1526,16 +1630,28 @@ const App: React.FC<{ signedInUser: CloudUser; busyRef: React.RefObject<boolean>
             isTranscriptOpen={isTranscriptOpen}
             onTranscriptOpenChange={setIsTranscriptOpen}
             isMindMap={viewMode === ViewMode.MindMap}
-            isBarHidden={isMobile && (isHeaderHidden || isEditingNote)}
+            isPhone={isMobile}
+            phoneBar={activeNoteId && isPhoneReading ? { onMindMapChange: shown => setViewMode(shown ? ViewMode.MindMap : ViewMode.Editor), onEdit: startPhoneEditing } : null}
+            isBarHidden={isMobile && isHeaderHidden}
           >
           {!activeNoteId ? (
               <div className="w-full h-full flex items-center justify-center text-text-secondary text-sm">
                 {t('app.selectOrCreateNote')}
               </div>
-          ) : viewMode === ViewMode.Editor || viewMode === ViewMode.Preview ? (
+          ) : viewMode !== ViewMode.MindMap && isPhoneReading ? (
+            <Suspense fallback={<div className="h-full flex items-center justify-center"><Spinner className="w-6 h-6 text-accent" /></div>}>
+              <NoteReader
+                key={activeNoteId}
+                markdown={markdown}
+                images={images}
+                updatedAt={tree[activeNoteId]?.updatedAt}
+                scrollToBlockOrdinal={scrollToBlockOrdinal}
+                onScrollComplete={() => { setScrollToBlockOrdinal(null); setScrollToLine(null); }}
+              />
+            </Suspense>
+          ) : viewMode !== ViewMode.MindMap ? (
             <div className="flex h-full w-full relative">
-              {(viewMode === ViewMode.Editor || !isMobile) && (
-                <div className={`flex-grow h-full ${viewMode === ViewMode.Preview && !isMobile ? 'w-1/2' : 'w-full'}`}>
+                <div className={`flex-grow h-full ${viewMode === ViewMode.Preview ? 'w-1/2' : 'w-full'}`}>
                     <div className="h-full">
                         <Editor
                             ref={editorRef}
@@ -1544,6 +1660,7 @@ const App: React.FC<{ signedInUser: CloudUser; busyRef: React.RefObject<boolean>
                             compact={isMobile}
                             isEditing={isEditingNote}
                             onEditingChange={setIsEditingNote}
+                            selectsTitle={isWritingNewNote && markdownNoteId === newNoteId}
                             value={markdown}
                             noteId={markdownNoteId}
                             onChange={setMarkdown}
@@ -1562,9 +1679,8 @@ const App: React.FC<{ signedInUser: CloudUser; busyRef: React.RefObject<boolean>
                         />
                     </div>
                 </div>
-              )}
               {viewMode === ViewMode.Preview && (
-                  <div className={`note-scroll flex-grow h-full overflow-y-auto ${!isMobile ? 'w-1/2 border-l border-border-color/60' : 'w-full'}`}>
+                  <div className="note-scroll flex-grow h-full overflow-y-auto w-1/2 border-l border-border-color/60">
                     <Suspense fallback={<div className="h-full flex items-center justify-center"><Spinner className="w-6 h-6 text-accent" /></div>}>
                       <div className="note-column">
                         <MarkdownPreview
@@ -1593,6 +1709,8 @@ const App: React.FC<{ signedInUser: CloudUser; busyRef: React.RefObject<boolean>
                       images={images}
                       theme={theme}
                       noteId={activeNoteId}
+                      compact={isMobile}
+                      readOnly={isPhoneReading}
                   />
                 </Suspense>
               ) : <div className="text-center text-text-secondary text-sm">{t('mindMap.emptyState')}</div>}
@@ -1603,12 +1721,10 @@ const App: React.FC<{ signedInUser: CloudUser; busyRef: React.RefObject<boolean>
 
         {isMobile ? (
           isAIPanelOpen && (
-            <>
-              <div className="fixed inset-0 bg-black/40 z-40" onClick={() => setIsAIPanelOpen(false)} />
-              <aside className="fixed inset-y-0 right-0 w-[90vw] max-w-md bg-secondary z-50 shadow-apple-lg">
-                {aiPanelElement}
-              </aside>
-            </>
+            // As tall as what the keyboard leaves, so the question box stays in view.
+            <aside className="fixed inset-x-0 top-[var(--app-top,0px)] h-[var(--app-height,100dvh)] bg-secondary z-50">
+              {aiPanelElement}
+            </aside>
           )
         ) : (
           <aside
@@ -1699,6 +1815,23 @@ const App: React.FC<{ signedInUser: CloudUser; busyRef: React.RefObject<boolean>
           onLater={cloudSync.dismissConflict}
         />
       )}
+      {keyGuide && (
+        <KeyGuide
+          key={keyGuide.purpose}
+          purpose={keyGuide.purpose}
+          geminiKey={apiKey}
+          groqKey={groqApiKey}
+          onDone={handleKeysGiven}
+          onKeep={saveKeys}
+          onUseTranscript={(gemini) => {
+            setKeyGuide(null);
+            saveKeys({ gemini });
+            if (gemini) setAfterKeys({ next: () => latestActionsRef.current?.handleOpenImport() });
+            else handleOpenImport();
+          }}
+          onClose={() => setKeyGuide(null)}
+        />
+      )}
       <SettingsModal
         isOpen={isSettingsOpen}
         onClose={() => setIsSettingsOpen(false)}
@@ -1725,7 +1858,7 @@ const App: React.FC<{ signedInUser: CloudUser; busyRef: React.RefObject<boolean>
           onImportFiles={handleImportFiles}
           onImportText={(text) => importTranscript(parseTranscript(text, /-->/.test(text)))}
           canTranscribe={Boolean(groqApiKey)}
-          onOpenSettings={() => askForKey(t('import.missingGroqKey'))}
+          onOpenSettings={() => askForKeys('record', () => latestActionsRef.current?.handleQuickRecord())}
           onOpenNote={(noteId) => { setIsVoiceNoteModalOpen(false); handleSelectNote(noteId); }}
         />
       )}

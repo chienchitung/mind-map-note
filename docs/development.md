@@ -36,7 +36,7 @@ Backing up recordings to Google Drive needs a Google OAuth client ID (`VITE_GOOG
 npm run build    # Build for production
 npm run preview  # Preview the production build
 npm run typecheck  # Check types
-npm run screenshots  # Retake the introduction page's pictures (public/landing) after changing the interface
+npm run screenshots  # Retake the introduction page's pictures (public/landing) and the README's (docs/images) after changing the interface
 npm test         # Run the tests (first time: npx playwright install chromium)
 ```
 

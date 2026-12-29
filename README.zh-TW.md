@@ -21,10 +21,7 @@
 </p>
 
 <p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="public/landing/map-zh-dark.webp">
-    <img src="public/landing/map-zh-light.webp" alt="一篇課程筆記的心智圖" width="100%">
-  </picture>
+  <a href="https://mindmapnote.vercel.app"><img src="docs/images/home-zh.webp" alt="首頁畫面：聲音變成逐字稿、筆記，再變成心智圖" width="100%"></a>
 </p>
 
 上課、開會錄下來，AI 幫你寫成有標題、有重點的筆記。同一篇筆記也是一張心智圖，沒聽懂的地方，點逐字稿就能從那一句重聽。你也可以自己從頭寫，筆記會跟著帳號同步到每台裝置。
@@ -55,6 +52,14 @@ MindMapNote 目前免費。
 
 ## 畫面
 
+### 口語變成重點
+
+老師講的一段話，和整理出來的筆記。
+
+<p align="center">
+  <img src="docs/images/compare-zh.webp" alt="左邊是劃掉贅字的口語內容，右邊是整理成兩個重點的筆記" width="720">
+</p>
+
 ### 當成筆記寫
 
 像 Word 一樣按按鈕設定格式，也可以切換成 Markdown。
@@ -63,6 +68,17 @@ MindMapNote 目前免費。
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="public/landing/write-zh-dark.webp">
     <img src="public/landing/write-zh-light.webp" alt="筆記編輯畫面，有標題和列點" width="720">
+  </picture>
+</p>
+
+### 換成心智圖看
+
+標題和列點會變成分支，改其中一邊，另一邊就跟著改。
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="public/landing/map-zh-dark.webp">
+    <img src="public/landing/map-zh-light.webp" alt="一篇課程筆記的心智圖" width="720">
   </picture>
 </p>
 

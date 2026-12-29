@@ -296,13 +296,13 @@ const HomePage: React.FC = () => {
             </header>
 
             <main id="top" tabIndex={-1} className="outline-none">
-                <section className="home-width pt-10 sm:pt-16">
+                <section className="home-width pt-10 sm:pt-16 text-center">
                     {/* Two lines on a phone, one from 768px: never wherever it happens to break. */}
                     <h1 className="home-h1">
                         <span className="block md:inline whitespace-pre-wrap">{t('home.title1')}</span>
                         <span className="block md:inline">{t('home.title2')}</span>
                     </h1>
-                    <p className="mt-4 sm:mt-5 max-w-[42rem] text-base sm:text-xl text-text-secondary leading-relaxed [text-wrap:pretty]"><Phrases text={t('home.intro')} /></p>
+                    <p className="mt-4 sm:mt-5 mx-auto max-w-[42rem] text-base sm:text-xl text-text-secondary leading-relaxed [text-wrap:pretty]"><Phrases text={t('home.intro')} /></p>
                     <a href="#signup" className={`${primaryButton} mt-6 sm:mt-8 mb-10 sm:mb-14 h-12 px-7 text-base bg-accent text-white`}>{t('home.start')}</a>
                     <RecordingToMap />
                 </section>

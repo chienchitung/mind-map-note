@@ -403,7 +403,7 @@ const zh = {
   // Two halves: a narrow screen breaks the line between them.
   'home.title1': "把錄音",
   'home.title2': "整理成自己的筆記",
-  'home.intro': "上課、演講、開會的錄音丟進來，MindMapNote 會寫成有標題、有重點的筆記。內容可以自己改，也能切換成心智圖看。沒聽懂的地方，點逐字稿就能重聽。",
+  'home.intro': "上課、演講、開會的錄音丟進來，就會寫成有標題、有重點的筆記，也能切換成心智圖看。",
   'home.start': "免費註冊",
   'home.navLabel': "頁面導覽",
   'home.skip': "跳到主要內容",
@@ -1158,7 +1158,7 @@ const en: Record<TranslationKey, string> = {
   'home.vsTranscriptsHere': "You get a note with headings first, then a map that shows what the lecture actually covered.",
   'home.title1': "Turn recordings ",
   'home.title2': "into your own notes",
-  'home.intro': "Drop in a recording of a lecture, talk or meeting. MindMapNote writes it up as a note with headings and key points. Edit it as you like, or switch to a mind map. If you missed something, click the transcript to hear it again.",
+  'home.intro': "Drop in a recording of a lecture, talk or meeting and get a note with headings and key points, which you can also see as a mind map.",
   'home.start': "Sign up free",
   'home.navLabel': "Page",
   'home.skip': "Skip to content",

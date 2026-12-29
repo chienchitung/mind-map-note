@@ -54,6 +54,18 @@ for (const [name, width] of [['phone', 360], ['computer', 1400]] as const) {
   });
 }
 
+test('the headline breaks in the same place on every phone, and not at all from 768px', async ({ page }) => {
+  await page.goto('/');
+  const lines = () => page.locator('h1').evaluate(h1 => Math.round(h1.getBoundingClientRect().height / parseFloat(getComputedStyle(h1).lineHeight)));
+  for (const other of ['EN', '中文']) {
+    for (const width of [320, 360, 390, 430, 640, 767, 768, 1024, 1280, 1440, 1920]) {
+      await page.setViewportSize({ width, height: 800 });
+      expect(await lines(), `${width}px`).toBe(width < 768 ? 2 : 1);
+    }
+    await page.locator('header button', { hasText: other }).click();
+  }
+});
+
 test('answers open and close', async ({ page }) => {
   await page.goto('/');
   const question = page.locator('#faq button', { hasText: '要付費嗎？' });

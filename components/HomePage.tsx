@@ -199,7 +199,7 @@ const TwoDevices: React.FC = () => {
     );
 };
 
-// Breaks a Chinese heading at its comma rather than inside a word.
+// Breaks Chinese at its commas rather than inside a word.
 const Phrases: React.FC<{ text: string }> = ({ text }) => (
     <>{text.split(/(?<=，)/).map(phrase => <span key={phrase} className="inline-block">{phrase}</span>)}</>
 );
@@ -296,18 +296,14 @@ const HomePage: React.FC = () => {
             </header>
 
             <main id="top" tabIndex={-1} className="outline-none">
-                {/* The headline and what follows it share the columns of the features below. */}
                 <section className="home-width pt-10 sm:pt-16">
-                    <div className="mb-10 sm:mb-14 grid lg:grid-cols-12 gap-x-10 gap-y-5 lg:items-end">
-                        <h1 className="home-h1 lg:col-span-7">
-                            <span className="inline-block whitespace-pre-wrap">{t('home.title1')}</span>
-                            <span className="inline-block">{t('home.title2')}</span>
-                        </h1>
-                        <div className="lg:col-span-5">
-                            <p className="max-w-[36rem] text-base sm:text-lg text-text-secondary leading-relaxed [text-wrap:pretty]">{t('home.intro')}</p>
-                            <a href="#signup" className={`${primaryButton} mt-6 h-12 px-7 text-base bg-accent text-white`}>{t('home.start')}</a>
-                        </div>
-                    </div>
+                    {/* Two lines on a phone, one from 768px: never wherever it happens to break. */}
+                    <h1 className="home-h1">
+                        <span className="block md:inline whitespace-pre-wrap">{t('home.title1')}</span>
+                        <span className="block md:inline">{t('home.title2')}</span>
+                    </h1>
+                    <p className="mt-4 sm:mt-5 max-w-[42rem] text-base sm:text-xl text-text-secondary leading-relaxed [text-wrap:pretty]"><Phrases text={t('home.intro')} /></p>
+                    <a href="#signup" className={`${primaryButton} mt-6 sm:mt-8 mb-10 sm:mb-14 h-12 px-7 text-base bg-accent text-white`}>{t('home.start')}</a>
                     <RecordingToMap />
                 </section>
 

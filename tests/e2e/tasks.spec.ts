@@ -21,7 +21,10 @@ test('to-dos keep their boxes through editing, and can be ticked', async ({ page
   await boxes.first().click();
   await expect.poll(() => saved(page)).toBe('# 會議\n\n## 待辦\n\n- [x] 寄報價單\n- [x] 訂會議室\n\n- 一般列點');
   // Enter goes on with an open to-do.
+  // Typed only once the browser has reported the caret's new place, which is
+  // sooner than a person could.
   await editor.getByText('訂會議室').click();
+  await expect(button).toHaveAttribute('aria-pressed', 'true');
   await page.keyboard.press('End');
   await page.keyboard.press('Enter');
   await page.keyboard.type('約時間');

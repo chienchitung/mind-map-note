@@ -77,14 +77,21 @@ test('the home page looks the same whatever the theme, and leaves the sign-in fo
   for (const colorScheme of ['light', 'dark'] as const) {
     await page.emulateMedia({ colorScheme });
     await page.goto('/');
-    expect(await background('.home')).toContain('0.027');
-    expect(await page.locator('img[src*="-light.webp"]').count()).toBe(0);
+    expect(await background('.home')).toMatch(/255, 255, 255|srgb 1 1 1/);
+    expect(await page.locator('img[src*="-dark.webp"]').count()).toBe(0);
   }
-  await page.emulateMedia({ colorScheme: 'light' });
+  await page.emulateMedia({ colorScheme: 'dark' });
   await page.locator('header a[href="#signin"]').click();
   await expect(signInForm(page)).toBeVisible();
-  expect(await background('main')).toMatch(/255, 255, 255|srgb 1 1 1/);
+  expect(await background('main')).not.toMatch(/255, 255, 255|srgb 1 1 1/);
   await expect(page.locator('meta[name=theme-color]')).toHaveAttribute('content', '#0071e3');
+});
+
+test('shows the same words as they were said and as the note has them', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.getByRole('heading', { name: '老師講的' })).toBeVisible();
+  await expect(page.locator('s').first()).toHaveText('好，那個，');
+  await expect(page.getByText('把白天學的內容整理成長期記憶')).toBeVisible();
 });
 
 test('each kind of day shows its own note', async ({ page }) => {

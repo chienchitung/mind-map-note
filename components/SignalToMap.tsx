@@ -42,7 +42,7 @@ const SignalToMap: React.FC = () => {
         <div className="signal" aria-hidden>
             <svg width="0" height="0" className="absolute"><defs>
                 <linearGradient id="signal-wave" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2={SOUND.length * WAVE_STEP} y2="0">
-                    <stop offset="0" stopColor="#1b6fe0" stopOpacity="0.15" /><stop offset="0.55" stopColor="#2e9bff" /><stop offset="1" stopColor="#8be4ff" />
+                    <stop offset="0" stopColor="#1a72e6" stopOpacity="0.2" /><stop offset="0.55" stopColor="#1a72e6" /><stop offset="1" stopColor="#00a8e8" />
                 </linearGradient>
             </defs></svg>
             <svg viewBox="0 0 1200 236" className="hidden md:block w-full h-auto">

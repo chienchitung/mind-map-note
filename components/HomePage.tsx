@@ -7,6 +7,7 @@ import { WAVE_HEIGHT, WAVE_STEP, WaveBar } from './SoundWave';
 import { useTranslation } from '../contexts/LanguageContext';
 import SignalToMap from './SignalToMap';
 import HomeUses from './HomeUses';
+import HomeCompare from './HomeCompare';
 import type { TranslationKey } from '../i18n/translations';
 
 const ISSUES_URL = 'https://github.com/chienchitung/mind-map-note/issues';
@@ -58,13 +59,13 @@ const Wordmark: React.FC = () => (
     </span>
 );
 
-// A picture of the app in the reader's language, dark like this page. Taken by
+// A picture of the app in the reader's language, light like this page. Taken by
 // `npm run screenshots`.
 const Shot: React.FC<{ name: string; alt: string; phone?: boolean }> = ({ name, alt, phone }) => {
     const { language } = useTranslation();
     return (
         <img
-            src={`/landing/${name}-${language}-dark.webp`}
+            src={`/landing/${name}-${language}-light.webp`}
             alt={alt}
             width={phone ? 1290 : 2240}
             height={phone ? 2796 : 1400}
@@ -161,8 +162,8 @@ const RecordingToMap: React.FC = () => {
         </>
     );
     return (
-        <div ref={ref} data-view={view} className="home-demo home-stage rounded-[1.25rem] md:rounded-[2rem] px-3 pt-4 pb-3 sm:px-8 sm:pt-6 sm:pb-8 lg:px-14 lg:pb-14">
-            <div className="relative grid grid-cols-3 w-fit mx-auto mb-4 sm:mb-6 p-1 rounded-full border border-border-color bg-secondary" role="group" aria-label={t('home.demoLabel')}>
+        <div ref={ref} data-view={view} className="home-demo home-sky rounded-[1.25rem] md:rounded-[2rem] px-3 pt-4 pb-3 sm:px-8 sm:pt-6 sm:pb-8 lg:px-14 lg:pb-14">
+            <div className="relative grid grid-cols-3 w-fit mx-auto mb-4 sm:mb-6 p-1 rounded-full bg-white/70" role="group" aria-label={t('home.demoLabel')}>
                 <span
                     className="absolute inset-y-1 left-1 w-[calc((100%-0.5rem)/3)] rounded-full bg-accent transition-transform duration-300 ease-apple motion-reduce:transition-none"
                     style={{ transform: `translateX(${DEMO_VIEWS.indexOf(view) * 100}%)` }}
@@ -173,13 +174,13 @@ const RecordingToMap: React.FC = () => {
                         type="button"
                         aria-pressed={view === id}
                         onClick={() => setPicked(id)}
-                        className={`relative px-3 max-[359px]:px-1.5 sm:px-5 h-11 md:h-9 rounded-full text-sm max-[359px]:text-[13px] whitespace-nowrap font-medium transition-colors duration-300 ease-apple ${view === id ? 'text-white' : 'text-text-secondary hover:text-text-main'}`}
+                        className={`relative px-3 max-[359px]:px-1.5 sm:px-5 h-11 md:h-9 rounded-full text-sm max-[359px]:text-[13px] whitespace-nowrap font-medium transition-colors duration-300 ease-apple ${view === id ? 'text-white' : 'text-text-main hover:bg-white/60'}`}
                     >
                         {labels[id]}
                     </button>
                 ))}
             </div>
-            <div className="hidden sm:block relative rounded-xl overflow-hidden border border-border-color bg-primary">{pictures(false)}</div>
+            <div className="hidden sm:block relative rounded-xl overflow-hidden shadow-apple-lg bg-primary">{pictures(false)}</div>
             <div className="sm:hidden relative w-[16rem] mx-auto mb-3 home-phone home-demo-phone">{pictures(true)}</div>
         </div>
     );
@@ -203,7 +204,7 @@ const TwoDevices: React.FC = () => {
 // What it does, a large picture of it, and three details of it below.
 const Feature: React.FC<{ title: string; body: string; details: Detail[]; children: React.ReactNode }> = ({ title, body, details, children }) => (
     <div>
-        <h2 className="home-h2 text-center"><Phrases text={title} /></h2>
+        <h2 className="home-h2 text-center"><Phrases text={title} twoTone /></h2>
         <p className="mt-4 mx-auto max-w-[40rem] text-center text-base sm:text-lg text-text-secondary leading-relaxed [text-wrap:balance]">{body}</p>
         <div className="home-panel mt-8 sm:mt-12 rounded-[1.25rem] md:rounded-[2rem] px-4 py-8 sm:px-10 sm:py-10 lg:px-24 lg:py-16">{children}</div>
         <Details details={details} />
@@ -239,7 +240,7 @@ const HomePage: React.FC = () => {
         const meta = document.querySelector<HTMLMetaElement>('meta[name=theme-color]');
         if (!meta) return;
         const before = meta.content;
-        meta.content = '#070d1a';
+        meta.content = '#ffffff';
         return () => { meta.content = before; };
     }, []);
     const extras: [React.FC<{ className?: string }>, TranslationKey, TranslationKey][] = [
@@ -269,7 +270,7 @@ const HomePage: React.FC = () => {
     ];
     const footerLink = 'py-1.5 -my-1.5 text-sm text-text-secondary hover:text-text-main';
     return (
-        <div className="home dark min-h-screen bg-primary text-text-main font-sans">
+        <div className="home light min-h-screen bg-primary text-text-main font-sans">
             <a href="#top" className="sr-only focus:not-sr-only focus:fixed focus:z-40 focus:top-3 focus:left-3 focus:px-4 focus:py-2 focus:rounded-full focus:bg-accent focus:text-white">{t('home.skip')}</a>
             <header className="glass-surface sticky top-0 z-30 border-b border-border-color/60">
                 <div className="home-width h-16 flex items-center gap-1 sm:gap-6">
@@ -296,7 +297,7 @@ const HomePage: React.FC = () => {
                 <section className="home-hero home-width pt-12 sm:pt-20 text-center">
                     {/* Two lines on a phone, one from 768px: never wherever it happens to break. */}
                     <h1 className="home-h1">
-                        <span className="block md:inline whitespace-pre-wrap">{t('home.title1')}</span>
+                        <span className="block md:inline whitespace-pre-wrap home-quiet">{t('home.title1')}</span>
                         <span className="block md:inline">{t('home.title2')}</span>
                     </h1>
                     <p className="mt-4 sm:mt-5 mx-auto max-w-[42rem] text-base sm:text-xl text-text-secondary leading-relaxed [text-wrap:pretty]"><Phrases text={t('home.intro')} /></p>
@@ -307,8 +308,9 @@ const HomePage: React.FC = () => {
                 </section>
 
                 <section className="home-width pt-20 sm:pt-28 text-center">
-                    <h2 className="home-h2"><Phrases text={t('home.whyTitle')} /></h2>
+                    <h2 className="home-h2"><Phrases text={t('home.whyTitle')} twoTone /></h2>
                     <p className="mt-4 mx-auto max-w-[40rem] text-base sm:text-lg text-text-secondary leading-relaxed [text-wrap:balance]">{t('home.whyBody')}</p>
+                    <HomeCompare />
                 </section>
 
                 <section id="features" className="home-width scroll-mt-16 pt-20 sm:pt-28 flex flex-col gap-24 sm:gap-32">

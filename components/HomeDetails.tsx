@@ -7,7 +7,7 @@ import type { TranslationKey } from '../i18n/translations';
 // cards under the home page's pictures; the card's own words say the same, so
 // screen readers skip these.
 
-const surface = 'rounded-xl bg-elevated border border-border-color';
+const surface = 'home-surface rounded-xl bg-elevated border border-border-color';
 type Icon = React.FC<{ className?: string }>;
 
 const Row: React.FC<{ icon: Icon; name: string; children?: React.ReactNode }> = ({ icon: IconOf, name, children }) => (
@@ -19,7 +19,7 @@ const Row: React.FC<{ icon: Icon; name: string; children?: React.ReactNode }> = 
 );
 
 const Bubble: React.FC<{ own?: boolean; children: React.ReactNode }> = ({ own, children }) => (
-    <div className={`w-fit max-w-[92%] px-3.5 py-2 rounded-2xl leading-normal ${own ? 'ml-auto rounded-br-md bg-accent text-white' : 'rounded-bl-md bg-elevated border border-border-color'}`}>{children}</div>
+    <div className={`w-fit max-w-[92%] px-3.5 py-2 rounded-2xl leading-normal ${own ? 'ml-auto rounded-br-md bg-accent text-white' : 'home-surface rounded-bl-md bg-elevated border border-border-color'}`}>{children}</div>
 );
 
 const Done: React.FC = () => <CheckIcon className="w-4 h-4 text-accent [stroke-width:2.5]" />;
@@ -31,7 +31,7 @@ const Listen: React.FC = () => {
     return (
         <div className={`${surface} p-2 sm:p-3 text-[15px]`}>
             {lines.map(([time, words], index) => (
-                <div key={time} className={`flex items-center gap-2 sm:gap-4 h-11 px-2 sm:px-3 rounded-lg ${index === 2 ? 'bg-accent/20' : 'text-text-secondary'}`}>
+                <div key={time} className={`flex items-center gap-2 sm:gap-4 h-11 px-2 sm:px-3 rounded-lg ${index === 2 ? 'bg-accent/10' : 'text-text-secondary'}`}>
                     <span className={`w-11 flex-shrink-0 font-mono text-[13px] tabular-nums ${index === 2 ? 'text-accent' : ''}`}>{time}</span>
                     <span className="min-w-0 truncate">{t(words)}</span>
                 </div>
@@ -107,7 +107,7 @@ const Offline: React.FC = () => {
     const stop = (IconOf: Icon, name: TranslationKey, isMiddle = false) => (
         <span className="flex flex-col items-center gap-2 text-text-secondary">
             <span className="flex items-center h-16 sm:h-20">
-            <span className={`flex items-center justify-center rounded-2xl ${isMiddle ? 'w-16 h-16 sm:w-20 sm:h-20 bg-accent text-white home-glow' : `w-14 h-14 sm:w-16 sm:h-16 ${surface} text-text-main`}`}><IconOf className="w-7 h-7" /></span></span>
+            <span className={`flex items-center justify-center rounded-2xl ${isMiddle ? 'w-16 h-16 sm:w-20 sm:h-20 home-glow' : `w-14 h-14 sm:w-16 sm:h-16 ${surface} text-text-main`}`}><IconOf className="w-7 h-7" /></span></span>
             {t(name)}
         </span>
     );
@@ -139,8 +139,10 @@ const Both: React.FC = () => {
 };
 
 // Breaks Chinese at its commas and full stops rather than inside a word.
-export const Phrases: React.FC<{ text: string }> = ({ text }) => (
-    <>{text.split(/(?<=[，。])/).map(phrase => <span key={phrase} className="inline-block">{phrase}</span>)}</>
+export const Phrases: React.FC<{ text: string; twoTone?: boolean }> = ({ text, twoTone }) => (
+    <>{text.split(/(?<=[，。])|(?<=[,?] )/).map((phrase, index, all) => (
+        <span key={phrase} className={`${/[，。]/.test(text) ? 'inline-block' : ''} ${twoTone && index < all.length - 1 ? 'home-quiet' : ''}`}>{phrase}</span>
+    ))}</>
 );
 
 export type Detail = [React.FC, TranslationKey];

@@ -405,6 +405,11 @@ const zh = {
   // --- the home page (components/HomePage.tsx) ---
   'home.whyTitle': "錄了音，通常不會再聽",
   'home.whyBody': "一堂課兩小時，考前很難從頭聽完。MindMapNote 先幫你把內容整理好，你可以直接看重點，需要時再回去聽那一段。",
+  'home.compareBefore': "老師講的",
+  'home.compareAfter': "你拿到的筆記",
+  'home.compareSaid': "{好，那個，}很多人覺得睡覺就是休息{嘛}，{其實，嗯，}大腦這時候很忙。它會把你白天學的{東西，就是那些}內容重新整理一次，變成長期記憶，{然後還有，我剛剛講到哪？喔對，}順便把清醒時累積的廢物清掉。",
+  'home.compareNote1': "把白天學的內容整理成長期記憶",
+  'home.compareNote2': "清掉清醒時累積的代謝廢物",
   'home.demoRecord': "錄音",
   'home.altRecord': "錄音畫面：正在錄製，按一下就停止並生成筆記",
   'home.navCompare': "跟其他工具比",
@@ -1242,6 +1247,11 @@ const en: Record<TranslationKey, string> = {
   // --- the home page (components/HomePage.tsx) ---
   'home.whyTitle': "Recordings rarely get played again",
   'home.whyBody': "A two-hour lecture is hard to replay before an exam. MindMapNote sorts out the content first, so you can read the main points and go back to the recording only where you need it.",
+  'home.compareBefore': "What was said",
+  'home.compareAfter': "The note you get",
+  'home.compareSaid': "{OK, so, um,} people think of sleep as rest, but {actually, you know,} the brain is busy. It goes back over what you learned {and, like, all that stuff} and turns it into long-term memory, {and then, where was I? Oh right,} it clears out waste that built up while you were awake.",
+  'home.compareNote1': "Turns the day's learning into long-term memory",
+  'home.compareNote2': "Clears waste that builds up while awake",
   'home.demoRecord': "Recording",
   'home.altRecord': "Recording in progress, with one button to stop and write the note",
   'home.navCompare': "Compare",

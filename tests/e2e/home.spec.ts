@@ -31,18 +31,23 @@ test('someone signed in goes straight to their notes', async ({ page }) => {
 test('the example goes from recording to mind map, and stays where the reader puts it', async ({ page }) => {
   await page.goto('/');
   const demo = page.locator('[role=group][aria-label="從錄音到心智圖"]');
+  // It starts once it is on screen, below the opening picture.
+  await demo.evaluate(element => element.scrollIntoView({ block: 'start' }));
   for (const step of ['錄音', '筆記', '心智圖']) await expect(demo.locator('[aria-pressed=true]')).toHaveText(step);
   await demo.locator('button:text-is("筆記")').click();
   await page.waitForTimeout(4500);
   await expect(demo.locator('[aria-pressed=true]')).toHaveText('筆記');
 });
 
-for (const [name, width] of [['phone', 360], ['computer', 1400]] as const) {
+for (const [name, width] of [['phone', 360], ['tablet', 768], ['computer', 1400]] as const) {
   test(`the home page fits a ${name}, with every picture, in both languages`, async ({ page }) => {
     await page.setViewportSize({ width, height: 800 });
     await page.goto('/');
     for (const other of ['EN', '中文']) {
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+      // Nothing in the cards under the pictures is cut off by their edges.
+      expect(await page.locator('#features li').evaluateAll(cards => cards.filter(card => card.scrollWidth > card.clientWidth).length)).toBe(0);
+      await expect(page.locator('#features li h3')).toHaveCount(9);
       await expect.poll(() => page.evaluate(async () => {
         const images = [...document.querySelectorAll('img')];
         images.forEach(image => { image.loading = 'eager'; });
@@ -65,6 +70,37 @@ test('the headline breaks in the same place on every phone, and not at all from 
     }
     await page.locator('header button', { hasText: other }).click();
   }
+});
+
+test('the home page looks the same whatever the theme, and leaves the sign-in form in the reader\'s own', async ({ page }) => {
+  const background = (selector: string) => page.locator(selector).first().evaluate(element => getComputedStyle(element).backgroundColor);
+  for (const colorScheme of ['light', 'dark'] as const) {
+    await page.emulateMedia({ colorScheme });
+    await page.goto('/');
+    expect(await background('.home')).toMatch(/255, 255, 255|srgb 1 1 1/);
+    expect(await page.locator('img[src*="-dark.webp"]').count()).toBe(0);
+  }
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await page.locator('header a[href="#signin"]').click();
+  await expect(signInForm(page)).toBeVisible();
+  expect(await background('main')).not.toMatch(/255, 255, 255|srgb 1 1 1/);
+  await expect(page.locator('meta[name=theme-color]')).toHaveAttribute('content', '#0071e3');
+});
+
+test('shows the same words as they were said and as the note has them', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.getByRole('heading', { name: '老師講的' })).toBeVisible();
+  await expect(page.locator('s').first()).toHaveText('好，那個，');
+  await expect(page.getByText('把白天學的內容整理成長期記憶')).toBeVisible();
+});
+
+test('each kind of day shows its own note', async ({ page }) => {
+  await page.goto('/');
+  const uses = page.locator('[role=group][aria-label="使用情境"]');
+  await expect(page.getByText('心理學第三週.m4a')).toBeVisible();
+  await uses.locator('button:text-is("開會")').click();
+  await expect(page.getByText('週一產品會議.mp4')).toBeVisible();
+  await expect(page.getByText('心理學第三週.m4a')).toHaveCount(0);
 });
 
 test('answers open and close', async ({ page }) => {

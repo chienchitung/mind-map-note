@@ -11,7 +11,7 @@ const NOTICE_KEY = 'mind-map-sign-in-notice';
 // How the app looks, not whose it is. Anything not listed is removed, so a
 // key added later is never left behind by accident.
 const KEPT_KEYS = new Set([
-    'theme', 'mind-map-language', 'mind-map-view-mode', 'mind-map-layout', 'mind-map-editor-mode',
+    'theme', 'mind-map-language', 'mind-map-view-mode', 'mind-map-layout', 'mind-map-layout-phone', 'mind-map-editor-mode',
     'mind-map-sidebar-open', 'mind-map-sidebar-tab', 'mind-map-file-sort', 'mindmap-ai-panel-width',
     'voice-note-microphone-device-id', CLEARED_KEY,
 ]);

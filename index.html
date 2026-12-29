@@ -31,6 +31,7 @@
         transition: opacity 0.2s ease;
       }
       html.dark #initial-loader { background: #1c1c1e; }
+      html.to-home #initial-loader { background: #ffffff; }
       #initial-loader.is-hidden { opacity: 0; pointer-events: none; }
       #initial-loader-spinner {
         width: 32px;
@@ -57,6 +58,10 @@
         var theme = JSON.parse(localStorage.getItem('theme') || '"auto"');
         if (theme === 'dark' || (theme !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches)) {
           document.documentElement.classList.add('dark');
+        }
+        // Never signed in here: the home page comes next, light in any theme.
+        if (!location.hash && !localStorage.getItem('mind-map-cloud-user') && localStorage.getItem('mind-map-cloud-signed-in') !== '1') {
+          document.documentElement.classList.add('to-home');
         }
       } catch (e) {}
     </script>

@@ -109,7 +109,79 @@ body {
   backdrop-filter: blur(24px) saturate(180%);
 }
 
-/* The home page (components/HomePage.tsx). */
+/* The home page (components/HomePage.tsx). Always light, with blocks of the
+   brand's blue, whatever theme the app itself is in. */
+.home {
+  --color-primary: #ffffff;
+  --color-secondary: #f4f6f9;
+  --color-elevated: #ffffff;
+  --color-accent: #1a72e6;
+  --color-text-main: #0c1a30;
+  --color-text-secondary: #52637d;
+  --color-border-color: #dfe5ee;
+  --glass-bg: rgba(255, 255, 255, 0.78);
+}
+html:has(.home) { background: #ffffff; color-scheme: light; }
+body:has(.home) { background: #ffffff; }
+.home :is(.text-accent, .hover\:text-accent:hover) { color: #0b62d6; }
+.home-hero { position: relative; isolation: isolate; }
+/* Graph paper behind the opening picture only: the headline stands on white. */
+.home-hero::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: 0 calc(50% - 50vw) auto;
+  height: 56rem;
+  background:
+    radial-gradient(34rem 18rem at 24% 34rem, rgb(120 214 255 / 0.38), transparent 70%),
+    radial-gradient(38rem 20rem at 76% 34rem, rgb(110 168 255 / 0.34), transparent 70%),
+    linear-gradient(rgb(26 114 230 / 0.09) 1px, transparent 1px) 50% 0 / 48px 48px,
+    linear-gradient(90deg, rgb(26 114 230 / 0.09) 1px, transparent 1px) 50% 0 / 48px 48px;
+  -webkit-mask-image: linear-gradient(transparent 14rem, #000 32rem, #000 42rem, transparent);
+  mask-image: linear-gradient(transparent 14rem, #000 32rem, #000 42rem, transparent);
+}
+/* Daylight behind the pictures. */
+.home-sky, .home-panel {
+  background:
+    radial-gradient(55% 70% at 100% 0, rgb(120 214 255 / 0.75), transparent 75%),
+    radial-gradient(55% 70% at 0 100%, rgb(110 160 255 / 0.65), transparent 75%),
+    radial-gradient(40% 50% at 30% 0, rgb(255 255 255 / 0.8), transparent 75%),
+    #d6e7ff;
+}
+.home-card { background: var(--color-secondary); }
+/* The one to remember: daylight, with pieces of the app floating on it. */
+.home-card-main {
+  background:
+    radial-gradient(60% 80% at 100% 100%, rgb(120 214 255 / 0.7), transparent 75%),
+    radial-gradient(60% 70% at 0 100%, rgb(110 160 255 / 0.5), transparent 75%),
+    radial-gradient(50% 60% at 70% 0, rgb(255 255 255 / 0.85), transparent 75%),
+    #dcebff;
+}
+.home-card-main .home-surface { border-color: transparent; box-shadow: 0 0.75rem 2rem -0.75rem rgb(20 70 150 / 0.28); }
+.home-glow { background: var(--color-accent); color: #fff; box-shadow: 0 0 2.5rem rgb(26 114 230 / 0.45); }
+/* The quieter half of a two-part headline. */
+.home-quiet { color: #73839b; }
+.home-uses > * { animation: home-uses-in 0.35s var(--ease-apple) both; }
+@keyframes home-uses-in { from { opacity: 0; transform: translateY(8px); } }
+/* components/SignalToMap.tsx */
+.signal { margin-bottom: 1.5rem; }
+.signal text { font-family: inherit; }
+.signal-bar { transform-box: fill-box; transform-origin: center; animation: signal-bar 1.9s ease-in-out infinite alternate; }
+@keyframes signal-bar { to { transform: scaleY(0.55); } }
+.signal-line { fill: none; stroke: #9fc0ec; stroke-width: 1.5; }
+.signal-light { fill: none; stroke: #0b7bff; stroke-width: 3; stroke-linecap: round; stroke-dasharray: 22 200; stroke-dashoffset: 24; animation: signal-light 2.8s linear infinite both; }
+@keyframes signal-light { 30%, to { stroke-dashoffset: -102; } }
+.signal-node { fill: #fff; stroke: #bdd4f2; }
+.signal-current { fill: #dcecff; stroke: #1a72e6; }
+.signal-root { fill: #1a72e6; }
+.signal-text { fill: #0c1a30; }
+.signal-root-text { fill: #fff; font-weight: 600; }
+.signal .signal-time { fill: #0b62d6; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+.signal-stage { fill: #52637d; }
+@media (prefers-reduced-motion: reduce) {
+  .signal-bar, .home-uses > * { animation: none; }
+  .signal-light { display: none; }
+}
 html:has(.home) { scroll-behavior: smooth; }
 @media (prefers-reduced-motion: reduce) {
   html:has(.home) { scroll-behavior: auto; }
@@ -153,29 +225,16 @@ html:has(.home) { scroll-behavior: smooth; }
     linear-gradient(68deg, rgb(0 60 140 / 0.35) 24%, transparent 24.05%),
     linear-gradient(#2492ff, #0066d6);
 }
-/* The same paper, pale, behind the other pictures. */
-.home-panel {
-  background:
-    linear-gradient(115deg, transparent 72%, rgb(255 255 255 / 0.5) 72.05%),
-    linear-gradient(68deg, rgb(0 102 214 / 0.07) 24%, transparent 24.05%),
-    linear-gradient(#e3f0ff, #cfe4ff);
-}
-.dark .home-panel {
-  background:
-    linear-gradient(115deg, transparent 72%, rgb(169 209 255 / 0.06) 72.05%),
-    linear-gradient(68deg, rgb(0 0 0 / 0.18) 24%, transparent 24.05%),
-    linear-gradient(#16304f, #10243d);
-}
 /* Slide off the pictures: the note appears line by line, the map unfolds
    from its root. */
 .home-cover {
   position: absolute;
-  background: var(--color-primary);
+  background: #fff; /* the app's own, in the pictures */
 }
 .home-cover-note { inset: 19% 0 0; transform-origin: bottom; }
 .home-demo-phone .home-cover-note { inset: 7% 0 0; }
 .home-cover-left,
-.home-cover-right { top: 25%; bottom: 14%; background: var(--color-secondary); }
+.home-cover-right { top: 25%; bottom: 14%; background: #f5f5f7; }
 .home-cover-left { left: 4%; right: 53.5%; transform-origin: left; }
 .home-cover-right { left: 55%; right: 4%; transform-origin: right; }
 .home-demo-phone .home-cover-left { display: none; }
@@ -207,7 +266,6 @@ html:has(.home) { scroll-behavior: smooth; }
 @media (max-width: 639px) {
   .home-phone:not(.absolute) { border-width: 5px; border-radius: 1.75rem; }
 }
-.dark .home-phone { border-color: #48484a; }
 
 /* components/AudioPlayer.tsx. Speed and close weigh the same on either side,
    which keeps play in the middle. */

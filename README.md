@@ -32,7 +32,7 @@ Record a class or meeting, and AI writes it up as a note with headings and key p
 ## Features
 
 - 🎙️ **Recordings to notes**: record in the browser, or import audio and video up to 500 MB each.
-- 🗺️ **One note, two views**: headings and lists become a mind map as you type. Edit either one and the other follows.
+- 🗺️ **One note, two views**: headings and lists become a mind map as you type. Edit either one and the other follows. Choose from four layouts: mind map, logic chart, org chart and tree.
 - 🔁 **Transcript that plays**: click a time to hear that line again.
 - ✨ **AI Study Partner**: summaries, quizzes and answers from one note or a whole folder. Folder answers link to the notes they came from.
 - ✍️ **Rich text or Markdown**: images, math and highlighted code included.
@@ -85,6 +85,25 @@ Get quizzed before an exam, or list the action items after a meeting.
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="public/landing/ai-en-dark.webp">
     <img src="public/landing/ai-en-light.webp" alt="The AI Study Partner beside a note, asking two quiz questions" width="720">
+  </picture>
+</p>
+
+### On your phone
+
+Notes open for reading, so a stray tap can't change them; press Edit to write. The mind map is one tap away, laid out as a tree that reads from the top down.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="public/landing/phone-en-dark.webp">
+    <img src="public/landing/phone-en-light.webp" alt="A note open for reading on a phone" width="220">
+  </picture>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="public/landing/phone-map-en-dark.webp">
+    <img src="public/landing/phone-map-en-light.webp" alt="The same note as a tree on a phone" width="220">
+  </picture>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="public/landing/phone-ai-en-dark.webp">
+    <img src="public/landing/phone-ai-en-light.webp" alt="The AI Study Partner on a phone" width="220">
   </picture>
 </p>
 

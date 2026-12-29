@@ -32,7 +32,7 @@
 ## 功能
 
 - 🎙️ **錄音變筆記**：直接在瀏覽器錄音，或匯入音檔、影片，每個最大 500 MB。
-- 🗺️ **一份內容，兩種看法**：標題和列點會即時變成心智圖，改其中一邊，另一邊就跟著改。
+- 🗺️ **一份內容，兩種看法**：標題和列點會即時變成心智圖，改其中一邊，另一邊就跟著改。有心智圖、邏輯圖、組織圖、樹狀圖四種版面。
 - 🔁 **逐字稿可以重聽**：點時間，就從那一句開始播放。
 - ✨ **AI 學習夥伴**：針對一篇筆記或整個資料夾摘要、出題、答疑，問資料夾時會附上出自哪一篇。
 - ✍️ **格式化編輯或 Markdown**：支援圖片、數學公式和程式碼上色。
@@ -85,6 +85,25 @@ MindMapNote 目前免費。
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="public/landing/ai-zh-dark.webp">
     <img src="public/landing/ai-zh-light.webp" alt="筆記旁的 AI 學習夥伴，依照筆記出了兩題" width="720">
+  </picture>
+</p>
+
+### 手機上也好讀
+
+打開筆記時是閱讀狀態，不會誤觸改到內容，按「編輯」才開始改。點一下就能切換成心智圖，用由上往下讀的樹狀圖呈現。
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="public/landing/phone-zh-dark.webp">
+    <img src="public/landing/phone-zh-light.webp" alt="手機上閱讀筆記的畫面" width="220">
+  </picture>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="public/landing/phone-map-zh-dark.webp">
+    <img src="public/landing/phone-map-zh-light.webp" alt="同一篇筆記在手機上的樹狀圖" width="220">
+  </picture>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="public/landing/phone-ai-zh-dark.webp">
+    <img src="public/landing/phone-ai-zh-light.webp" alt="手機上的 AI 學習夥伴" width="220">
   </picture>
 </p>
 

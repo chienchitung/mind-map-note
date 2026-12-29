@@ -171,8 +171,8 @@ html:has(.home) { scroll-behavior: smooth; }
 .home-wave { position: absolute; left: 41.07%; top: 47.14%; width: 17.86%; }
 .home-demo-phone .home-wave { left: 26.74%; top: 47.85%; width: 46.51%; }
 :lang(en) .home-demo-phone .home-wave { top: 48.71%; }
-.home-wave g { animation: home-wave 3.6s steps(40) infinite; }
-@keyframes home-wave { to { transform: translateX(-200px); } }
+.home-wave g { animation: home-wave infinite; }
+@keyframes home-wave { to { transform: translateX(var(--speech-width)); } }
 @media (prefers-reduced-motion: reduce) {
   .home-wave g { animation: none; }
 }

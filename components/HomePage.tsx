@@ -113,11 +113,28 @@ const Screens: React.FC<{ names: string[]; alt: string }> = ({ names, alt }) => 
 };
 
 // The app's own sound wave (SoundWave.tsx), moving over the picture of a
-// recording, which was taken without it. Drawn twice, to go round.
-const SPEECH = [2, 5, 7, 4, 8, 6, 3, 1, 0, 3, 6, 9, 7, 5, 8, 4, 2, 0, 0, 2, 5, 8, 10, 7, 6, 9, 5, 3, 6, 4, 1, 0, 2, 6, 8, 5, 7, 4, 3, 1];
+// recording, which was taken without it. It goes as someone talking does:
+// phrases of uneven length, each made of syllables that start loud and fade,
+// trailing off into a pause for breath. One number is 90 ms of sound.
+const SPEECH = [
+    4, 9, 5, 2, 7, 10, 6, 2, 5, 8, 3, 6, 4, 1, 0, 0, 0, 0,
+    6, 10, 7, 3, 5, 2, 0, 0, 0,
+    3, 7, 4, 1, 8, 5, 2, 9, 10, 6, 2, 5, 3, 7, 4, 1, 4, 2, 1, 0, 0, 0, 0, 0, 0, 0,
+    5, 3, 9, 8, 4, 1, 6, 3, 1, 0, 0,
+    7, 4, 10, 8, 5, 2, 6, 9, 5, 2, 3, 7, 4, 2, 5, 3, 1, 1, 0, 0, 0, 0, 0,
+    8, 5, 2, 4, 1, 0, 0, 0, 0,
+    2, 6, 4, 8, 10, 7, 3, 1, 5, 8, 4, 2, 6, 3, 4, 2, 1, 0, 0, 0, 0, 0, 0,
+];
+const WAVE_BARS = 40;
+const SPEECH_STYLE = {
+    '--speech-width': `${-SPEECH.length * WAVE_STEP}px`,
+    animationDuration: `${SPEECH.length * 90}ms`,
+    animationTimingFunction: `steps(${SPEECH.length})`,
+} as React.CSSProperties;
+// The start is drawn again at the end, to go round.
 const MovingWave: React.FC = () => (
-    <svg viewBox={`0 0 ${SPEECH.length * WAVE_STEP} ${WAVE_HEIGHT}`} fill="currentColor" className="home-wave text-red-500" aria-hidden>
-        <g>{[...SPEECH, ...SPEECH].map((level, index) => <WaveBar key={index} index={index} level={level / 10} />)}</g>
+    <svg viewBox={`0 0 ${WAVE_BARS * WAVE_STEP} ${WAVE_HEIGHT}`} fill="currentColor" className="home-wave text-red-500" aria-hidden>
+        <g style={SPEECH_STYLE}>{[...SPEECH, ...SPEECH.slice(0, WAVE_BARS)].map((level, index) => <WaveBar key={index} index={index} level={level / 10} />)}</g>
     </svg>
 );
 

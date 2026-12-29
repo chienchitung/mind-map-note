@@ -199,9 +199,9 @@ const TwoDevices: React.FC = () => {
     );
 };
 
-// Breaks Chinese at its commas rather than inside a word.
+// Breaks Chinese at its commas and full stops rather than inside a word.
 const Phrases: React.FC<{ text: string }> = ({ text }) => (
-    <>{text.split(/(?<=，)/).map(phrase => <span key={phrase} className="inline-block">{phrase}</span>)}</>
+    <>{text.split(/(?<=[，。])/).map(phrase => <span key={phrase} className="inline-block">{phrase}</span>)}</>
 );
 
 // What it does, a large picture of it, and three details below.
@@ -270,7 +270,7 @@ const HomePage: React.FC = () => {
         <div className="home min-h-screen bg-primary text-text-main font-sans">
             <a href="#top" className="sr-only focus:not-sr-only focus:fixed focus:z-40 focus:top-3 focus:left-3 focus:px-4 focus:py-2 focus:rounded-full focus:bg-accent focus:text-white">{t('home.skip')}</a>
             <header className="glass-surface sticky top-0 z-30 border-b border-border-color/60">
-                <div className="home-width h-16 flex items-center gap-2 sm:gap-6">
+                <div className="home-width h-16 flex items-center gap-1 sm:gap-6">
                     <a href="#top" className="mr-auto" aria-label="MindMapNote"><Wordmark /></a>
                     <nav className="hidden md:flex items-center gap-6 text-sm text-text-secondary" aria-label={t('home.navLabel')}>
                         <a href="#features" className="hover:text-text-main">{t('home.navFeatures')}</a>
@@ -282,11 +282,11 @@ const HomePage: React.FC = () => {
                         type="button"
                         lang={language === 'zh' ? 'en' : 'zh-Hant'}
                         onClick={() => setLanguageChoice(language === 'zh' ? 'en' : 'zh')}
-                        className="px-3 min-w-11 h-11 md:h-9 rounded-full text-sm text-text-secondary hover:bg-secondary hover:text-text-main"
+                        className="px-2 sm:px-3 min-w-11 h-11 md:h-9 rounded-full text-sm text-text-secondary hover:bg-secondary hover:text-text-main"
                     >
                         {language === 'zh' ? 'EN' : '中文'}
                     </button>
-                    <a href="#signin" className={`${primaryButton} h-11 md:h-9 px-5 text-sm bg-accent text-white`}>{t('cloud.signIn')}</a>
+                    <a href="#signin" className={`${primaryButton} h-11 md:h-9 px-4 sm:px-5 text-sm bg-accent text-white`}>{t('cloud.signIn')}</a>
                 </div>
             </header>
 
@@ -298,7 +298,8 @@ const HomePage: React.FC = () => {
                         <span className="block md:inline">{t('home.title2')}</span>
                     </h1>
                     <p className="mt-4 sm:mt-5 mx-auto max-w-[42rem] text-base sm:text-xl text-text-secondary leading-relaxed [text-wrap:pretty]"><Phrases text={t('home.intro')} /></p>
-                    <a href="#signup" className={`${primaryButton} mt-6 sm:mt-8 mb-10 sm:mb-14 h-12 px-7 text-base bg-accent text-white`}>{t('home.start')}</a>
+                    <a href="#signup" className={`${primaryButton} mt-6 sm:mt-8 h-12 px-7 text-base bg-accent text-white`}>{t('home.start')}</a>
+                    <p className="mt-4 mb-10 sm:mb-14 text-sm text-text-secondary leading-relaxed [text-wrap:balance]">{t('home.startNote')}</p>
                     <RecordingToMap />
                 </section>
 

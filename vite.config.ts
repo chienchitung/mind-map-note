@@ -37,7 +37,7 @@ export default defineConfig(({ mode }) => {
             id: '/',
             name: 'MindMapNote',
             short_name: 'MindMapNote',
-            description: '用 Markdown 寫筆記，自動整理成心智圖。',
+            description: '把錄音整理成筆記和心智圖。上課、開會錄下來，AI 幫你寫成有標題、有重點的筆記，沒聽懂的地方可以點回去重聽。',
             lang: 'zh-Hant',
             start_url: '/',
             scope: '/',

@@ -2,6 +2,7 @@ import React, { useEffect, useId, useRef, useState } from 'react';
 import {
     CloudIcon, ExportIcon, FolderIcon, HistoryIcon, ImageIcon, KeyIcon, LogoIcon, MicIcon, MindMapIcon, SearchIcon, ChevronDownIcon,
 } from './icons';
+import { AI_DETAILS, Details, Phrases, SYNC_DETAILS, VOICE_DETAILS, type Detail } from './HomeDetails';
 import { WAVE_HEIGHT, WAVE_STEP, WaveBar } from './SoundWave';
 import { useTranslation } from '../contexts/LanguageContext';
 import { useTheme } from '../hooks/useTheme';
@@ -199,20 +200,13 @@ const TwoDevices: React.FC = () => {
     );
 };
 
-// Breaks Chinese at its commas and full stops rather than inside a word.
-const Phrases: React.FC<{ text: string }> = ({ text }) => (
-    <>{text.split(/(?<=[，。])/).map(phrase => <span key={phrase} className="inline-block">{phrase}</span>)}</>
-);
-
-// What it does, a large picture of it, and three details below.
-const Feature: React.FC<{ title: string; body: string; points: string[]; children: React.ReactNode }> = ({ title, body, points, children }) => (
+// What it does, a large picture of it, and three details of it below.
+const Feature: React.FC<{ title: string; body: string; details: Detail[]; children: React.ReactNode }> = ({ title, body, details, children }) => (
     <div>
         <h2 className="home-h2 text-center"><Phrases text={title} /></h2>
         <p className="mt-4 mx-auto max-w-[40rem] text-center text-base sm:text-lg text-text-secondary leading-relaxed [text-wrap:balance]">{body}</p>
         <div className="home-panel mt-8 sm:mt-12 rounded-[1.25rem] md:rounded-[2rem] px-4 py-8 sm:px-10 sm:py-10 lg:px-24 lg:py-16">{children}</div>
-        <ul className="mt-6 sm:mt-8 grid sm:grid-cols-3 gap-x-10 gap-y-3 pl-5 sm:pl-0 list-disc sm:list-none marker:text-accent">
-            {points.map(point => <li key={point} className="text-[15px] sm:text-base leading-relaxed">{point}</li>)}
-        </ul>
+        <Details details={details} />
     </div>
 );
 
@@ -309,13 +303,13 @@ const HomePage: React.FC = () => {
                 </section>
 
                 <section id="features" className="home-width scroll-mt-16 pt-20 sm:pt-28 flex flex-col gap-24 sm:gap-32">
-                    <Feature title={t('home.voiceTitle')} body={t('home.voiceBody')} points={[t('home.voicePoint1'), t('home.voicePoint2'), t('home.voicePoint3')]}>
+                    <Feature title={t('home.voiceTitle')} body={t('home.voiceBody')} details={VOICE_DETAILS}>
                         <Screens names={['voice-1', 'voice-2', 'voice']} alt={t('home.altVoice')} />
                     </Feature>
-                    <Feature title={t('home.aiTitle')} body={t('home.aiBody')} points={[t('home.aiPoint1'), t('home.aiPoint2'), t('home.aiPoint3')]}>
+                    <Feature title={t('home.aiTitle')} body={t('home.aiBody')} details={AI_DETAILS}>
                         <Screens names={['ai-1', 'ai-2', 'ai']} alt={t('home.altAi')} />
                     </Feature>
-                    <Feature title={t('home.syncTitle')} body={t('home.syncBody')} points={[t('home.syncPoint1'), t('home.syncPoint2'), t('home.syncPoint3')]}>
+                    <Feature title={t('home.syncTitle')} body={t('home.syncBody')} details={SYNC_DETAILS}>
                         <TwoDevices />
                     </Feature>
                 </section>

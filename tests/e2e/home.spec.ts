@@ -37,12 +37,15 @@ test('the example goes from recording to mind map, and stays where the reader pu
   await expect(demo.locator('[aria-pressed=true]')).toHaveText('筆記');
 });
 
-for (const [name, width] of [['phone', 360], ['computer', 1400]] as const) {
+for (const [name, width] of [['phone', 360], ['tablet', 768], ['computer', 1400]] as const) {
   test(`the home page fits a ${name}, with every picture, in both languages`, async ({ page }) => {
     await page.setViewportSize({ width, height: 800 });
     await page.goto('/');
     for (const other of ['EN', '中文']) {
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+      // Nothing in the cards under the pictures is cut off by their edges.
+      expect(await page.locator('#features li').evaluateAll(cards => cards.filter(card => card.scrollWidth > card.clientWidth).length)).toBe(0);
+      await expect(page.locator('#features li h3')).toHaveCount(9);
       await expect.poll(() => page.evaluate(async () => {
         const images = [...document.querySelectorAll('img')];
         images.forEach(image => { image.loading = 'eager'; });

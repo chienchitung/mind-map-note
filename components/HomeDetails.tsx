@@ -7,7 +7,7 @@ import type { TranslationKey } from '../i18n/translations';
 // cards under the home page's pictures; the card's own words say the same, so
 // screen readers skip these.
 
-const surface = 'rounded-xl bg-elevated shadow-apple-sm';
+const surface = 'rounded-xl bg-elevated border border-border-color';
 type Icon = React.FC<{ className?: string }>;
 
 const Row: React.FC<{ icon: Icon; name: string; children?: React.ReactNode }> = ({ icon: IconOf, name, children }) => (
@@ -19,20 +19,28 @@ const Row: React.FC<{ icon: Icon; name: string; children?: React.ReactNode }> = 
 );
 
 const Bubble: React.FC<{ own?: boolean; children: React.ReactNode }> = ({ own, children }) => (
-    <div className={`w-fit max-w-[92%] px-3.5 py-2 rounded-2xl leading-normal ${own ? 'ml-auto rounded-br-md bg-accent text-white' : 'rounded-bl-md bg-elevated shadow-apple-sm'}`}>{children}</div>
+    <div className={`w-fit max-w-[92%] px-3.5 py-2 rounded-2xl leading-normal ${own ? 'ml-auto rounded-br-md bg-accent text-white' : 'rounded-bl-md bg-elevated border border-border-color'}`}>{children}</div>
 );
 
 const Done: React.FC = () => <CheckIcon className="w-4 h-4 text-accent [stroke-width:2.5]" />;
 
+const PLAYED = [3, 6, 4, 8, 5, 9, 6, 3, 7, 10, 6, 4, 8, 5, 2, 6, 9, 7, 4, 8, 5, 3, 7, 10, 8, 5, 3, 6, 4, 7, 9, 5, 3, 6, 8, 4, 6, 3, 5, 2];
 const Listen: React.FC = () => {
     const { t } = useTranslation();
+    const lines: [string, TranslationKey][] = [['00:19', 'home.signalLine1'], ['00:31', 'home.showLine1'], ['00:38', 'home.showLine2'], ['00:52', 'home.showLine3']];
     return (
-        <div className={`${surface} p-1.5`}>
-            <div className="flex items-center gap-3 h-9 px-2 text-text-secondary"><span className="w-10 flex-shrink-0 text-xs tabular-nums">00:31</span><span className="truncate">{t('home.showLine1')}</span></div>
-            <div className="flex items-center gap-3 h-11 px-2 rounded-lg bg-accent/10">
-                <span className="w-10 flex-shrink-0 text-xs font-semibold tabular-nums text-accent">00:38</span>
-                <span className="min-w-0 truncate font-medium">{t('home.showLine2')}</span>
-                <span className="ml-auto flex flex-shrink-0 items-center justify-center w-7 h-7 rounded-full bg-accent text-white"><PlayIcon className="w-3 h-3 translate-x-px" /></span>
+        <div className={`${surface} p-2 sm:p-3 text-[15px]`}>
+            {lines.map(([time, words], index) => (
+                <div key={time} className={`flex items-center gap-2 sm:gap-4 h-11 px-2 sm:px-3 rounded-lg ${index === 2 ? 'bg-accent/20' : 'text-text-secondary'}`}>
+                    <span className={`w-11 flex-shrink-0 font-mono text-[13px] tabular-nums ${index === 2 ? 'text-accent' : ''}`}>{time}</span>
+                    <span className="min-w-0 truncate">{t(words)}</span>
+                </div>
+            ))}
+            <div className="flex items-center gap-4 mt-2 px-3 pt-3 pb-2 border-t border-border-color">
+                <span className="flex flex-shrink-0 items-center justify-center w-10 h-10 rounded-full bg-accent text-white"><PlayIcon className="w-4 h-4 translate-x-px" /></span>
+                <span className="flex flex-1 items-center justify-between h-9 min-w-0 overflow-hidden">
+                    {PLAYED.map((level, index) => <span key={index} className={`w-[3px] rounded-full ${index < 15 ? 'bg-accent' : 'bg-text-secondary/35'}`} style={{ height: `${level * 10}%` }} />)}
+                </span>
             </div>
         </div>
     );
@@ -66,7 +74,12 @@ const Paste: React.FC = () => {
 
 const Quiz: React.FC = () => {
     const { t } = useTranslation();
-    return <div className="flex flex-col gap-2"><Bubble own>{t('home.showQuizAsk')}</Bubble><Bubble>{t('home.showQuizAnswer')}</Bubble></div>;
+    return (
+        <div className="flex flex-col gap-3 text-[15px]">
+            <Bubble own>{t('home.showQuizAsk')}</Bubble><Bubble>{t('home.showQuizAnswer')}</Bubble>
+            <Bubble own>{t('home.showQuizReply')}</Bubble><Bubble>{t('home.showQuizCheck')}</Bubble>
+        </div>
+    );
 };
 
 const Tasks: React.FC = () => {
@@ -91,12 +104,17 @@ const Insert: React.FC = () => {
 
 const Offline: React.FC = () => {
     const { t } = useTranslation();
-    return (
-        <div className="flex flex-col gap-2">
-            <Row icon={PhoneIcon} name={t('home.showOffline')}><Done /></Row>
-            <Row icon={CloudIcon} name={t('home.showOnline')}><Done /></Row>
-        </div>
+    const stop = (IconOf: Icon, name: TranslationKey, isMiddle = false) => (
+        <span className="flex flex-col items-center gap-2 text-text-secondary">
+            <span className="flex items-center h-16 sm:h-20">
+            <span className={`flex items-center justify-center rounded-2xl ${isMiddle ? 'w-16 h-16 sm:w-20 sm:h-20 bg-accent text-white home-glow' : `w-14 h-14 sm:w-16 sm:h-16 ${surface} text-text-main`}`}><IconOf className="w-7 h-7" /></span></span>
+            {t(name)}
+        </span>
     );
+    const line = (order: number) => (
+        <svg viewBox="0 0 100 4" preserveAspectRatio="none" className="flex-1 mx-3 h-1 -mt-7"><path d="M0 2H100" className="signal-line" /><path d="M0 2H100" pathLength={100} className="signal-light" style={{ animationDelay: `${order * 700}ms` }} /></svg>
+    );
+    return <div className="flex items-center py-4 sm:py-8">{stop(PhoneIcon, 'home.devicePhone')}{line(0)}{stop(CloudIcon, 'home.deviceCloud', true)}{line(1)}{stop(ComputerIcon, 'home.deviceComputer')}</div>;
 };
 
 const Merge: React.FC = () => {
@@ -130,16 +148,16 @@ export const VOICE_DETAILS: Detail[] = [[Listen, 'home.voicePoint1'], [Files, 'h
 export const AI_DETAILS: Detail[] = [[Quiz, 'home.aiPoint1'], [Tasks, 'home.aiPoint2'], [Insert, 'home.aiPoint3']];
 export const SYNC_DETAILS: Detail[] = [[Offline, 'home.syncPoint1'], [Merge, 'home.syncPoint2'], [Both, 'home.syncPoint3']];
 
-// The words, and what they look like in the app: below them, or beside them
-// on a tablet, where three cards in a row would be too narrow.
+// The words, and what they look like in the app. The first is the one to
+// remember, and gets the room.
 export const Details: React.FC<{ details: Detail[] }> = ({ details }) => {
     const { t } = useTranslation();
     return (
-        <ul className="mt-3 sm:mt-4 grid grid-cols-1 lg:grid-cols-3 gap-3 sm:gap-4">
-            {details.map(([Show, words]) => (
-                <li key={words} className="min-w-0 rounded-[1.25rem] md:rounded-3xl bg-secondary p-5 sm:p-6 grid grid-cols-1 sm:grid-cols-2 sm:items-center lg:grid-cols-1 lg:grid-rows-[1fr_auto] lg:items-start gap-x-8 gap-y-4 lg:gap-y-6">
-                    <h3 className="text-[17px] sm:text-lg font-semibold leading-snug [text-wrap:balance]"><Phrases text={t(words)} /></h3>
-                    <div className="min-w-0 text-sm lg:min-h-[6.75rem] lg:self-end flex flex-col justify-center" aria-hidden><Show /></div>
+        <ul className="mt-3 sm:mt-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 sm:gap-4">
+            {details.map(([Show, words], index) => (
+                <li key={words} className={`min-w-0 home-card rounded-[1.25rem] md:rounded-3xl p-5 sm:p-6 flex flex-col gap-5 ${index === 0 ? 'home-card-main sm:col-span-2 lg:col-span-3 lg:row-span-2 lg:p-9' : 'lg:col-span-2'}`}>
+                    <h3 className={`font-semibold leading-snug [text-wrap:balance] ${index === 0 ? 'text-xl sm:text-2xl' : 'text-[17px] sm:text-lg'}`}><Phrases text={t(words)} /></h3>
+                    <div className="min-w-0 text-sm flex-1 flex flex-col justify-center" aria-hidden><Show /></div>
                 </li>
             ))}
         </ul>

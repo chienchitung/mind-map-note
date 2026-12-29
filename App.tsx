@@ -1375,6 +1375,7 @@ const App: React.FC<{ signedInUser: CloudUser; busyRef: React.RefObject<boolean>
     <Suspense fallback={<div className="h-full flex items-center justify-center"><Spinner className="w-6 h-6 text-accent" /></div>}>
       <AIPanel
         onToggleCollapse={() => setIsAIPanelOpen(false)}
+        isFullScreen={isMobile}
         onNewConversation={handleNewConversation}
         messages={chatMessages}
         onSendMessage={handleSendChatMessage}
@@ -1603,12 +1604,10 @@ const App: React.FC<{ signedInUser: CloudUser; busyRef: React.RefObject<boolean>
 
         {isMobile ? (
           isAIPanelOpen && (
-            <>
-              <div className="fixed inset-0 bg-black/40 z-40" onClick={() => setIsAIPanelOpen(false)} />
-              <aside className="fixed inset-y-0 right-0 w-[90vw] max-w-md bg-secondary z-50 shadow-apple-lg">
-                {aiPanelElement}
-              </aside>
-            </>
+            // As tall as what the keyboard leaves, so the question box stays in view.
+            <aside className="fixed inset-x-0 top-[var(--app-top,0px)] h-[var(--app-height,100dvh)] bg-secondary z-50">
+              {aiPanelElement}
+            </aside>
           )
         ) : (
           <aside

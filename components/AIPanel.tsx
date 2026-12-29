@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect, useLayoutEffect } from 'react';
-import { ChevronDoubleRightIcon, ChatbotIcon, RestartIcon, CopyIcon, CheckIcon, InsertIcon } from './icons';
+import { ChevronDoubleRightIcon, XIcon, ChatbotIcon, RestartIcon, CopyIcon, CheckIcon, InsertIcon } from './icons';
 import MarkdownPreview from './MarkdownPreview';
 import { Images } from '../types';
 import { useTranslation } from '../contexts/LanguageContext';
@@ -14,6 +14,8 @@ export interface ChatMessage {
 
 interface AIPanelProps {
   onToggleCollapse: () => void;
+  /** Phones: covers the note, so there is no note beside it to go back to. */
+  isFullScreen?: boolean;
   onNewConversation: () => void;
   messages: ChatMessage[];
   onSendMessage: (message: string) => void;
@@ -66,7 +68,7 @@ const ReplyActions: React.FC<{ text: string; onInsert: (text: string) => void }>
 };
 
 
-const AIPanel: React.FC<AIPanelProps> = ({ onToggleCollapse, onNewConversation, messages, onSendMessage, onStopGenerating, isLoading, isStreaming, onInsertReply, images, folderName, isAskingFolder, onAskFolder, onAskNote, sourceName, onOpenSource }) => {
+const AIPanel: React.FC<AIPanelProps> = ({ onToggleCollapse, isFullScreen = false, onNewConversation, messages, onSendMessage, onStopGenerating, isLoading, isStreaming, onInsertReply, images, folderName, isAskingFolder, onAskFolder, onAskNote, sourceName, onOpenSource }) => {
   const { t } = useTranslation();
   const [input, setInput] = useState('');
   const messagesEndRef = useRef<HTMLDivElement>(null);
@@ -166,6 +168,8 @@ const AIPanel: React.FC<AIPanelProps> = ({ onToggleCollapse, onNewConversation, 
     </button>
   );
 
+  const iconButton = isFullScreen ? 'w-11 h-11 flex items-center justify-center' : 'p-1.5';
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (input.trim() && !isLoading) {
@@ -177,7 +181,7 @@ const AIPanel: React.FC<AIPanelProps> = ({ onToggleCollapse, onNewConversation, 
   return (
     <div className="h-full bg-secondary flex flex-col">
       <div
-        className="flex items-center justify-between p-4 border-b border-border-color/70 flex-shrink-0"
+        className={`flex items-center justify-between ${isFullScreen ? 'pl-4 pr-2 py-1' : 'p-4'} border-b border-border-color/70 flex-shrink-0`}
       >
         <div className="flex items-center gap-2.5">
             <ChatbotIcon className="w-5 h-5 text-accent" />
@@ -187,14 +191,14 @@ const AIPanel: React.FC<AIPanelProps> = ({ onToggleCollapse, onNewConversation, 
           <button
             onClick={onNewConversation}
             disabled={isLoading || messages.length === 0}
-            className="p-1.5 rounded-full text-text-secondary hover:bg-border-color/50 transition-all duration-150 ease-apple active:scale-90 disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-transparent"
+            className={`${iconButton} rounded-full text-text-secondary hover:bg-border-color/50 transition-all duration-150 ease-apple active:scale-90 disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-transparent`}
             title={t('aiPanel.newConversation')}
             aria-label={t('aiPanel.newConversation')}
           >
             <RestartIcon className="w-4 h-4" />
           </button>
-          <button onClick={onToggleCollapse} className="p-1.5 rounded-full text-text-secondary hover:bg-border-color/50 transition-all duration-150 ease-apple active:scale-90" title={t('aiPanel.collapse')} aria-label={t('aiPanel.collapseLabel')}>
-            <ChevronDoubleRightIcon className="w-4 h-4" />
+          <button onClick={onToggleCollapse} className={`${iconButton} rounded-full text-text-secondary hover:bg-border-color/50 transition-all duration-150 ease-apple active:scale-90`} title={t(isFullScreen ? 'common.close' : 'aiPanel.collapse')} aria-label={t(isFullScreen ? 'common.close' : 'aiPanel.collapseLabel')}>
+            {isFullScreen ? <XIcon className="w-5 h-5" /> : <ChevronDoubleRightIcon className="w-4 h-4" />}
           </button>
         </div>
       </div>

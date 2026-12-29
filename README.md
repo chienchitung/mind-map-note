@@ -21,10 +21,7 @@
 </p>
 
 <p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="public/landing/map-en-dark.webp">
-    <img src="public/landing/map-en-light.webp" alt="A lecture note shown as a mind map" width="100%">
-  </picture>
+  <a href="https://mindmapnote.vercel.app"><img src="docs/images/home-en.webp" alt="The home page: sound turns into a transcript, a note and a mind map" width="100%"></a>
 </p>
 
 Record a class or meeting, and AI writes it up as a note with headings and key points. The same note is also a mind map, and clicking a line of the transcript plays the recording from there. You can write notes from scratch too, and they follow your account to every device.
@@ -55,6 +52,14 @@ MindMapNote is free for now.
 
 ## How it looks
 
+### From rambling to readable
+
+A minute of a lecture as it was said, and the note made from it.
+
+<p align="center">
+  <img src="docs/images/compare-en.webp" alt="A rambling passage with the filler words crossed out, next to a short note with two key points" width="720">
+</p>
+
 ### Write it as a note
 
 Format with buttons as in a word processor, or switch to Markdown.
@@ -63,6 +68,17 @@ Format with buttons as in a word processor, or switch to Markdown.
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="public/landing/write-en-dark.webp">
     <img src="public/landing/write-en-light.webp" alt="The note editor, with headings and bullet points" width="720">
+  </picture>
+</p>
+
+### See it as a mind map
+
+Headings and lists become branches. Change one side and the other follows.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="public/landing/map-en-dark.webp">
+    <img src="public/landing/map-en-light.webp" alt="A lecture note shown as a mind map" width="720">
   </picture>
 </p>
 

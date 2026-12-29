@@ -1,9 +1,9 @@
-import fs from 'node:fs';
 import path from 'node:path';
 import type { Page } from '@playwright/test';
 import { test, expect, openApp } from '../e2e/helpers';
 import { addRecording, wav } from '../e2e/fakeVoice';
 import { translations, type TranslationKey } from '../../i18n/translations';
+import { saveWebp } from './saveWebp';
 import { samples, type Sample } from './samples';
 
 const OUT = path.resolve(import.meta.dirname, '../../public/landing');
@@ -28,23 +28,10 @@ const backup = (sample: Sample) => {
   return { app: 'mind-map-note', version: 1, exportedAt: at, tree, notes, images: {} };
 };
 
-// Saved as WebP, which only the browser here can write.
 const save = async (page: Page, name: string) => {
   await page.mouse.move(700, 5);
   await page.waitForTimeout(700);
-  const png = (await page.screenshot({ animations: 'disabled' })).toString('base64');
-  const webp = await page.evaluate(async data => {
-    const image = new Image();
-    image.src = `data:image/png;base64,${data}`;
-    await image.decode();
-    const canvas = document.createElement('canvas');
-    canvas.width = image.width;
-    canvas.height = image.height;
-    canvas.getContext('2d')!.drawImage(image, 0, 0);
-    return canvas.toDataURL('image/webp', 0.86).split(',')[1];
-  }, png);
-  fs.mkdirSync(OUT, { recursive: true });
-  fs.writeFileSync(path.join(OUT, `${name}.webp`), Buffer.from(webp, 'base64'));
+  await saveWebp(page, await page.screenshot({ animations: 'disabled' }), path.join(OUT, `${name}.webp`));
 };
 
 for (const language of ['zh', 'en'] as const) {

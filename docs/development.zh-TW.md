@@ -36,7 +36,7 @@ uvicorn main:app --reload --port 8000
 npm run build    # 建置正式版
 npm run preview  # 預覽建置後的成果
 npm run typecheck  # 型別檢查
-npm run screenshots  # 介面改版後，重拍介紹首頁用的畫面（public/landing）
+npm run screenshots  # 介面改版後，重拍介紹首頁用的畫面（public/landing）和 README 的圖（docs/images）
 npm test         # 自動測試（第一次要先執行 npx playwright install chromium）
 ```
 

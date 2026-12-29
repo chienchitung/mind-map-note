@@ -377,6 +377,13 @@ export const BulletListIcon: React.FC<IconProps> = ({ className }) => (
     </svg>
 );
 
+export const TaskListIcon: React.FC<IconProps> = ({ className }) => (
+    <svg xmlns="http://www.w3.org/2000/svg" className={className} fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor">
+        <rect x="3.75" y="3.75" width="16.5" height="16.5" rx="4" />
+        <path strokeLinecap="round" strokeLinejoin="round" d="M8 12.25l2.75 2.75L16 9.25" />
+    </svg>
+);
+
 export const OrderedListIcon: React.FC<IconProps> = ({ className }) => (
     <svg xmlns="http://www.w3.org/2000/svg" className={className} fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor">
         <path strokeLinecap="round" strokeLinejoin="round" d="M8.25 6.75h12M8.25 12h12m-12 5.25h12" />

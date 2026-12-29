@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { ViewMode, MindMapLayout } from '../types';
 import {
-  ChatbotIcon, CheckIcon, CopyIcon, DocumentIcon, ExportIcon, HistoryIcon, LogicDiagramIcon, MenuIcon,
+  ChatbotIcon, CheckIcon, CopyIcon, DocumentIcon, ExportIcon, FullMapIcon, HistoryIcon, LogicDiagramIcon, MenuIcon,
   MicIcon, MindMapLayoutIcon, MoreIcon, OrganizationalChartIcon, RedoIcon, SearchIcon, TreeLayoutIcon, UndoIcon, UploadIcon,
 } from './icons';
 import Spinner from './Spinner';
@@ -35,6 +35,7 @@ interface MobileHeaderProps {
   canRedo: boolean;
   onToggleAIPanel: () => void;
   isAILoading: boolean;
+  onFocusRead: () => void;
   onFindInNote: () => void;
   onShowVersionHistory: () => void;
   onCopyNote: () => void;
@@ -61,7 +62,7 @@ interface MenuItem {
 const MobileHeader: React.FC<MobileHeaderProps> = ({
   title, hasNote, isEditing, onDoneEditing, isHidden, viewMode, mindMapLayout, onLayoutChange, editorMode, onEditorModeChange,
   markdown, createdAt, updatedAt, onToggleSidebar, onOpenSearch, onUndo, onRedo, canUndo, canRedo, onToggleAIPanel, isAILoading,
-  onFindInNote, onShowVersionHistory, onCopyNote, onRecord, onImportRecordings, onExportMarkdown, onExportPDF, onExportMindMapImage, account,
+  onFocusRead, onFindInNote, onShowVersionHistory, onCopyNote, onRecord, onImportRecordings, onExportMarkdown, onExportPDF, onExportMindMapImage, account,
 }) => {
   const { t } = useTranslation();
   const [isMenuOpen, setIsMenuOpen] = useState(false);
@@ -82,6 +83,7 @@ const MobileHeader: React.FC<MobileHeaderProps> = ({
       { key: 'layout-org', label: t('header.layoutOrganizational'), Icon: OrganizationalChartIcon, onClick: () => onLayoutChange(MindMapLayout.Organizational), checked: mindMapLayout === MindMapLayout.Organizational },
     ] : [],
     [
+      ...(!isMindMapView ? [{ key: 'focus', label: t('focus.start'), Icon: FullMapIcon, onClick: onFocusRead, disabled: !hasNote }] : []),
       { key: 'ai', label: t('header.aiPartner'), Icon: ChatbotIcon, onClick: onToggleAIPanel, disabled: !hasNote || isAILoading },
       { key: 'import', label: t('header.importRecordings'), Icon: UploadIcon, onClick: onImportRecordings },
     ],

@@ -51,6 +51,8 @@ export interface MindMapNode {
   level: number; // The calculated hierarchy level
   prefix: string; // The original markdown prefix (e.g., "## ", "  - ")
   imageUrl?: string;
+  // Only on a to-do: whether it is done.
+  checked?: boolean;
   // Raw markdown lines that followed this node's own line in the source
   // document, up to (but not including) the next heading/list line —
   // paragraphs, blockquotes, tables, code fences, standalone images, blank

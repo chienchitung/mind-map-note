@@ -317,10 +317,10 @@ const Editor = forwardRef<EditorHandle, EditorProps>(({
       const currentLine = value.substring(lineStart, lineEnd === -1 ? value.length : lineEnd);
 
       // Check for bulleted list item (e.g., "- ", "* ", "+ ")
-      const bulletMatch = currentLine.match(/^(\s*[-*+]\s+)(.*)$/);
+      const bulletMatch = currentLine.match(/^(\s*[-*+]\s+(?:\[[ xX]\]\s+)?)(.*)$/);
       if (bulletMatch) {
         e.preventDefault();
-        const prefix = bulletMatch[1];
+        const prefix = bulletMatch[1].replace(/\[[xX]\]/, '[ ]');
         const content = bulletMatch[2];
         
         if (content.trim() === '') { // Empty list item, so break out

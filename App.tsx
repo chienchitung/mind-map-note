@@ -10,7 +10,7 @@ import useLocalStorage from './hooks/useLocalStorage';
 import { useTheme, type ThemeChoice } from './hooks/useTheme';
 import { useIsMobile } from './hooks/useMediaQuery';
 import { useBackToClose } from './hooks/useBackToClose';
-import { EDITING_SCROLLER, READING_SCROLLER, goToNotePlace, notePlace } from './utils/notePlace';
+import { EDITING_SCROLLER, FOCUS_SCROLLER, READING_SCROLLER, goToNotePlace, notePlace } from './utils/notePlace';
 import KeyGuide, { type KeyPurpose } from './components/KeyGuide';
 import { useVoiceNotePipeline, VoiceRecordingData } from './hooks/useVoiceNotePipeline';
 import { useVoiceRecordingsStorage } from './hooks/useVoiceRecordingsStorage';
@@ -51,6 +51,7 @@ import { useImportQueue, type ImportQueue } from './hooks/useImportQueue';
 import { useWakeLock } from './hooks/useWakeLock';
 import { isTranscriptFile, parseTranscript, readTranscriptFile, type ImportedTranscript } from './utils/transcriptFile';
 import { parseMarkdownToMindMap, findBlockOrdinal, findMindMapNode, stripInlineMarkdown } from './utils/markdownParser';
+import { toggleTaskLine } from './utils/tasks';
 import { normalizeAiMarkdown } from './utils/normalizeAiMarkdown';
 import { useTranslation } from './contexts/LanguageContext';
 import { TRANSCRIPTION_LANGUAGE_STORAGE_KEY, type TranscriptionLanguage } from './utils/transcriptionLanguage';
@@ -72,6 +73,7 @@ const AIPanel = lazy(() => import('./components/AIPanel'));
 // starts instead of holding up its first paint.
 const MarkdownPreview = lazy(() => import('./components/MarkdownPreview'));
 const NoteReader = lazy(() => import('./components/NoteReader'));
+const FocusReader = lazy(() => import('./components/FocusReader'));
 // The mind map view (and d3) loads the first time it's opened.
 const MindMap = lazy(() => import('./components/MindMap'));
 
@@ -390,6 +392,21 @@ const App: React.FC<{ signedInUser: CloudUser; busyRef: React.RefObject<boolean>
     setEditingNoteId(null);
     if (place) goToNotePlace(READING_SCROLLER, place);
   };
+  // Only the note, over the whole window.
+  const [isFocusReading, setIsFocusReading] = useState(false);
+  useEffect(() => { setIsFocusReading(false); }, [activeNoteId]);
+  const noteScroller = isPhoneReading ? READING_SCROLLER : EDITING_SCROLLER;
+  const startFocusReading = () => {
+    if (!activeNoteId) return;
+    const place = viewMode === ViewMode.MindMap ? null : notePlace(noteScroller);
+    setIsFocusReading(true);
+    if (place) goToNotePlace(FOCUS_SCROLLER, place);
+  };
+  const stopFocusReading = () => {
+    const place = viewMode === ViewMode.MindMap ? null : notePlace(FOCUS_SCROLLER);
+    setIsFocusReading(false);
+    if (place) goToNotePlace(noteScroller, place);
+  };
   // Also when leaving the new note without pressing Done.
   const isWritingNewNote = isPhoneEditing && newNoteId === activeNoteId;
   useEffect(() => {
@@ -569,6 +586,11 @@ const App: React.FC<{ signedInUser: CloudUser; busyRef: React.RefObject<boolean>
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
+      if (isFocusReading) {
+        if (e.key === 'Escape') { stopFocusReading(); return; }
+        // What the rest would open lies underneath.
+        if (!(e.metaKey || e.ctrlKey) || !['z', 'y'].includes(e.key.toLowerCase())) return;
+      }
       const isEditing = 
         e.target instanceof HTMLInputElement || 
         e.target instanceof HTMLTextAreaElement || 
@@ -586,6 +608,7 @@ const App: React.FC<{ signedInUser: CloudUser; busyRef: React.RefObject<boolean>
               case '1': e.preventDefault(); setViewMode(ViewMode.Editor); break;
               case '2': e.preventDefault(); if (hasPreview) setViewMode(ViewMode.Preview); break;
               case '3': e.preventDefault(); setViewMode(ViewMode.MindMap); break;
+              case '4': e.preventDefault(); startFocusReading(); break;
               case 'f': case 'k': e.preventDefault(); setIsSearchOpen(true); break;
               // The formatted editor undoes its own typing and marks the
               // key handled; undoing here as well undid twice.
@@ -610,7 +633,7 @@ const App: React.FC<{ signedInUser: CloudUser; busyRef: React.RefObject<boolean>
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [canUndo, canRedo, undo, redo, isHelpModalOpen, isAIPanelOpen, isSettingsOpen, isVoiceNoteModalOpen, isMobile, isMobileSidebarOpen, hasPreview]);
+  }, [canUndo, canRedo, undo, redo, isHelpModalOpen, isAIPanelOpen, isSettingsOpen, isVoiceNoteModalOpen, isMobile, isMobileSidebarOpen, hasPreview, isFocusReading, activeNoteId, viewMode, noteScroller]);
 
   useEffect(() => {
     if (viewMode === ViewMode.MindMap && mindMapData) {
@@ -890,10 +913,20 @@ const App: React.FC<{ signedInUser: CloudUser; busyRef: React.RefObject<boolean>
         const lines = markdown.split('\n');
         const originalLine = targetNode.originalLine;
         // A replacer function, so "$&"-style patterns in the new name stay literal.
-        const updatedLine = originalLine.replace(targetNode.name, () => newName.trim());
+        // Only after the bullet and box, which may hold the same characters.
+        const start = targetNode.prefix.length;
+        const updatedLine = originalLine.slice(0, start) + originalLine.slice(start).replace(targetNode.name, () => newName.trim());
         lines[targetNode.lineNumber] = updatedLine;
         commitMarkdownNow(lines.join('\n'));
     }
+  };
+
+  const handleNodeTaskToggle = (nodeId: string) => {
+    const targetNode = mindMapData && findMindMapNode(mindMapData, nodeId);
+    if (!targetNode) return;
+    const lines = markdown.split('\n');
+    lines[targetNode.lineNumber] = toggleTaskLine(targetNode.originalLine);
+    commitMarkdownNow(lines.join('\n'));
   };
 
   // Matches the same `![alt](url)` syntax the mind-map parser itself looks
@@ -1460,6 +1493,7 @@ const App: React.FC<{ signedInUser: CloudUser; busyRef: React.RefObject<boolean>
 
   // The first one open is what "back" closes on a phone.
   useBackToClose(isMobile, [
+    { isOpen: isFocusReading, close: stopFocusReading },
     { isOpen: Boolean(keyGuide), close: () => setKeyGuide(null) },
     { isOpen: isSearchOpen, close: () => setIsSearchOpen(false) },
     { isOpen: isSettingsOpen, close: () => setIsSettingsOpen(false) },
@@ -1521,6 +1555,7 @@ const App: React.FC<{ signedInUser: CloudUser; busyRef: React.RefObject<boolean>
       canRedo={canRedo}
       onToggleAIPanel={handleToggleAIPanel}
       isAILoading={isAILoading && !isAIPanelOpen}
+      onFocusRead={startFocusReading}
       onFindInNote={() => { findOnOpenRef.current = true; startPhoneEditing(); }}
       onShowVersionHistory={() => setIsVersionHistoryOpen(true)}
       onCopyNote={handleCopyNote}
@@ -1559,9 +1594,21 @@ const App: React.FC<{ signedInUser: CloudUser; busyRef: React.RefObject<boolean>
         )}
       </div>
     )}
+    {isFocusReading && activeNoteId && (
+      <Suspense fallback={null}>
+        <FocusReader
+          title={activeNoteName}
+          markdown={markdown}
+          images={images}
+          updatedAt={tree[activeNoteId]?.updatedAt}
+          onMarkdownChange={commitMarkdownNow}
+          onClose={stopFocusReading}
+        />
+      </Suspense>
+    )}
     {/* Only built once the notes are there, so the editor starts with them. */}
     {!cloudSync.isFirstLoad && (
-    <div className="print:hidden flex flex-col h-full relative">
+    <div className="print:hidden flex flex-col h-full relative" inert={isFocusReading}>
       {isMobile ? mobileHeader : (
       <Header
         viewMode={viewMode}
@@ -1591,6 +1638,7 @@ const App: React.FC<{ signedInUser: CloudUser; busyRef: React.RefObject<boolean>
         cloudUser={cloudSync.user}
         onSignOut={() => { void handleSignOut(); }}
         onToggleSidebar={toggleSidebar}
+        onFocusRead={startFocusReading}
       />
       )}
       <div className="flex-grow flex overflow-hidden relative">
@@ -1647,6 +1695,7 @@ const App: React.FC<{ signedInUser: CloudUser; busyRef: React.RefObject<boolean>
                 updatedAt={tree[activeNoteId]?.updatedAt}
                 scrollToBlockOrdinal={scrollToBlockOrdinal}
                 onScrollComplete={() => { setScrollToBlockOrdinal(null); setScrollToLine(null); }}
+                onMarkdownChange={commitMarkdownNow}
               />
             </Suspense>
           ) : viewMode !== ViewMode.MindMap ? (
@@ -1688,6 +1737,7 @@ const App: React.FC<{ signedInUser: CloudUser; busyRef: React.RefObject<boolean>
                           images={images}
                           scrollToBlockOrdinal={scrollToBlockOrdinal}
                           onScrollComplete={() => setScrollToBlockOrdinal(null)}
+                          onMarkdownChange={commitMarkdownNow}
                         />
                       </div>
                     </Suspense>
@@ -1704,6 +1754,7 @@ const App: React.FC<{ signedInUser: CloudUser; busyRef: React.RefObject<boolean>
                       layout={mindMapLayout}
                       onNodeUpdate={handleNodeUpdate}
                       onNodeImageUpdate={handleNodeImageUpdate}
+                      onTaskToggle={handleNodeTaskToggle}
                       selectedNodeId={selectedNodeId}
                       setSelectedNodeId={setSelectedNodeId}
                       images={images}

@@ -1,7 +1,7 @@
 import React, { useRef, useMemo, useEffect, useCallback, useState, forwardRef, useImperativeHandle } from 'react';
 import * as d3 from 'd3';
 import { MindMapNode, MindMapLayout, Images } from '../types';
-import { PlusIcon, MinusIcon, ResetZoomIcon, FullMapIcon, ImageIcon, XIcon } from './icons';
+import { PlusIcon, MinusIcon, ResetZoomIcon, FullMapIcon, ImageIcon, XIcon, CheckIcon } from './icons';
 import { stripInlineMarkdown } from '../utils/markdownParser';
 import { compressImageFile } from '../utils/imageCompression';
 import { foldSlides } from '../utils/foldSlides';
@@ -18,6 +18,14 @@ const IMAGE_HEIGHT = 120;
 const IMAGE_NODE_WIDTH = 240;
 // The button with a node's slides, next to its text.
 const SLIDES_BUTTON_WIDTH = 46;
+// A to-do's box, and how many are done next to what they are listed under.
+const TASK_BOX_WIDTH = 26;
+const TASK_COUNT_WIDTH = 40;
+
+const taskCount = (node: MindMapNode): { done: number; total: number } | null => {
+  const tasks = node.children?.filter(child => child.checked !== undefined) ?? [];
+  return tasks.length ? { done: tasks.filter(task => task.checked).length, total: tasks.length } : null;
+};
 
 
 // The tree layout: how far each level is indented, where its line runs down
@@ -87,6 +95,7 @@ interface MindMapProps {
   onNodeUpdate: (nodeId: string, newName: string) => void;
   // `dataUrl` sets/replaces the node's image; `null` removes it entirely.
   onNodeImageUpdate: (nodeId: string, dataUrl: string | null) => void;
+  onTaskToggle: (nodeId: string) => void;
   selectedNodeId: string | null;
   setSelectedNodeId: (id: string | null) => void;
   images: Images;
@@ -158,7 +167,7 @@ const getNodeStyles = (depth: number, theme: 'light' | 'dark') => {
     }
 };
 
-const MindMap = forwardRef<MindMapHandle, MindMapProps>(({ data: note, layout, onNodeUpdate, onNodeImageUpdate, selectedNodeId, setSelectedNodeId, images, theme, noteId, compact = false, readOnly = false }, ref) => {
+const MindMap = forwardRef<MindMapHandle, MindMapProps>(({ data: note, layout, onNodeUpdate, onNodeImageUpdate, onTaskToggle, selectedNodeId, setSelectedNodeId, images, theme, noteId, compact = false, readOnly = false }, ref) => {
   const { t } = useTranslation();
   const { tree: data, slidesOf } = useMemo(() => foldSlides(note), [note]);
   const [slidesOpenId, setSlidesOpenId] = useState<string | null>(null);
@@ -293,7 +302,9 @@ const MindMap = forwardRef<MindMapHandle, MindMapProps>(({ data: note, layout, o
             Object.assign(measurementRef.current.style, text as Record<string, string>);
             measurementRef.current.style.padding = padding;
             measurementRef.current.innerText = stripInlineMarkdown(node.data.name);
-            const buttonWidth = slidesOf.has(node.data.id) ? SLIDES_BUTTON_WIDTH : 0;
+            const buttonWidth = (slidesOf.has(node.data.id) ? SLIDES_BUTTON_WIDTH : 0)
+                + (node.data.checked !== undefined ? TASK_BOX_WIDTH : 0)
+                + (taskCount(node.data) ? TASK_COUNT_WIDTH : 0);
             const maxWidth = treeWidth === null ? MAX_NODE_WIDTH
                 : Math.max(TREE_MIN_NODE_WIDTH, Math.min(MAX_NODE_WIDTH, treeWidth - node.depth * TREE_INDENT - buttonWidth));
             measurementRef.current.style.maxWidth = `${maxWidth}px`;
@@ -909,6 +920,11 @@ const MindMap = forwardRef<MindMapHandle, MindMapProps>(({ data: note, layout, o
             const { rect: rectStyle, text: textStyle, padding, rx: rectRadius } = getNodeStyles(node.depth, theme);
 
             const slides = slidesOf.get(node.data.id);
+            const isTask = node.data.checked !== undefined;
+            const tasks = taskCount(node.data);
+            // Clear of the fold button, where that is on the left.
+            const taskBoxInset = canToggle && layout === MindMapLayout.MindMap && node.data.side === 'left' ? 10 : 0;
+            const rightWidth = (slides ? SLIDES_BUTTON_WIDTH : 0) + (tasks ? TASK_COUNT_WIDTH : 0);
             const hasImage = !!node.data.imageUrl;
             let imageUrl: string | undefined = node.data.imageUrl;
             if (imageUrl?.startsWith('image://')) {
@@ -956,7 +972,7 @@ const MindMap = forwardRef<MindMapHandle, MindMapProps>(({ data: note, layout, o
                     <div
                         className={`w-full h-full flex flex-col items-center justify-center text-center select-none ${canEdit(isRoot) ? 'cursor-text' : ''}`}
                         onDoubleClick={canEdit(isRoot) ? (e) => handleTextClick(e, node.data.id) : undefined}
-                        style={{ ...textStyle, padding: padding, ...(slides && { paddingRight: PADDING_X / 2 + SLIDES_BUTTON_WIDTH }) }}
+                        style={{ ...textStyle, padding: padding, paddingRight: PADDING_X / 2 + rightWidth, paddingLeft: PADDING_X / 2 + (isTask ? TASK_BOX_WIDTH : 0), ...(node.data.checked && { color: 'var(--color-text-secondary)', textDecoration: 'line-through' }) }}
                     >
                         {hasImage && imageUrl && (
                             <img
@@ -969,6 +985,40 @@ const MindMap = forwardRef<MindMapHandle, MindMapProps>(({ data: note, layout, o
                         {!!stripInlineMarkdown(node.data.name) && (
                             <div className="flex-shrink-0">{stripInlineMarkdown(node.data.name)}</div>
                         )}
+                    </div>
+                  </foreignObject>
+                )}
+
+                {isTask && !isEditing && (
+                  <foreignObject x={-rectWidth / 2 + taskBoxInset} y={-rectHeight / 2} width={PADDING_X / 2 + TASK_BOX_WIDTH - taskBoxInset} height={rectHeight}>
+                    <button
+                        type="button"
+                        role="checkbox"
+                        aria-checked={node.data.checked}
+                        aria-label={`${t('task.done')}: ${stripInlineMarkdown(node.data.name)}`}
+                        className="w-full h-full flex items-center justify-center"
+                        onClick={(e) => { e.stopPropagation(); onTaskToggle(node.data.id); }}
+                        onDoubleClick={(e) => e.stopPropagation()}
+                    >
+                        <span
+                            className="w-4 h-4 flex items-center justify-center rounded-[5px] text-white"
+                            style={{ border: `1.5px solid ${node.data.checked ? 'var(--color-accent)' : 'var(--color-text-secondary)'}`, backgroundColor: node.data.checked ? 'var(--color-accent)' : 'transparent' }}
+                        >
+                            {node.data.checked && <CheckIcon className="w-3 h-3 [stroke-width:3]" />}
+                        </span>
+                    </button>
+                  </foreignObject>
+                )}
+
+                {tasks && !isEditing && (
+                  <foreignObject x={rectWidth / 2 - rightWidth - 6} y={-10} width={TASK_COUNT_WIDTH - 4} height={20}>
+                    <div
+                        className="w-full h-full flex items-center justify-center rounded-full text-xs font-medium tabular-nums pointer-events-none"
+                        style={{ color: textStyle.color, backgroundColor: isRoot ? 'rgba(255, 255, 255, 0.22)' : 'rgba(128, 128, 128, 0.16)' }}
+                        role="img"
+                        aria-label={t('mindMap.tasksDone', { done: tasks.done, total: tasks.total })}
+                    >
+                        {tasks.done}/{tasks.total}
                     </div>
                   </foreignObject>
                 )}

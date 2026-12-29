@@ -690,7 +690,7 @@ Requirements:
    - Anything that is not a standard fact is written as the transcript gives it, never corrected or filled in. Never describe anything as the speaker misspeaking.
 4. First work out which kind of content each part of the transcript is, then organize it in the way that suits that kind best. One recording often mixes several kinds (e.g. a system demo during a meeting, a Q&A session at the end of a talk); apply each to its own part, and organize anything that fits none of them by topic.
    - Explaining knowledge (concepts, definitions, demonstrations, calculations): organize concepts and definitions by topic, with examples, calculations and procedures one level below the item they belong to.
-   - Discussion and decisions (people exchanging views, deciding, assigning work): organize by issue, keeping each side's views and reasons. Collect decisions and action items at the end of the note under a separate "## Decisions and action items" section; write each action item as one bullet, "Item: description", with its owner and deadline as separate bullets one level below (e.g. "- Owner: Ean", "- Deadline: before the December launch"), leaving out whichever is not stated. Also list questions that are still open or to be confirmed.
+   - Discussion and decisions (people exchanging views, deciding, assigning work): organize by issue, keeping each side's views and reasons. Collect decisions and action items at the end of the note under a separate "## Decisions and action items" section; write each action item as one to-do bullet, starting with "- [ ] " and then what is to be done (e.g. "- [ ] Send the quote: to the client, by email"), with its owner and deadline as separate bullets one level below (e.g. "- Owner: Ean", "- Deadline: before the December launch"), leaving out whichever is not stated. Also list questions that are still open or to be confirmed.
    - Questions and answers (e.g. interviews, Q&A sessions): organize by question, with "Q: the question" at the first level and the key points of the answer and any follow-ups one level below. Record only what was actually said; never judge how good an answer was or the person answering.
    - Arguments and sharing (one person setting out views, telling stories, giving cases): start with the core argument, then the supporting points, cases and stories; quote lines worth keeping exactly as the transcript gives them, in quotation marks.
    - Keep related details together and preserve the speaker's intended sequence where order matters. Distinguish the speaker's opinions or proposals from established statements when the transcript makes that distinction.
@@ -731,7 +731,7 @@ END TRANSCRIPT`
    - 不屬於標準事實的內容，一律照逐字稿寫，不得自行更正或補上。不得寫成「講者口誤」或類似的說法。
 4. 先判斷逐字稿各段屬於哪種內容型態，再用最合適的方式整理。同一份錄音常混合多種型態（例如會議中有人示範系統、演講最後有問答時段），各段分別套用；不屬於下列任何型態的內容，依主題整理即可。
    - 講解知識（解釋概念、定義、示範、計算）：依主題整理概念與定義；範例、計算過程與操作步驟放在對應項目的下一層。
-   - 討論與決策（多人交換意見、做決定、分配工作）：依議題整理，保留各方的意見與理由。決議與待辦事項在筆記最後以「## 決議與待辦事項」獨立整理；每個待辦事項一個列點，寫成「事項：說明」，負責人與期限分別放在下一層的列點（例如「- 負責人：Ean」「- 期限：12 月上線前」），沒提到的就不寫。尚未決定或待確認的問題也一併列出。
+   - 討論與決策（多人交換意見、做決定、分配工作）：依議題整理，保留各方的意見與理由。決議與待辦事項在筆記最後以「## 決議與待辦事項」獨立整理；每個待辦事項一個列點，以「- [ ] 」開頭，接著直接寫要做的事（例如「- [ ] 寄報價單：用電子郵件寄給客戶」），負責人與期限分別放在下一層的列點（例如「- 負責人：Ean」「- 期限：12 月上線前」），沒提到的就不寫。尚未決定或待確認的問題也一併列出。
    - 問答（例如面試、訪談、問答時段）：以問題為單位，第一層寫「問：問題內容」，回答重點與追問放在下一層。只記錄實際說了什麼，不自行評價回答的好壞或回答者本人。
    - 論述與分享（一個人闡述觀點、說故事、舉案例）：先寫核心論點，再整理支持的論據、案例與故事；值得記下的原話照逐字稿引用並加上引號。
    - 將相關細節放在一起；當順序具有意義時，保留講者原本的順序。若原文有區分個人意見、建議與既定事實，筆記也要清楚區分。

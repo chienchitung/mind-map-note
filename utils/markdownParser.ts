@@ -1,4 +1,5 @@
 import { MindMapNode } from '../types';
+import { TASK_BOX } from './tasks';
 
 /**
  * Strips common inline Markdown syntax (bold, italic, strikethrough, inline
@@ -34,27 +35,30 @@ export const stripInlineMarkdown = (text: string): string => {
  * @param line The markdown line to parse.
  * @returns An object with level, name, and prefix, or null if not a valid node.
  */
-const getLineInfo = (line: string): { level: number; name: string; prefix: string } | null => {
+const getLineInfo = (line: string): { level: number; name: string; prefix: string; checked?: boolean } | null => {
   // Match headings like #, ##, etc.
-  const headingMatch = line.match(/^(#+)\s+(.*)/);
-  if (headingMatch && headingMatch[2].trim()) {
+  const headingMatch = line.match(/^(#+)(\s+)(.*)/);
+  if (headingMatch && headingMatch[3].trim()) {
     return {
       level: headingMatch[1].length, // Level is the number of '#'
-      name: headingMatch[2].trim(),
-      prefix: `${headingMatch[1]} `,
+      name: headingMatch[3].trim(),
+      prefix: `${headingMatch[1]}${headingMatch[2]}`,
     };
   }
 
   // Match list items like -, *, +
-  const listItemMatch = line.match(/^(\s*)(-|\*|\+)\s+(.*)/);
-  if (listItemMatch && listItemMatch[3].trim()) {
+  const listItemMatch = line.match(/^(\s*)(-|\*|\+)(\s+)(.*)/);
+  const box = listItemMatch?.[4].match(TASK_BOX);
+  const text = listItemMatch?.[4].slice(box?.[0].length ?? 0).trim();
+  if (listItemMatch && text) {
     const indent = Math.floor(listItemMatch[1].length / 2);
     // To avoid conflicts with heading levels (1-6), we assign list items
     // a higher base level. Each indent increases the level.
     return {
       level: 10 + indent,
-      name: listItemMatch[3].trim(),
-      prefix: `${listItemMatch[1]}${listItemMatch[2]} `,
+      name: text,
+      prefix: `${listItemMatch[1]}${listItemMatch[2]}${listItemMatch[3]}${box?.[0] ?? ''}`,
+      ...(box && { checked: box[1] !== ' ' }),
     };
   }
 
@@ -148,7 +152,7 @@ export const parseMarkdownToMindMap = (markdown: string, noteName: string): Mind
     // accumulating belongs to the *previous* node, not this new one.
     flushPendingContent();
 
-    let { level, name, prefix } = lineInfo;
+    let { level, name, prefix, checked } = lineInfo;
     let imageUrl: string | undefined = undefined;
 
     const imageMatch = name.match(imageRegex);
@@ -181,6 +185,7 @@ export const parseMarkdownToMindMap = (markdown: string, noteName: string): Mind
         level: level,
         prefix: prefix,
         imageUrl,
+        ...(checked !== undefined && { checked }),
     };
 
     parent.children = parent.children || [];

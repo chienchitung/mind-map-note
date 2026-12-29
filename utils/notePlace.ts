@@ -9,6 +9,7 @@ export interface NotePlace {
 }
 
 export const READING_SCROLLER = '[data-note-reader]';
+export const FOCUS_SCROLLER = '[data-focus-reader]';
 export const EDITING_SCROLLER = '.rich-editor-content, .editor-textarea';
 const BLOCKS = 'h1, h2, h3, h4, h5, h6, li';
 const HEADER_HEIGHT = 60;

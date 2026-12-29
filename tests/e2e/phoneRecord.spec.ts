@@ -36,7 +36,7 @@ test('the menu opens the import window', async ({ page }) => {
 test('the microphone makes room while editing, and without keys asks for them and goes on to record', async ({ page }) => {
   await new FakeVoice().connect(page.context());
   await page.addInitScript(() => {
-    if (location.hostname !== 'localhost' || sessionStorage.getItem('keys-taken')) return;
+    if (sessionStorage.getItem('keys-taken')) return;
     sessionStorage.setItem('keys-taken', '1');
     localStorage.setItem('gemini-api-key', '""');
     localStorage.setItem('groq-api-key', '""');
@@ -54,9 +54,12 @@ test('the microphone makes room while editing, and without keys asks for them an
   await guide.locator('input[aria-label="Groq API 金鑰"]').fill('gsk_test');
   await expect(done).toBeDisabled();
   // Kept on the way to getting the other one.
+  await page.context().route('https://aistudio.google.com/**', route => route.fulfill({ contentType: 'text/html', body: 'Keys' }));
   const other = page.context().waitForEvent('page');
   await guide.locator('a:has-text("Google AI Studio")').tap();
-  await (await other).close();
+  const keyPage = await other;
+  await keyPage.waitForLoadState();
+  await keyPage.close();
   await expect(guide).toContainText('已接上');
   await guide.locator('input[aria-label="Gemini API 金鑰"]').fill('gemini-test');
   // At the bottom of the screen, nothing cut off at the sides.

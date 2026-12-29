@@ -438,6 +438,39 @@ test('the light or dark choice follows the account, without touching the API key
   await light(first);
 });
 
+test('signing in opens the last opened note, on any device', async ({ browser }) => {
+  const cloud = new FakeCloud();
+  const saved = () => cloud.tables.user_settings[0]?.last_note_id;
+  const shows = (page: Page, text: string) => expect(page.locator('.rich-editor-content')).toContainText(text);
+  const first = await signedInDevice(browser, cloud);
+  await importNotes(first, { 甲: '內容甲', 乙: '內容乙', 丙: '內容丙' });
+  await expect.poll(() => cloudNotes(cloud), { timeout: 20_000 }).toContain('內容丙');
+  await openNote(first, '乙');
+  await expect.poll(saved).toBe('note2');
+
+  // A new device opens it, and so does the same one after signing out,
+  // even right after opening another note.
+  const second = await signedInDevice(browser, cloud);
+  await shows(second, '內容乙');
+  await openNote(second, '丙');
+  await signOut(second);
+  await expect(signInForm(second)).toBeVisible();
+  expect(saved()).toBe('note3');
+  await signIn(second);
+  await shows(second, '內容丙');
+
+  // A device that stayed signed in keeps its own note, and restarting it
+  // doesn't make that the last opened one.
+  await first.reload();
+  await shows(first, '內容乙');
+  await first.waitForTimeout(1500);
+  expect(saved()).toBe('note3');
+
+  // One that no longer exists: the first note.
+  cloud.tables.user_settings[0].last_note_id = 'gone';
+  await shows(await signedInDevice(browser, cloud), '內容甲');
+});
+
 test('a theme chosen before it was synced is saved to the account', async ({ browser }) => {
   const cloud = new FakeCloud();
   const page = await device(browser, cloud, { theme: '"dark"' });

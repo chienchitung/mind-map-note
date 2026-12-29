@@ -124,11 +124,19 @@ html:has(.home) { scroll-behavior: smooth; }
   .home-width { padding-inline: 2rem; }
 }
 .home-h1 {
-  font-size: clamp(2.375rem, 5.6vw, 4.5rem);
+  /* Each line of the headline fits its screen, in both languages. */
+  font-size: clamp(1.875rem, 9.6vw, 2.375rem);
   line-height: 1.15;
-  text-wrap: balance;
   font-weight: 700;
   letter-spacing: -0.03em;
+}
+@media (min-width: 768px) {
+  .home-h1 { font-size: min(5.2vw, 4rem); }
+}
+/* The English one is longer. */
+.home-h1:lang(en) { font-size: clamp(1.625rem, 8.2vw, 2.375rem); }
+@media (min-width: 768px) {
+  .home-h1:lang(en) { font-size: min(4.5vw, 3.5rem); }
 }
 .home-h2 {
   font-size: clamp(1.75rem, 3.4vw, 2.625rem);
@@ -144,6 +152,19 @@ html:has(.home) { scroll-behavior: smooth; }
     linear-gradient(115deg, transparent 72%, rgb(169 209 255 / 0.32) 72.05%),
     linear-gradient(68deg, rgb(0 60 140 / 0.35) 24%, transparent 24.05%),
     linear-gradient(#2492ff, #0066d6);
+}
+/* The same paper, pale, behind the other pictures. */
+.home-panel {
+  background:
+    linear-gradient(115deg, transparent 72%, rgb(255 255 255 / 0.5) 72.05%),
+    linear-gradient(68deg, rgb(0 102 214 / 0.07) 24%, transparent 24.05%),
+    linear-gradient(#e3f0ff, #cfe4ff);
+}
+.dark .home-panel {
+  background:
+    linear-gradient(115deg, transparent 72%, rgb(169 209 255 / 0.06) 72.05%),
+    linear-gradient(68deg, rgb(0 0 0 / 0.18) 24%, transparent 24.05%),
+    linear-gradient(#16304f, #10243d);
 }
 /* Slide off the pictures: the note appears line by line, the map unfolds
    from its root. */
@@ -171,8 +192,8 @@ html:has(.home) { scroll-behavior: smooth; }
 .home-wave { position: absolute; left: 41.07%; top: 47.14%; width: 17.86%; }
 .home-demo-phone .home-wave { left: 26.74%; top: 47.85%; width: 46.51%; }
 :lang(en) .home-demo-phone .home-wave { top: 48.71%; }
-.home-wave g { animation: home-wave 3.6s steps(40) infinite; }
-@keyframes home-wave { to { transform: translateX(-200px); } }
+.home-wave g { animation: home-wave infinite; }
+@keyframes home-wave { to { transform: translateX(var(--speech-width)); } }
 @media (prefers-reduced-motion: reduce) {
   .home-wave g { animation: none; }
 }

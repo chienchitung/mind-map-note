@@ -13,8 +13,9 @@
 //   deleted_recordings which notes' recordings were deleted, so every other
 //                      device deletes its copy too
 //   user_settings      the account's own AI API keys (encrypted, through
-//                      api/settings.ts) and transcription language, so they
-//                      follow it to every device; kept apart from
+//                      api/settings.ts), transcription language, theme
+//                      and last opened note, so they follow it to every
+//                      device; kept apart from
 //                      workspaces so no history copy holds keys
 //   drive_links        the link to Google Drive, used by api/drive.ts only
 //
@@ -522,6 +523,21 @@ export const saveCloudSettings = async (settings: SavedSettings, changedAt: numb
 export const saveCloudTheme = async (theme: ThemeChoice): Promise<void> => {
     const client = await getClient();
     const { error } = await client.from('user_settings').upsert({ theme }, { onConflict: 'user_id' });
+    throwIfError(error);
+};
+
+// The note opened last on any of the account's devices, to open first where
+// someone signs in. Also on its own, for the same reason as the theme.
+export const getCloudLastNote = async (): Promise<string | null> => {
+    const client = await getClient();
+    const { data, error } = await client.from('user_settings').select('last_note_id').maybeSingle();
+    throwIfError(error);
+    return data?.last_note_id || null;
+};
+
+export const saveCloudLastNote = async (noteId: string): Promise<void> => {
+    const client = await getClient();
+    const { error } = await client.from('user_settings').upsert({ last_note_id: noteId }, { onConflict: 'user_id' });
     throwIfError(error);
 };
 

@@ -98,7 +98,7 @@ const Screens: React.FC<{ names: string[]; alt: string }> = ({ names, alt }) => 
     return (
         <div ref={ref}>
             <div className={`hidden sm:block ${frame}`}><Frames names={names} alt={alt} step={step} /></div>
-            <div className="sm:hidden rounded-3xl bg-secondary py-8">
+            <div className="sm:hidden">
                 <div className="home-phone w-[15.5rem] mx-auto"><Frames names={names.map(name => `phone-${name}`)} alt={alt} step={step} phone /></div>
             </div>
         </div>
@@ -190,7 +190,7 @@ const TwoDevices: React.FC = () => {
     const ref = useRef<HTMLDivElement>(null);
     const isSeen = useSeen(ref, 0.5);
     return (
-        <div ref={ref} className="relative pb-10 sm:pb-14 pr-6 sm:pr-10">
+        <div ref={ref} className="relative pb-8 sm:pb-6 pr-6 sm:pr-12">
             <div className={frame}><Shot name="write" alt={t('home.altWrite')} /></div>
             <div className={`absolute right-0 bottom-0 w-[27%] home-phone transition duration-700 ease-apple motion-reduce:transition-none ${isSeen ? '' : 'translate-y-10 opacity-0 motion-reduce:translate-y-0 motion-reduce:opacity-100'}`}>
                 <Shot name="phone" alt={t('home.altPhone')} phone />
@@ -204,20 +204,15 @@ const Phrases: React.FC<{ text: string }> = ({ text }) => (
     <>{text.split(/(?<=，)/).map(phrase => <span key={phrase} className="inline-block">{phrase}</span>)}</>
 );
 
-const Feature: React.FC<{ title: string; body: string; points?: string[]; imageFirst?: boolean; children: React.ReactNode }> = ({ title, body, points, imageFirst, children }) => (
-    <div className="grid lg:grid-cols-12 gap-8 lg:gap-10 items-center">
-        <div className={`lg:col-span-5 ${imageFirst ? 'lg:order-2' : ''}`}>
-            <h2 className="home-h2"><Phrases text={title} /></h2>
-            <p className="mt-4 text-base sm:text-lg text-text-secondary leading-relaxed">{body}</p>
-            {points && (
-                <ul className="mt-6 pl-5 flex flex-col gap-3 list-disc marker:text-accent">
-                    {points.map(point => (
-                        <li key={point} className="pl-1 text-[15px] leading-relaxed text-text-main">{point}</li>
-                    ))}
-                </ul>
-            )}
-        </div>
-        <div className="lg:col-span-7 min-w-0">{children}</div>
+// What it does, a large picture of it, and three details below.
+const Feature: React.FC<{ title: string; body: string; points: string[]; children: React.ReactNode }> = ({ title, body, points, children }) => (
+    <div>
+        <h2 className="home-h2 text-center"><Phrases text={title} /></h2>
+        <p className="mt-4 mx-auto max-w-[40rem] text-center text-base sm:text-lg text-text-secondary leading-relaxed [text-wrap:balance]">{body}</p>
+        <div className="home-panel mt-8 sm:mt-12 rounded-[1.25rem] md:rounded-[2rem] px-4 py-8 sm:px-10 sm:py-10 lg:px-24 lg:py-16">{children}</div>
+        <ul className="mt-6 sm:mt-8 grid sm:grid-cols-3 gap-x-10 gap-y-3 pl-5 sm:pl-0 list-disc sm:list-none marker:text-accent">
+            {points.map(point => <li key={point} className="text-[15px] sm:text-base leading-relaxed">{point}</li>)}
+        </ul>
     </div>
 );
 
@@ -307,25 +302,25 @@ const HomePage: React.FC = () => {
                     <RecordingToMap />
                 </section>
 
-                <section className="home-width pt-20 sm:pt-28 grid lg:grid-cols-12 gap-x-10 gap-y-4">
-                    <h2 className="home-h2 lg:col-span-5"><Phrases text={t('home.whyTitle')} /></h2>
-                    <p className="lg:col-span-7 max-w-[40rem] lg:pt-2 text-base sm:text-lg text-text-secondary leading-relaxed [text-wrap:pretty]">{t('home.whyBody')}</p>
+                <section className="home-width pt-20 sm:pt-28 text-center">
+                    <h2 className="home-h2"><Phrases text={t('home.whyTitle')} /></h2>
+                    <p className="mt-4 mx-auto max-w-[40rem] text-base sm:text-lg text-text-secondary leading-relaxed [text-wrap:balance]">{t('home.whyBody')}</p>
                 </section>
 
-                <section id="features" className="home-width scroll-mt-16 pt-16 sm:pt-20 flex flex-col gap-20 sm:gap-28">
+                <section id="features" className="home-width scroll-mt-16 pt-20 sm:pt-28 flex flex-col gap-24 sm:gap-32">
                     <Feature title={t('home.voiceTitle')} body={t('home.voiceBody')} points={[t('home.voicePoint1'), t('home.voicePoint2'), t('home.voicePoint3')]}>
                         <Screens names={['voice-1', 'voice-2', 'voice']} alt={t('home.altVoice')} />
                     </Feature>
-                    <Feature title={t('home.aiTitle')} body={t('home.aiBody')} imageFirst>
+                    <Feature title={t('home.aiTitle')} body={t('home.aiBody')} points={[t('home.aiPoint1'), t('home.aiPoint2'), t('home.aiPoint3')]}>
                         <Screens names={['ai-1', 'ai-2', 'ai']} alt={t('home.altAi')} />
                     </Feature>
-                    <Feature title={t('home.syncTitle')} body={t('home.syncBody')} points={[t('home.syncPoint1'), t('home.syncPoint2')]}>
+                    <Feature title={t('home.syncTitle')} body={t('home.syncBody')} points={[t('home.syncPoint1'), t('home.syncPoint2'), t('home.syncPoint3')]}>
                         <TwoDevices />
                     </Feature>
                 </section>
 
                 <section id="compare" className="home-width scroll-mt-16 pt-24 sm:pt-32">
-                    <h2 className="home-h2">{t('home.vsTitle')}</h2>
+                    <h2 className="home-h2 text-center">{t('home.vsTitle')}</h2>
                     <div className="mt-10 border-t border-border-color">
                         {others.map(([title, them, here]) => (
                             <div key={title} className="grid md:grid-cols-12 gap-x-10 gap-y-3 py-7 border-b border-border-color leading-relaxed">
@@ -341,10 +336,10 @@ const HomePage: React.FC = () => {
                 </section>
 
                 <section className="home-width pt-24 sm:pt-32">
-                    <h2 className="home-h2">{t('home.moreTitle')}</h2>
-                    <dl className="mt-10 grid sm:grid-cols-2 lg:grid-cols-3 gap-x-10 gap-y-9">
+                    <h2 className="home-h2 text-center">{t('home.moreTitle')}</h2>
+                    <dl className="mt-10 grid sm:grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4">
                         {extras.map(([Icon, title, body]) => (
-                            <div key={title}>
+                            <div key={title} className="rounded-2xl bg-secondary px-6 py-5 sm:py-7">
                                 <dt className="flex items-center gap-2.5 font-semibold"><Icon className="w-5 h-5 text-accent flex-shrink-0" />{t(title)}</dt>
                                 <dd className="mt-2 text-[15px] text-text-secondary leading-relaxed">{t(body)}</dd>
                             </div>
@@ -352,9 +347,9 @@ const HomePage: React.FC = () => {
                     </dl>
                 </section>
 
-                <section id="data" className="scroll-mt-16 mt-24 sm:mt-32 bg-secondary">
-                    <div className="home-width py-16 sm:py-24">
-                        <h2 className="home-h2">{t('home.dataTitle')}</h2>
+                <section id="data" className="scroll-mt-16 pt-24 sm:pt-32">
+                    <div className="home-width">
+                        <h2 className="home-h2 text-center">{t('home.dataTitle')}</h2>
                         <dl className="mt-10 border-t border-border-color">
                             {data.map(([Icon, title, body]) => (
                                 <div key={title} className="grid md:grid-cols-12 gap-x-10 gap-y-2 py-6 border-b border-border-color">
@@ -367,17 +362,17 @@ const HomePage: React.FC = () => {
                     </div>
                 </section>
 
-                <section id="faq" className="home-width scroll-mt-16 py-24 sm:py-32 grid lg:grid-cols-12 gap-x-10 gap-y-8">
-                    <h2 className="home-h2 lg:col-span-4">{t('home.navFaq')}</h2>
-                    <div className="lg:col-span-8 border-t border-border-color">
+                <section id="faq" className="home-width scroll-mt-16 py-24 sm:py-32">
+                    <h2 className="home-h2 text-center">{t('home.navFaq')}</h2>
+                    <div className="mt-10 mx-auto max-w-[50rem] border-t border-border-color">
                         {questions.map(([question, answer]) => <Question key={question} question={t(question)} answer={t(answer)} />)}
                     </div>
                 </section>
 
                 <section className="home-width pb-16 sm:pb-24">
-                    <div className="home-fold rounded-[1.25rem] md:rounded-[2rem] px-6 sm:px-14 py-14 sm:py-20 flex flex-col md:flex-row md:items-center justify-between gap-8">
+                    <div className="home-fold rounded-[1.25rem] md:rounded-[2rem] px-6 sm:px-14 py-14 sm:py-20 flex flex-col items-center text-center gap-7">
                         <h2 className="home-h2 !text-white">{t('home.endTitle')}</h2>
-                        <a href="#signup" className={`${primaryButton} h-12 px-7 text-base bg-white text-[#0058b9] self-start md:self-auto flex-shrink-0`}>{t('home.start')}</a>
+                        <a href="#signup" className={`${primaryButton} h-12 px-7 text-base bg-white text-[#0058b9]`}>{t('home.start')}</a>
                     </div>
                 </section>
             </main>

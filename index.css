@@ -148,6 +148,19 @@ html:has(.home) { scroll-behavior: smooth; }
     linear-gradient(68deg, rgb(0 60 140 / 0.35) 24%, transparent 24.05%),
     linear-gradient(#2492ff, #0066d6);
 }
+/* The same paper, pale, behind the other pictures. */
+.home-panel {
+  background:
+    linear-gradient(115deg, transparent 72%, rgb(255 255 255 / 0.5) 72.05%),
+    linear-gradient(68deg, rgb(0 102 214 / 0.07) 24%, transparent 24.05%),
+    linear-gradient(#e3f0ff, #cfe4ff);
+}
+.dark .home-panel {
+  background:
+    linear-gradient(115deg, transparent 72%, rgb(169 209 255 / 0.06) 72.05%),
+    linear-gradient(68deg, rgb(0 0 0 / 0.18) 24%, transparent 24.05%),
+    linear-gradient(#16304f, #10243d);
+}
 /* Slide off the pictures: the note appears line by line, the map unfolds
    from its root. */
 .home-cover {

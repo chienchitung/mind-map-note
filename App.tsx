@@ -690,7 +690,7 @@ const App: React.FC<{ signedInUser: CloudUser; busyRef: React.RefObject<boolean>
   // Replaces the whole workspace (backup import, cloud restore). The open
   // note's editor text is swapped too: otherwise it kept showing, and on
   // the next keystroke saved back, the note's pre-restore content.
-  const restoreWorkspace = useCallback((data: { tree: FileSystemTree; notes: NotesContent; images: Images }) => {
+  const restoreWorkspace = useCallback((data: { tree: FileSystemTree; notes: NotesContent; images: Images }, lastNoteId?: string | null) => {
     restoreFromBackup(data);
     const noteId = activeNoteIdRef.current;
     const node = noteId ? data.tree[noteId] : undefined;
@@ -701,6 +701,8 @@ const App: React.FC<{ signedInUser: CloudUser; busyRef: React.RefObject<boolean>
       markdownRef.current = content;
       setMarkdown(content);
       resetHistory(content);
+    } else if (lastNoteId && data.tree[lastNoteId]?.type === 'file' && !data.tree[lastNoteId].deletedAt) {
+      setActiveNoteId(lastNoteId);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [restoreFromBackup]);
@@ -748,6 +750,7 @@ const App: React.FC<{ signedInUser: CloudUser; busyRef: React.RefObject<boolean>
         setActionMessage(null);
         return;
       }
+      await settingsSync.saveOpenNote();
       await cloudSignOut();
       await clearDeviceData();
       leaveToSignIn('signedOut');
@@ -876,7 +879,7 @@ const App: React.FC<{ signedInUser: CloudUser; busyRef: React.RefObject<boolean>
   };
 
   const voiceRecordingsStorage = useVoiceRecordingsStorage();
-  useSettingsSync({
+  const settingsSync = useSettingsSync({
     user: cloudSync.user,
     geminiApiKey: apiKey,
     groqApiKey,
@@ -888,6 +891,8 @@ const App: React.FC<{ signedInUser: CloudUser; busyRef: React.RefObject<boolean>
     },
     themeChoice,
     applyTheme: setThemeChoice,
+    openNoteId: activeNoteId,
+    isFirstLoad: cloudSync.isFirstLoad,
   });
   const { areTranscriptsSaved } = useTranscriptSync({
     user: cloudSync.user,

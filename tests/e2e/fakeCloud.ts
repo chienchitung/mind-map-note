@@ -19,7 +19,7 @@ const KEYS: Record<string, string[]> = {
 
 // What the database fills in for columns left out.
 const DEFAULTS: Record<string, Row> = {
-  user_settings: { gemini_api_key: '', groq_api_key: '', transcription_language: 'auto', theme: '' },
+  user_settings: { gemini_api_key: '', groq_api_key: '', transcription_language: 'auto', theme: '', last_note_id: '' },
 };
 
 const base64url = (value: object) => Buffer.from(JSON.stringify(value)).toString('base64url');

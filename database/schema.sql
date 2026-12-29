@@ -75,7 +75,8 @@ CREATE TABLE IF NOT EXISTS public.deleted_recordings (
     CONSTRAINT deleted_recordings_pkey PRIMARY KEY (user_id, note_id)
 );
 
--- The person's own AI keys, transcription language and appearance. The keys are
+-- The person's own AI keys, transcription language, appearance and last
+-- opened note. The keys are
 -- stored encrypted ("sealed:…", by api/settings.ts), with a key only the
 -- site's server has.
 CREATE TABLE IF NOT EXISTS public.user_settings (
@@ -89,6 +90,9 @@ CREATE TABLE IF NOT EXISTS public.user_settings (
 -- Light, dark or automatic; empty until chosen.
 ALTER TABLE public.user_settings ADD COLUMN IF NOT EXISTS theme text NOT NULL DEFAULT ''
     CONSTRAINT user_settings_theme_check CHECK (theme IN ('', 'auto', 'light', 'dark'));
+-- The note opened last on any device; empty until one is. It may since have
+-- been deleted.
+ALTER TABLE public.user_settings ADD COLUMN IF NOT EXISTS last_note_id text NOT NULL DEFAULT '';
 
 -- The account's link to its owner's Google Drive (api/drive.ts). The token is
 -- encrypted with a key only the site's server has.

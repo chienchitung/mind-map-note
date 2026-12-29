@@ -5,7 +5,7 @@ import { translate, translations } from '../i18n/translations';
 import { SyncBase, makeSyncBase, mergeWorkspaces } from '../utils/workspaceMerge';
 import {
     CloudConflictError, CloudMeta, CloudUser, WorkspaceData,
-    deviceLabel, downloadHistoryEntry, downloadImages, downloadWorkspace, getCloudMeta, getCurrentUser,
+    deviceLabel, downloadHistoryEntry, downloadImages, downloadWorkspace, getCloudLastNote, getCloudMeta, getCurrentUser,
     deleteAccount as cloudDeleteAccount, referencedImageIds, uploadMissingImages, uploadWorkspace,
 } from '../services/cloudSync';
 import { isSavingStopped, writeDeviceUser } from '../services/localData';
@@ -89,7 +89,9 @@ interface UseCloudSyncOptions {
     // The workspace to back up, including the active note's unsaved typing.
     getSnapshot: () => { tree: FileSystemTree; notes: NotesContent; images: Images };
     // Replaces the workspace (the caller keeps versions of what's replaced).
-    onRestore: (data: { tree: FileSystemTree; notes: NotesContent; images: Images }) => void;
+    // `lastNoteId`: the account's last opened note, to open if the one open
+    // here is replaced.
+    onRestore: (data: { tree: FileSystemTree; notes: NotesContent; images: Images }, lastNoteId?: string | null) => void;
     // The server says this device is no longer signed in.
     onSessionEnded: () => void;
 }
@@ -213,13 +215,13 @@ export const useCloudSync = ({ signedInUser: initialUser, tree, notes, images, g
         }
     }, [snapshotWorkspace, enterConflict, recordSynced]);
 
-    const applyRestore = useCallback(async (data: WorkspaceData) => {
+    const applyRestore = useCallback(async (data: WorkspaceData, lastNoteId?: string | null) => {
         const ids = referencedImageIds(data.notes);
         const cloudImages = await downloadImages(ids);
         const parsed = parseBackup({ tree: data.tree, notes: data.notes, images: { ...getSnapshot().images, ...cloudImages } });
         if (!parsed) throw new Error('The cloud copy is damaged');
         skipNextChangeRef.current = true;
-        onRestore(parsed);
+        onRestore(parsed, lastNoteId);
     }, [getSnapshot, onRestore]);
 
     // Replaces this device's workspace with the account's cloud copy.
@@ -228,12 +230,16 @@ export const useCloudSync = ({ signedInUser: initialUser, tree, notes, images, g
         if (!currentUser) return false;
         setStatus('syncing');
         try {
-            const cloud = await downloadWorkspace();
+            const [cloud, lastNoteId] = await Promise.all([
+                downloadWorkspace(),
+                // Not worth failing for: the first note opens instead.
+                getCloudLastNote().catch(error => { console.warn('Reading the last opened note failed:', error); return null; }),
+            ]);
             if (!cloud) {
                 setStatus('synced');
                 return false;
             }
-            await applyRestore(cloud.data);
+            await applyRestore(cloud.data, lastNoteId);
             recordSynced(currentUser.id, cloud.updatedAt, cloud.data);
             setConflict(null);
             setErrorMessage(null);

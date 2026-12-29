@@ -14,9 +14,12 @@ interface NoteRecordingProps {
   onGetVoiceRecording: (noteId: string) => Promise<StoredVoiceRecording | undefined>;
   isTranscriptOpen: boolean;
   onTranscriptOpenChange: (isOpen: boolean) => void;
-  // The note / transcript switch has no place on the mind map.
   isMindMap: boolean;
-  // Phones: slides away along with the header, and while typing.
+  isPhone: boolean;
+  // Phones: the switch also leads to the mind map, and "Edit" is next to it.
+  // Null on a computer, and while editing.
+  phoneBar: { onMindMapChange: (isMindMap: boolean) => void; onEdit: () => void } | null;
+  // Phones: slides away along with the header.
   isBarHidden: boolean;
   children: React.ReactNode;
 }
@@ -24,13 +27,15 @@ interface NoteRecordingProps {
 // Around a note made from a recording: a switch to its transcript, and the
 // recording itself.
 const NoteRecording: React.FC<NoteRecordingProps> = ({
-  recording, driveAudio, onGetVoiceRecording, isTranscriptOpen, onTranscriptOpenChange, isMindMap, isBarHidden, children,
+  recording, driveAudio, onGetVoiceRecording, isTranscriptOpen, onTranscriptOpenChange, isMindMap, isPhone, phoneBar, isBarHidden, children,
 }) => {
   const { t } = useTranslation();
   const hasAudio = Boolean(recording && (recording.hasAudio || driveAudio.isSaved(recording)));
   const key = recording ? `${recording.noteId}:${recording.createdAt}` : '';
-  const isBarShown = Boolean(recording) && !isMindMap;
-  const isTranscriptShown = isBarShown && isTranscriptOpen;
+  const isBarShown = isPhone ? Boolean(phoneBar) : Boolean(recording) && !isMindMap;
+  const isTranscriptShown = isBarShown && !isMindMap && Boolean(recording) && isTranscriptOpen;
+  // Next to "Edit" there's only room for the triangle.
+  const isPlayShort = isPhone && !isTranscriptShown;
   const [url, setUrl] = useState<string | null>(null);
   useEffect(() => () => { if (url) URL.revokeObjectURL(url); }, [url]);
   const [audioState, setAudioState] = useState<'idle' | 'loading' | 'failed'>('idle');
@@ -59,30 +64,38 @@ const NoteRecording: React.FC<NoteRecordingProps> = ({
     if (blob) setUrl(URL.createObjectURL(blob));
   };
 
-  const tab = (isActive: boolean) => `px-3.5 h-7 text-[13px] font-medium rounded-full transition-colors duration-150 ease-apple ${
-    isActive ? 'bg-elevated text-text-main shadow-apple-xs' : 'text-text-secondary hover:text-text-main'
+  // The buttons reach a little beyond what's drawn, for a thumb.
+  const tab = (isActive: boolean) => `px-3.5 h-7 max-md:h-9 max-md:px-3 max-md:relative max-md:before:absolute max-md:before:-inset-y-1.5 max-md:before:inset-x-0 text-[13px] max-md:text-sm font-medium whitespace-nowrap rounded-full transition-colors duration-150 ease-apple ${
+    isActive ? `bg-elevated shadow-apple-xs ${isPhone ? 'text-accent' : 'text-text-main'}` : 'text-text-secondary hover:text-text-main'
   }`;
 
   return (
     <div className={`h-full w-full flex flex-col ${isBarShown ? 'has-recording-bar' : ''}`}>
       {isBarShown && (
-        <div className={`recording-bar flex-shrink-0 flex items-center justify-between gap-3 px-3 h-11 bg-primary border-b border-border-color/70 ${isBarHidden ? 'is-hidden' : ''}`} inert={isBarHidden}>
-          <div className="flex p-0.5 rounded-full bg-secondary" role="tablist" aria-label={t('noteRecording.tabs')}>
-            <button type="button" role="tab" aria-selected={!isTranscriptOpen} className={tab(!isTranscriptOpen)} onClick={() => onTranscriptOpenChange(false)}>{t('noteRecording.note')}</button>
-            <button type="button" role="tab" aria-selected={isTranscriptOpen} className={tab(isTranscriptOpen)} onClick={() => onTranscriptOpenChange(true)}>{t('noteRecording.transcript')}</button>
+        <div className={`recording-bar flex-shrink-0 flex items-center justify-between gap-1 md:gap-3 px-2.5 md:px-3 h-12 md:h-11 bg-primary border-b border-border-color/70 ${isBarHidden ? 'is-hidden' : ''}`} inert={isBarHidden}>
+          <div className="flex p-0.5 rounded-full bg-secondary" role="tablist" aria-label={t(isPhone ? 'header.views' : 'noteRecording.tabs')}>
+            <button type="button" role="tab" aria-selected={!isMindMap && !isTranscriptShown} className={tab(!isMindMap && !isTranscriptShown)} onClick={() => { onTranscriptOpenChange(false); phoneBar?.onMindMapChange(false); }}>{t('noteRecording.note')}</button>
+            {recording && <button type="button" role="tab" aria-selected={isTranscriptShown} className={tab(isTranscriptShown)} onClick={() => { onTranscriptOpenChange(true); phoneBar?.onMindMapChange(false); }}>{t('noteRecording.transcript')}</button>}
+            {phoneBar && <button type="button" role="tab" aria-selected={isMindMap} className={tab(isMindMap)} onClick={() => phoneBar.onMindMapChange(true)}>{t('header.viewMindMap')}</button>}
           </div>
           {audioState === 'failed' && <span className="text-xs text-amber-600 dark:text-amber-400 truncate" role="alert">{t('noteRecording.audioFailed')}</span>}
-          {hasAudio && !url && (
+          <div className="flex-shrink-0 flex items-center">
+          {hasAudio && !url && !isMindMap && (
             <button
               type="button"
               disabled={audioState === 'loading'}
               onClick={() => { void play(); }}
-              className="flex-shrink-0 inline-flex items-center gap-1.5 px-3 h-8 rounded-full text-[13px] font-medium text-accent hover:bg-secondary disabled:opacity-50"
+              aria-label={isPhone ? t('noteRecording.play') : undefined}
+              className="flex-shrink-0 inline-flex items-center justify-center gap-1.5 px-3 h-8 max-md:h-11 max-md:min-w-[40px] rounded-full text-[13px] font-medium text-accent hover:bg-secondary disabled:opacity-50"
             >
               <span aria-hidden="true" className="text-[11px]">▶</span>
-              {audioState === 'loading' ? t('common.loading') : t('noteRecording.play')}
+              {!isPlayShort && <span className="max-[359px]:hidden">{audioState === 'loading' ? t('common.loading') : t('noteRecording.play')}</span>}
             </button>
           )}
+          {phoneBar && !isTranscriptShown && (
+            <button type="button" onClick={phoneBar.onEdit} className="h-11 px-2.5 text-[15px] font-semibold text-accent">{t('header.startEditing')}</button>
+          )}
+          </div>
         </div>
       )}
       <div className="flex-1 min-h-0 relative">

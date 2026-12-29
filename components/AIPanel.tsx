@@ -10,6 +10,8 @@ export interface ChatMessage {
   text: string;
   // Greetings and error notices aren't content worth copying or inserting.
   noActions?: boolean;
+  // Questions offered as buttons, until one is asked.
+  suggestions?: string[];
 }
 
 interface AIPanelProps {
@@ -225,6 +227,20 @@ const AIPanel: React.FC<AIPanelProps> = ({ onToggleCollapse, isFullScreen = fals
                   <MarkdownPreview markdown={msg.role === 'model' ? linkCitations(msg.text, sourceName) : msg.text} images={images} />
                 </div>
               </div>
+              {msg.suggestions && index === messages.length - 1 && !isLoading && (
+                <div className="mt-2.5 ml-[2.375rem] flex flex-col items-start gap-2">
+                  {msg.suggestions.map(question => (
+                    <button
+                      key={question}
+                      type="button"
+                      onClick={() => onSendMessage(question)}
+                      className={`${isFullScreen ? 'min-h-[44px]' : 'min-h-[36px]'} px-4 py-1.5 rounded-full border border-accent/40 bg-elevated text-sm text-left text-accent hover:bg-accent/10 active:bg-accent/10 transition-colors duration-150 ease-apple`}
+                    >
+                      {question}
+                    </button>
+                  ))}
+                </div>
+              )}
               {msg.role === 'model' && !msg.noActions && !isStreamingThis && (
                 <ReplyActions text={spellOutCitations(msg.text, sourceName)} onInsert={onInsertReply} />
               )}
@@ -266,7 +282,7 @@ const AIPanel: React.FC<AIPanelProps> = ({ onToggleCollapse, isFullScreen = fals
                     handleSubmit(e);
                 }
             }}
-            placeholder={t('aiPanel.inputPlaceholder')}
+            placeholder={t(!isFullScreen ? 'aiPanel.inputPlaceholder' : isAskingFolder ? 'aiPanel.inputPlaceholderPhoneFolder' : 'aiPanel.inputPlaceholderPhone')}
             aria-label={t('aiPanel.inputLabel')}
             className="w-full pl-4 pr-14 py-3.5 bg-transparent focus:outline-none text-[14.5px] leading-relaxed text-text-main placeholder:text-text-secondary/70 resize-none"
             rows={1}

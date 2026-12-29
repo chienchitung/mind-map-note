@@ -59,14 +59,16 @@ const AccountButton: React.FC<AccountButtonProps> = ({
     <div ref={containerRef} className="relative">
       <button
         onClick={toggleMenu}
-        className="relative ml-1 w-8 h-8 rounded-full text-sm transition-transform duration-150 ease-apple active:scale-90"
+        className="ml-1 max-md:ml-0 w-8 h-8 max-md:w-11 max-md:h-11 flex items-center justify-center rounded-full text-sm transition-transform duration-150 ease-apple active:scale-90"
         title={user.email}
         aria-label={t('header.account')}
         aria-haspopup="menu"
         aria-expanded={isMenuOpen}
       >
-        <UserAvatar user={user} className="w-8 h-8" />
-        <span aria-hidden="true" className={`absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full ring-2 ring-primary ${dotClass}`} />
+        <span className="relative w-8 h-8">
+          <UserAvatar user={user} className="w-8 h-8" />
+          <span aria-hidden="true" className={`absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full ring-2 ring-primary ${dotClass}`} />
+        </span>
       </button>
       {isMenuOpen && (
         <div role="menu" className="absolute top-full right-0 mt-2 w-64 glass-surface-solid border border-border-color/70 rounded-2xl shadow-apple-md z-40 p-1.5">

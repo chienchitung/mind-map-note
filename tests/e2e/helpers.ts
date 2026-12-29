@@ -24,7 +24,7 @@ export const guardContext = async (context: import('@playwright/test').BrowserCo
 export const EMAIL = 'someone@example.com';
 export const PASSWORD = 'Cloud-test-12345';
 export const signInForm = (page: Page) => page.locator('main form');
-export const appReady = (page: Page) => expect(page.locator('.rich-editor-content p').first()).toBeVisible({ timeout: 20_000 });
+export const appReady = (page: Page) => expect(page.locator('.rich-editor-content p, [data-note-reader] p').first()).toBeVisible({ timeout: 20_000 });
 const submit = async (page: Page, email: string, password: string) => {
   await page.locator('main input[type=email]').fill(email);
   await page.locator('main input[type=password]').fill(password);
@@ -102,6 +102,6 @@ export const richText = (page: Page) => page.locator('.rich-editor-content .Pros
 export const markdown = (page: Page) => page.locator('textarea.editor-textarea');
 
 export const editMode = async (page: Page, mode: 'MD' | 'Aa') => {
-  await page.locator(mode === 'MD' ? 'button:text-is("MD")' : 'button[aria-label="格式化模式"]').locator('visible=true').first().click();
+  await page.locator(mode === 'MD' ? 'button:text-is("MD")' : 'button[aria-label="一般編輯"]').locator('visible=true').first().click();
   await expect(mode === 'MD' ? markdown(page) : richText(page)).toBeVisible();
 };

@@ -1,6 +1,6 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { ViewMode, MindMapLayout } from '../types';
-import { LogoIcon, EditorIcon, MindMapIcon, ExportIcon, DocumentIcon, UndoIcon, RedoIcon, PreviewIcon, MindMapLayoutIcon, LogicDiagramIcon, OrganizationalChartIcon, ChevronDownIcon, ChatbotIcon, MenuIcon, SearchIcon, MicIcon } from './icons';
+import { LogoIcon, EditorIcon, MindMapIcon, ExportIcon, DocumentIcon, UndoIcon, RedoIcon, PreviewIcon, MindMapLayoutIcon, LogicDiagramIcon, OrganizationalChartIcon, TreeLayoutIcon, ChevronDownIcon, ChatbotIcon, MenuIcon, SearchIcon, MicIcon } from './icons';
 import type { CloudStatus } from '../hooks/useCloudSync';
 import type { CloudUser } from '../services/cloudSync';
 import AccountButton from './AccountButton';
@@ -10,6 +10,8 @@ import { useTranslation } from '../contexts/LanguageContext';
 interface HeaderProps {
   viewMode: ViewMode;
   onViewChange: (mode: ViewMode) => void;
+  // Beside the Markdown source only: the standard editor looks the same.
+  hasPreview: boolean;
   mindMapLayout: MindMapLayout;
   onLayoutChange: (layout: MindMapLayout) => void;
   onExportMindMapImage: () => void;
@@ -39,6 +41,7 @@ interface HeaderProps {
 const Header: React.FC<HeaderProps> = ({
   viewMode,
   onViewChange,
+  hasPreview,
   mindMapLayout,
   onLayoutChange,
   onExportMindMapImage,
@@ -73,6 +76,7 @@ const Header: React.FC<HeaderProps> = ({
     { id: MindMapLayout.MindMap, label: t('header.layoutMindMap'), Icon: MindMapLayoutIcon },
     { id: MindMapLayout.Logic, label: t('header.layoutLogic'), Icon: LogicDiagramIcon },
     { id: MindMapLayout.Organizational, label: t('header.layoutOrganizational'), Icon: OrganizationalChartIcon },
+    { id: MindMapLayout.Tree, label: t('header.layoutTree'), Icon: TreeLayoutIcon },
   ];
 
   const [isLayoutDropdownOpen, setIsLayoutDropdownOpen] = useState(false);
@@ -154,7 +158,8 @@ const Header: React.FC<HeaderProps> = ({
           >
             <EditorIcon className="w-5 h-5" />
           </button>
-           <button
+          {hasPreview && (
+          <button
             onClick={() => handleViewChange(ViewMode.Preview)}
             title={`${t('header.previewMode')} (⌘2)`}
             aria-label={t('header.previewMode')}
@@ -165,6 +170,7 @@ const Header: React.FC<HeaderProps> = ({
           >
             <PreviewIcon className="w-5 h-5" />
           </button>
+          )}
           <button
             onClick={() => handleViewChange(ViewMode.MindMap)}
             title={`${t('header.mindMapMode')} (⌘3)`}

@@ -6,6 +6,7 @@ import type { DriveAudioControls } from '../hooks/useDriveAudio';
 import VoiceRecordingsPanel from './VoiceRecordingsPanel';
 import TrashPanel from './TrashPanel';
 import useLocalStorage from '../hooks/useLocalStorage';
+import { useIsMobile } from '../hooks/useMediaQuery';
 import { PlusIcon, FolderPlusIcon, ExpandAllIcon, CollapseAllIcon, SortIcon, CheckIcon } from './icons';
 import { DEFAULT_FILE_SORT, defaultDirectionFor, type FileSort, type FileSortDirection, type FileSortKey } from '../utils/fileSort';
 import type { StoredVoiceRecording, VoiceRecordingSummary } from '../services/voiceRecordingStorage';
@@ -111,7 +112,9 @@ const Sidebar: React.FC<SidebarProps> = ({
 
   const handleCreateNoteIn = (folderId: string) => {
     if (!expandedFolderIdSet.has(folderId)) handleToggleFolder(folderId);
-    setJustCreatedNodeId(onCreateNode('file', folderId));
+    const id = onCreateNode('file', folderId);
+    // On a phone the new note opens instead, to be written.
+    if (!isMobile) setJustCreatedNodeId(id);
   };
 
   const [fileSort, setFileSort] = useLocalStorage<FileSort>('mind-map-file-sort', DEFAULT_FILE_SORT);
@@ -139,8 +142,11 @@ const Sidebar: React.FC<SidebarProps> = ({
   });
   const sortMenuItemClass = 'w-full text-left px-3 py-1.5 text-sm rounded-xl hover:bg-accent hover:text-white transition-colors duration-150 ease-apple flex items-center gap-2';
 
+  const isMobile = useIsMobile();
+  const toolButton = 'p-1.5 max-md:w-11 max-md:h-11 max-md:flex-shrink-0 max-md:flex max-md:items-center max-md:justify-center rounded-full transition-all duration-150 ease-apple active:scale-90';
+  const toolIcon = 'w-4 h-4 max-md:w-5 max-md:h-5';
   const tabClass = (tab: SidebarTab) =>
-    `flex-auto min-w-0 truncate px-2 py-1.5 text-sm font-medium rounded-full transition-all duration-150 ease-apple ${
+    `flex-auto min-w-0 truncate px-2 max-md:px-1 py-1.5 max-md:min-h-[40px] text-sm max-[359px]:text-xs font-medium rounded-full transition-all duration-150 ease-apple ${
       activeTab === tab ? 'bg-accent text-white shadow-apple-xs' : 'text-text-secondary hover:text-text-main'
     }`;
 
@@ -154,11 +160,17 @@ const Sidebar: React.FC<SidebarProps> = ({
           <button onClick={() => setActiveTab('trash')} className={tabClass('trash')}>{t('sidebar.tabTrash')}</button>
         </div>
         {activeTab === 'files' && (
-          <div className="flex items-center justify-end gap-0.5">
+          <div className="flex items-center justify-end gap-0.5 max-md:mt-1.5">
+            {isMobile && (
+              <button onClick={() => onCreateNode('file', 'root')} className="flex-1 min-w-0 h-11 mr-1.5 px-3 flex items-center justify-center gap-2 rounded-full bg-accent text-white text-[15px] font-semibold active:opacity-80">
+                <PlusIcon className="w-5 h-5 flex-shrink-0" />
+                <span className="truncate">{t('sidebar.newNote')}</span>
+              </button>
+            )}
             <div className="relative" ref={sortMenuRef}>
               <button
                 onClick={() => setIsSortMenuOpen(open => !open)}
-                className={`p-1.5 rounded-full transition-all duration-150 ease-apple active:scale-90 ${
+                className={`${toolButton} ${
                   fileSort.key !== 'manual'
                     ? 'bg-accent/10 text-accent hover:bg-accent/20'
                     : isSortMenuOpen ? 'bg-secondary text-text-main' : 'text-text-secondary hover:bg-secondary'
@@ -167,7 +179,7 @@ const Sidebar: React.FC<SidebarProps> = ({
                 aria-label={sortSummary}
                 aria-expanded={isSortMenuOpen}
               >
-                <SortIcon className="w-4 h-4" />
+                <SortIcon className={toolIcon} />
               </button>
               {isSortMenuOpen && (
                 <div className="glass-surface-solid absolute right-0 top-full mt-1.5 z-30 w-52 border border-border-color/70 rounded-2xl shadow-apple-md py-1.5 px-1.5 text-text-main" role="menu">
@@ -205,15 +217,15 @@ const Sidebar: React.FC<SidebarProps> = ({
                 </div>
               )}
             </div>
-            <button onClick={() => setJustCreatedNodeId(onCreateNode('file', 'root'))} className="p-1.5 rounded-full hover:bg-secondary transition-all duration-150 ease-apple active:scale-90 text-text-secondary" title={t('sidebar.newNote')} aria-label={t('sidebar.newNote')}>
+            {!isMobile && <button onClick={() => setJustCreatedNodeId(onCreateNode('file', 'root'))} className={`${toolButton} hover:bg-secondary text-text-secondary`} title={t('sidebar.newNote')} aria-label={t('sidebar.newNote')}>
               <PlusIcon className="w-4 h-4" />
-            </button>
-            <button onClick={() => setJustCreatedNodeId(onCreateNode('folder', 'root'))} className="p-1.5 rounded-full hover:bg-secondary transition-all duration-150 ease-apple active:scale-90 text-text-secondary" title={t('sidebar.newFolder')} aria-label={t('sidebar.newFolder')}>
-              <FolderPlusIcon className="w-4 h-4" />
+            </button>}
+            <button onClick={() => setJustCreatedNodeId(onCreateNode('folder', 'root'))} className={`${toolButton} hover:bg-secondary text-text-secondary`} title={t('sidebar.newFolder')} aria-label={t('sidebar.newFolder')}>
+              <FolderPlusIcon className={toolIcon} />
             </button>
             {folderIds.length > 0 && (
-              <button onClick={() => setExpandedFolderIds(isAnyFolderOpen ? [] : folderIds)} className="p-1.5 rounded-full hover:bg-secondary transition-all duration-150 ease-apple active:scale-90 text-text-secondary" title={toggleAllLabel} aria-label={toggleAllLabel}>
-                {isAnyFolderOpen ? <CollapseAllIcon className="w-4 h-4" /> : <ExpandAllIcon className="w-4 h-4" />}
+              <button onClick={() => setExpandedFolderIds(isAnyFolderOpen ? [] : folderIds)} className={`${toolButton} hover:bg-secondary text-text-secondary`} title={toggleAllLabel} aria-label={toggleAllLabel}>
+                {isAnyFolderOpen ? <CollapseAllIcon className={toolIcon} /> : <ExpandAllIcon className={toolIcon} />}
               </button>
             )}
           </div>

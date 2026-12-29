@@ -64,8 +64,12 @@ test('a folder: new note inside, and exports', async ({ page }) => {
   await more(page, LONG).tap();
   await expect(sheet(page)).toContainText(LONG);
   await action(page, '在這裡新增筆記').tap();
-  await page.locator('[data-node-row] input').fill('裡面的筆記');
-  await page.keyboard.press('Enter');
+  // Opens to be written, and takes its name from what's typed as its title.
+  await expect(page.locator('.rich-editor-content')).toBeFocused();
+  await page.keyboard.type('裡面的筆記');
+  await page.locator('header button:has-text("完成")').tap();
+  await expect(page.locator('header')).toContainText('裡面的筆記');
+  await page.locator('button[aria-label="切換側邊欄"]').first().tap();
   await expect(noteRow(page, '裡面的筆記')).toBeVisible();
   await expect.poll(() => parentOf(page, '裡面的筆記')).toBe(LONG);
 
@@ -75,6 +79,6 @@ test('a folder: new note inside, and exports', async ({ page }) => {
   await action(page, '匯出資料夾為 Markdown').tap();
   // The contents, not the name: Chromium drops Chinese file names on
   // machines without a UTF-8 locale.
-  expect(readFileSync(await (await download).path(), 'utf8')).toContain('# 無標題筆記');
+  expect(readFileSync(await (await download).path(), 'utf8')).toContain('# 裡面的筆記');
   await expect(sheet(page)).toHaveCount(0);
 });

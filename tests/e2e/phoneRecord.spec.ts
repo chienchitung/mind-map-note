@@ -20,7 +20,7 @@ test('one tap records, another makes the note', async ({ page }) => {
   await expect.poll(tallest).toBeGreaterThan(8);
   await page.waitForTimeout(1200);
   await stop.tap();
-  await expect(page.locator('.rich-editor-content h1')).toHaveText('筆記 手機錄的', { timeout: 20_000 });
+  await expect(page.locator('[data-note-reader] h1')).toHaveText('筆記 手機錄的', { timeout: 20_000 });
   expect(fake.uploads).toHaveLength(1);
 });
 
@@ -33,15 +33,50 @@ test('the menu opens the import window', async ({ page }) => {
   await expect(page.getByText('或直接貼上逐字稿')).toBeVisible();
 });
 
-test('the microphone makes room while typing and without a key opens settings', async ({ page }) => {
+test('the microphone makes room while editing, and without keys asks for them and goes on to record', async ({ page }) => {
+  await new FakeVoice().connect(page.context());
+  await page.addInitScript(() => {
+    if (location.hostname !== 'localhost' || sessionStorage.getItem('keys-taken')) return;
+    sessionStorage.setItem('keys-taken', '1');
+    localStorage.setItem('gemini-api-key', '""');
+    localStorage.setItem('groq-api-key', '""');
+  });
   await openApp(page);
   const microphone = page.locator('header button[aria-label="開始錄音"]');
-  await page.locator('.rich-editor-content p').first().tap();
-  await expect(page.locator('[role=toolbar]')).toBeVisible();
+  await page.locator('button:text-is("編輯")').tap();
   await expect(microphone).toHaveCount(0);
   await page.locator('header button:has-text("完成")').tap();
   await microphone.tap();
-  await expect(page.getByText('請先在設定中填入 Gemini API 金鑰')).toBeVisible();
+  const guide = page.locator('[aria-labelledby="key-guide-title"]');
+  await expect(guide).toContainText('錄音前，先接上兩個服務');
+  const done = guide.locator('button:text-is("完成，開始錄音")');
+  await expect(done).toBeDisabled();
+  await guide.locator('input[aria-label="Groq API 金鑰"]').fill('gsk_test');
+  await expect(done).toBeDisabled();
+  // Kept on the way to getting the other one.
+  const other = page.context().waitForEvent('page');
+  await guide.locator('a:has-text("Google AI Studio")').tap();
+  await (await other).close();
+  await expect(guide).toContainText('已接上');
+  await guide.locator('input[aria-label="Gemini API 金鑰"]').fill('gemini-test');
+  // At the bottom of the screen, nothing cut off at the sides.
+  const screen = page.viewportSize()!;
+  await expect.poll(async () => { const box = (await guide.boundingBox())!; return [box.x, box.width, Math.round(box.y + box.height)]; }).toEqual([0, screen.width, screen.height]);
+  await done.tap();
+  await expect(page.locator('button[aria-label="停止並生成筆記"]')).toBeVisible();
+  expect(await page.evaluate(() => [localStorage.getItem('groq-api-key'), localStorage.getItem('gemini-api-key')])).toEqual(['"gsk_test"', '"gemini-test"']);
+});
+
+test('with a transcript at hand only the Gemini key is needed', async ({ page }) => {
+  await openApp(page);
+  await page.locator('header button[aria-label="開始錄音"]').tap();
+  const guide = page.locator('[aria-labelledby="key-guide-title"]');
+  await guide.locator('button:text-is("我已經有逐字稿，只需要 Gemini")').tap();
+  await expect(guide).toContainText('整理逐字稿前，先接上 Gemini');
+  await expect(guide.locator('input')).toHaveCount(1);
+  await guide.locator('input').fill('gemini-test');
+  await guide.locator('button:text-is("完成，繼續匯入")').tap();
+  await expect(page.getByText('或直接貼上逐字稿')).toBeVisible();
 });
 
 test('the note and transcript switch sits under the header and slides away with it', async ({ page }) => {
@@ -56,9 +91,9 @@ test('the note and transcript switch sits under the header and slides away with 
   const top = async () => Math.round((await bar.boundingBox())!.y);
   await expect.poll(top).toBe(52);
   // The first line isn't under it.
-  expect((await page.locator('.rich-editor-content h1').boundingBox())!.y).toBeGreaterThan(96);
+  expect((await page.locator('[data-note-reader] h1').boundingBox())!.y).toBeGreaterThan(100);
   await bar.locator('button:text-is("逐字稿")').tap();
-  const transcript = page.locator('.note-scroll');
+  const transcript = page.locator('.note-scroll:not([data-note-reader])');
   await expect(transcript).toContainText('第 79 句');
   await transcript.evaluate(element => { element.scrollTop = 20; });
   await page.waitForTimeout(100);
@@ -148,7 +183,7 @@ test('a recording cut off by a closed tab becomes a note afterwards', async ({ p
   await again.locator('[role=dialog] button[aria-label="關閉"]').tap();
   await expect(again.getByText(draftTitle)).toBeVisible();
   await again.locator('button:has-text("整理成筆記")').tap();
-  await expect(again.locator('.rich-editor-content h1')).toHaveText('筆記 救回來的', { timeout: 20_000 });
+  await expect(again.locator('[data-note-reader] h1')).toHaveText('筆記 救回來的', { timeout: 20_000 });
   expect(fake.uploads).toHaveLength(2);
   await expect.poll(() => pieces(again)).toBe(0);
   await again.reload();
@@ -179,8 +214,8 @@ test('a finished or discarded recording leaves no copy behind', async ({ page, c
   await microphone.tap();
   await page.waitForTimeout(1500);
   await page.locator('button[aria-label="停止並生成筆記"]').tap();
-  await expect(page.locator('.rich-editor-content h1')).toContainText('筆記', { timeout: 20_000 });
-  await expect(page.locator('.rich-editor-content h1')).toContainText('逐字稿');
+  await expect(page.locator('[data-note-reader] h1')).toContainText('筆記', { timeout: 20_000 });
+  await expect(page.locator('[data-note-reader] h1')).toContainText('逐字稿');
   await expect.poll(() => pieces(page)).toBe(0);
 
   // The first recording brings up the question about Google Drive.
@@ -248,7 +283,7 @@ for (const soundReturns of [true, false]) {
     const tallest = () => page.locator('[data-sound-wave] rect').evaluateAll(bars => Math.max(...bars.slice(-10).map(bar => Number(bar.getAttribute('height')))));
     await expect.poll(tallest).toBeGreaterThan(8);
     await stop.tap();
-    await expect(page.locator('.rich-editor-content h1')).toContainText('逐字稿', { timeout: 20_000 });
+    await expect(page.locator('[data-note-reader] h1')).toContainText('逐字稿', { timeout: 20_000 });
     expect(fake.uploads).toHaveLength(1);
   });
 }

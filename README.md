@@ -46,7 +46,7 @@ The [user guide](docs/guide.md) covers every feature and all keyboard shortcuts.
 ## Quick start
 
 1. Open [mindmapnote.vercel.app](https://mindmapnote.vercel.app) and sign up with Google or email. Notes and mind maps work right away.
-2. To use AI and recordings, add your own keys in settings. Both have a free allowance.
+2. To use AI and recordings, add your own keys: the app asks for them the first time you press the microphone. Both have a free allowance.
    - [Gemini](https://aistudio.google.com/apikey) writes notes and answers questions.
    - [Groq](https://console.groq.com/keys) turns recordings into text.
 3. Click the microphone, record, and stop. The note is created for you.

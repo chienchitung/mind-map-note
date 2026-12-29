@@ -16,12 +16,13 @@ const zh = {
   'header.sidebar': '側邊欄',
   'header.searchNotes': '搜尋筆記',
   'header.editorMode': '編輯模式',
-  'header.previewMode': '預覽模式',
+  'header.previewMode': "並排預覽",
   'header.mindMapMode': '心智圖模式',
   'header.switchLayout': '切換版面配置',
   'header.layoutMindMap': '心智圖',
   'header.layoutLogic': '邏輯圖',
   'header.layoutOrganizational': '組織圖',
+  'header.layoutTree': "樹狀圖",
   'header.voiceNote': '語音筆記',
   'header.importRecordings': '匯入錄音或逐字稿',
   'header.aiPartner': 'AI 學習夥伴',
@@ -33,9 +34,10 @@ const zh = {
   'header.exportMarkdown': '匯出為 Markdown (.md)',
   'header.exportPDF': '匯出為 PDF',
   'header.exportNote': '匯出筆記',
-  'header.viewEdit': '編輯',
-  'header.viewPreview': '預覽',
-  'header.viewMindMap': '心智圖',
+  'header.viewMindMap': "心智圖",
+  'header.viewNote': "筆記",
+  'header.views': "筆記或心智圖",
+  'header.startEditing': "編輯",
   'header.doneEditing': '完成',
   'header.settings': '設定',
   'header.help': '幫助',
@@ -133,6 +135,23 @@ const zh = {
   'settings.keepKey': '取消更換',
   'settings.getGeminiKey': '還沒有金鑰？前往 Google AI Studio 免費取得 →',
   'settings.clearKey': '清除金鑰',
+  'keyGuide.titleRecord': "錄音前，先接上兩個服務",
+  'keyGuide.titleFiles': "匯入錄音前，先接上兩個服務",
+  'keyGuide.titleImport': "整理逐字稿前，先接上 Gemini",
+  'keyGuide.titleAi': "要問 AI，先接上 Gemini",
+  'keyGuide.introBoth': "都有免費額度，設定一次就好，換裝置也不用重填。",
+  'keyGuide.introOne': "有免費額度，設定一次就好，換裝置也不用重填。",
+  'keyGuide.groqJob': "把錄音轉成文字",
+  'keyGuide.geminiJob': "把文字整理成筆記",
+  'keyGuide.geminiAskJob': "讀你的筆記，回答問題",
+  'keyGuide.getGroq': "前往 Groq Console 申請 →",
+  'keyGuide.getGemini': "前往 Google AI Studio 申請 →",
+  'keyGuide.paste': "貼上金鑰",
+  'keyGuide.connected': "已接上",
+  'keyGuide.doneRecord': "完成，開始錄音",
+  'keyGuide.doneImport': "完成，繼續匯入",
+  'keyGuide.doneAi': "完成，開始問",
+  'keyGuide.haveTranscript': "我已經有逐字稿，只需要 Gemini",
   'settings.voiceNoteSectionTitle': '語音筆記',
   'settings.voiceNoteDescription': '語音轉錄功能由 Groq 提供。金鑰會存到您的帳號，換裝置登入就能直接使用。每次生成筆記後，原始錄音與逐字稿會保存在側邊欄的「錄音」分頁中，可以在那裡下載或刪除。',
   'settings.groqApiKeyLabel': 'Groq API 金鑰',
@@ -155,7 +174,7 @@ const zh = {
   'help.general': '通用',
   'help.toggleHelp': '顯示/隱藏此幫助',
   'help.switchToEditor': '切換到編輯器視圖',
-  'help.switchToPreview': '切換到預覽視圖',
+  'help.switchToPreview': "並排預覽（Markdown 編輯時）",
   'help.switchToMindMap': '切換到心智圖視圖',
   'help.searchNotes': '搜尋筆記',
   'help.findReplace': '在目前筆記中尋找與取代（Windows：Ctrl+H）',
@@ -262,7 +281,6 @@ const zh = {
   'import.finished': '完成',
   'import.summary': '已產生 {{done}} 則筆記。',
   'import.summaryUnfinished': '已產生 {{done}} 則筆記，{{count}} 個檔案未完成。',
-  'import.missingGroqKey': '請先在設定中填入 Groq API 金鑰，才能把錄音轉成文字。',
   'voicePill.importUnfinished': '{{count}} 個檔案未完成',
   'noteRecording.tabs': '筆記或逐字稿',
   'noteRecording.note': '筆記',
@@ -436,8 +454,8 @@ const zh = {
   'home.foldersBody': "筆記多了用資料夾分，一篇太長就從大綱跳著看。",
   'home.contentTitle': "圖片、公式、程式碼",
   'home.contentBody': "圖片直接貼上，也能寫數學公式，程式碼會自動上色。",
-  'home.layoutsTitle': "三種圖形",
-  'home.layoutsBody': "心智圖、邏輯圖、組織圖，看哪種順眼就用哪種。",
+  'home.layoutsTitle': "四種圖形",
+  'home.layoutsBody': "心智圖、邏輯圖、組織圖、樹狀圖，看哪種順眼就用哪種。",
   'home.historyTitle': "舊版本",
   'home.historyBody': "雲端會留最近 30 份備份，改壞了可以還原。",
   'home.exportTitle': "匯出",
@@ -560,10 +578,10 @@ const zh = {
   // --- pwa update pill ---
 
   // --- editor ---
-  'editor.plainMode': '純文字模式（Markdown 原始語法）',
-  'editor.plainModeLabel': '純文字模式',
-  'editor.richMode': '格式化模式（所見即所得）',
-  'editor.richModeLabel': '格式化模式',
+  'editor.plainMode': "Markdown（顯示 # 和 - 等語法）",
+  'editor.plainModeLabel': "Markdown",
+  'editor.richMode': "一般編輯（所見即所得）",
+  'editor.richModeLabel': "一般編輯",
   'editor.copied': '已複製！',
   'editor.copyContent': '複製內容',
   'editor.copiedLabel': '已複製',
@@ -614,6 +632,8 @@ const zh = {
   'aiPanel.resize': '拖曳調整寬度（雙擊恢復預設）',
   'aiPanel.collapseLabel': '收合 AI 面板',
   'aiPanel.inputPlaceholder': '在這裡問問題...（Enter 傳送，Shift + Enter 換行）',
+  'aiPanel.inputPlaceholderPhone': "問這篇筆記的問題",
+  'aiPanel.inputPlaceholderPhoneFolder': "問這些筆記的問題",
   'aiPanel.inputLabel': '向 AI 學習夥伴提問',
   'aiPanel.sendShortcut': '傳送 (Enter)',
   'aiPanel.send': '傳送訊息',
@@ -623,11 +643,17 @@ const zh = {
   'aiPanel.insertIntoNote': '插入筆記',
   'aiPanel.insertIntoNoteHint': '把這則回覆加到目前筆記的最後面（可復原）',
   'aiPanel.insertedIntoNote': '已加到「{{name}}」的最後面',
-  'aiPanel.greeting': '你好！我已經閱讀完 **{{noteName}}** 的內容了。我可以協助你做什麼呢？試試看問我：\n\n- 幫我總結這份筆記\n- 根據筆記內容出幾道練習題\n- 用更簡單的方式解釋第二段',
+  'aiPanel.greeting': "你好！我已經閱讀完 **{{noteName}}** 的內容了。想問什麼？",
+  'aiPanel.suggestSummary': "幫我總結這份筆記",
+  'aiPanel.suggestQuiz': "根據筆記內容出幾道練習題",
+  'aiPanel.suggestSimpler': "用更簡單的方式解釋第二段",
   'aiPanel.scope': '要問的範圍',
   'aiPanel.thisNote': '這篇筆記',
   'aiPanel.allNotes': '全部筆記',
-  'aiPanel.folderGreeting': '我讀了 **{{name}}** 的 {{count}} 篇筆記。回答會附上是哪一篇，點名稱就能打開。可以這樣問：\n\n- 這個觀念是在哪一篇講的？\n- 整理這幾次的重點\n- 根據這些筆記出幾題考我',
+  'aiPanel.folderGreeting': "我讀了 **{{name}}** 的 {{count}} 篇筆記。回答會附上是哪一篇，點名稱就能打開。",
+  'aiPanel.suggestFolderSummary': "整理這幾次的重點",
+  'aiPanel.suggestFolderQuiz': "根據這些筆記出幾題考我",
+  'aiPanel.suggestFolderThemes': "這些筆記有哪些共同的主題？",
   'aiPanel.folderLeftOut': '內容太長，較舊的 {{count}} 篇沒有讀到。可以改問裡面的子資料夾。',
   'aiPanel.folderEmpty': '**{{name}}** 裡還沒有筆記。',
   'aiPanel.folderTooLong': '**{{name}}** 裡的筆記太長，沒辦法一起讀。請改成一篇一篇問。',
@@ -639,6 +665,8 @@ const zh = {
   'mindMap.zoomOut': '縮小',
   'mindMap.resetView': '適合畫面',
   'mindMap.actualSize': '回到 100%',
+  'mindMap.overview': "看全圖",
+  'mindMap.readable': "放大看",
   'mindMap.emptyState': '請在編輯器中新增內容以生成心智圖。',
   'mindMap.selectNodeImage': '選擇節點圖片',
   'mindMap.addNodeImage': '新增圖片',
@@ -691,7 +719,6 @@ const zh = {
   'app.voiceNoteSaveError': '筆記已建立，但保存原始錄音與逐字稿時發生錯誤（可能是儲存空間不足）。',
   'app.voiceNotePartialTranscript': '已從錄音建立新筆記，但有 {{count}} 段錄音無法辨識而被略過，內容可能不完整。',
   'app.voiceNoteErrorPrefix': '語音筆記發生錯誤：{{message}}',
-  'app.voiceNoteMissingKeys': '請先在設定中填入 Gemini API 金鑰，才能使用語音筆記功能。',
   'app.chatErrorPrefix': '抱歉，發生錯誤： {{error}}',
   'app.chatStopped': '（已停止生成回覆）',
   'app.deleteRecordingError': '刪除語音錄音時發生錯誤。',
@@ -701,17 +728,16 @@ const zh = {
   // --- welcome/starter note (shown for brand-new users only) ---
   'app.welcomeNote': `# 歡迎使用 MindMapNote
 
-這篇筆記可以直接改，照著下面三步試一次就會用了。
+照著下面三步試一次就會用了。手機要先按右上角的「編輯」才能改字。
 
 ## 1. 改一行字，看心智圖
 - 把這一行改成你想記的事
-- 按上方的心智圖圖示，剛改的字會出現在圖上
-  - 手機在右上角的「⋯」裡
+- 按上方的「心智圖」，剛改的字會出現在圖上
 - 標題會變成分支，列點接在後面
 - 在圖上改字，筆記也會跟著改
 
 ## 2. 申請金鑰，錄音和 AI 才能用
-- 點右上角的頭像，打開「設定」
+- 第一次按麥克風時會帶你設定，也可以點頭像打開「設定」
 - 申請兩組金鑰，貼進去
   - Groq：把錄音轉成文字
   - Gemini：寫筆記、回答問題
@@ -727,7 +753,6 @@ const zh = {
 > 試完可以把這篇刪掉。用電腦的話，按 \`?\` 可以看快捷鍵。
 `,
   'app.firstNoteName': '我的第一篇筆記',
-  'app.aiMissingKey': '請先在設定中填入 Gemini API 金鑰，才能使用 AI 學習夥伴（可免費取得）。',
   'app.untitledNoteName': '無標題筆記',
   'app.newFolderName': '新資料夾',
   'app.storageFullError': '筆記文字的儲存空間已滿，最新的變更目前無法儲存。請先匯出備份，再刪除不需要的筆記或清空垃圾桶以釋出空間。',
@@ -777,12 +802,13 @@ const en: Record<TranslationKey, string> = {
   'header.sidebar': 'Sidebar',
   'header.searchNotes': 'Search notes',
   'header.editorMode': 'Editor mode',
-  'header.previewMode': 'Preview mode',
+  'header.previewMode': "Side-by-side preview",
   'header.mindMapMode': 'Mind map mode',
   'header.switchLayout': 'Switch layout',
   'header.layoutMindMap': 'Mind Map',
   'header.layoutLogic': 'Logic Chart',
   'header.layoutOrganizational': 'Org Chart',
+  'header.layoutTree': "Tree",
   'header.voiceNote': 'Voice Note',
   'header.importRecordings': 'Import audio or transcripts',
   'header.aiPartner': 'AI Study Partner',
@@ -794,9 +820,10 @@ const en: Record<TranslationKey, string> = {
   'header.exportMarkdown': 'Export as Markdown (.md)',
   'header.exportPDF': 'Export as PDF',
   'header.exportNote': 'Export note',
-  'header.viewEdit': 'Edit',
-  'header.viewPreview': 'Preview',
-  'header.viewMindMap': 'Mind map',
+  'header.viewMindMap': "Map",
+  'header.viewNote': "Note",
+  'header.views': "Note or mind map",
+  'header.startEditing': "Edit",
   'header.doneEditing': 'Done',
   'header.settings': 'Settings',
   'header.help': 'Help',
@@ -894,6 +921,23 @@ const en: Record<TranslationKey, string> = {
   'settings.keepKey': 'Keep current',
   'settings.getGeminiKey': "Don't have a key yet? Get one free from Google AI Studio →",
   'settings.clearKey': 'Clear key',
+  'keyGuide.titleRecord': "Connect two services before you record",
+  'keyGuide.titleFiles': "Connect two services to import recordings",
+  'keyGuide.titleImport': "Connect Gemini to turn transcripts into notes",
+  'keyGuide.titleAi': "Connect Gemini to ask the AI",
+  'keyGuide.introBoth': "Both have a free allowance. Set them up once and they work on all your devices.",
+  'keyGuide.introOne': "It has a free allowance. Set it up once and it works on all your devices.",
+  'keyGuide.groqJob': "Turns recordings into text",
+  'keyGuide.geminiJob': "Turns the text into a note",
+  'keyGuide.geminiAskJob': "Reads your notes and answers questions",
+  'keyGuide.getGroq': "Get a key from Groq Console →",
+  'keyGuide.getGemini': "Get a key from Google AI Studio →",
+  'keyGuide.paste': "Paste the key",
+  'keyGuide.connected': "Connected",
+  'keyGuide.doneRecord': "Done, start recording",
+  'keyGuide.doneImport': "Done, continue importing",
+  'keyGuide.doneAi': "Done, start asking",
+  'keyGuide.haveTranscript': "I already have a transcript, so just Gemini",
   'settings.voiceNoteSectionTitle': 'Voice Note',
   'settings.voiceNoteDescription': 'Voice transcription is powered by Groq. Your key is saved to your account, so it works on any device you sign in on. After each note is generated, the original recording and transcript are saved in the "Recordings" tab in the sidebar, where you can download or delete them.',
   'settings.groqApiKeyLabel': 'Groq API Key',
@@ -916,7 +960,7 @@ const en: Record<TranslationKey, string> = {
   'help.general': 'General',
   'help.toggleHelp': 'Show/hide this help',
   'help.switchToEditor': 'Switch to editor view',
-  'help.switchToPreview': 'Switch to preview view',
+  'help.switchToPreview': "Side-by-side preview (when editing Markdown)",
   'help.switchToMindMap': 'Switch to mind map view',
   'help.searchNotes': 'Search notes',
   'help.findReplace': 'Find and replace in this note (Windows: Ctrl+H)',
@@ -1023,7 +1067,6 @@ const en: Record<TranslationKey, string> = {
   'import.finished': 'Done',
   'import.summary': '{{done}} notes created.',
   'import.summaryUnfinished': '{{done}} notes created, {{count}} files not finished.',
-  'import.missingGroqKey': 'Add a Groq API key in Settings to turn recordings into text.',
   'voicePill.importUnfinished': '{{count}} files not finished',
   'noteRecording.tabs': 'Note or transcript',
   'noteRecording.note': 'Note',
@@ -1196,8 +1239,8 @@ const en: Record<TranslationKey, string> = {
   'home.foldersBody': "Sort notes into folders, and skip around long ones from the outline.",
   'home.contentTitle': "Images, formulas, code",
   'home.contentBody': "Paste images, write formulas, and get code in colour.",
-  'home.layoutsTitle': "Three chart styles",
-  'home.layoutsBody': "Mind map, logic chart or org chart. Use whichever you like.",
+  'home.layoutsTitle': "Four chart styles",
+  'home.layoutsBody': "Mind map, logic chart, org chart or tree. Use whichever you like.",
   'home.historyTitle': "Older versions",
   'home.historyBody': "The cloud keeps up to 30 recent backups, in case you break something.",
   'home.exportTitle': "Export",
@@ -1320,10 +1363,10 @@ const en: Record<TranslationKey, string> = {
   // --- pwa update pill ---
 
   // --- editor ---
-  'editor.plainMode': 'Plain text mode (raw Markdown)',
-  'editor.plainModeLabel': 'Plain text mode',
-  'editor.richMode': 'Rich text mode (WYSIWYG)',
-  'editor.richModeLabel': 'Rich text mode',
+  'editor.plainMode': "Markdown (shows the # and - marks)",
+  'editor.plainModeLabel': "Markdown",
+  'editor.richMode': "Standard (what you see is what you get)",
+  'editor.richModeLabel': "Standard",
   'editor.copied': 'Copied!',
   'editor.copyContent': 'Copy content',
   'editor.copiedLabel': 'Copied',
@@ -1374,6 +1417,8 @@ const en: Record<TranslationKey, string> = {
   'aiPanel.resize': 'Drag to resize (double-click to reset)',
   'aiPanel.collapseLabel': 'Collapse AI panel',
   'aiPanel.inputPlaceholder': 'Ask a question here... (Enter to send, Shift+Enter for a new line)',
+  'aiPanel.inputPlaceholderPhone': "Ask about this note",
+  'aiPanel.inputPlaceholderPhoneFolder': "Ask about these notes",
   'aiPanel.inputLabel': 'Ask the AI study partner a question',
   'aiPanel.sendShortcut': 'Send (Enter)',
   'aiPanel.send': 'Send message',
@@ -1383,11 +1428,17 @@ const en: Record<TranslationKey, string> = {
   'aiPanel.insertIntoNote': 'Insert into note',
   'aiPanel.insertIntoNoteHint': 'Append this reply to the end of the current note (undoable)',
   'aiPanel.insertedIntoNote': 'Added to the end of “{{name}}”',
-  'aiPanel.greeting': "Hi! I've read through **{{noteName}}**. What can I help you with? Try asking me to:\n\n- Summarize this note\n- Come up with a few practice questions from it\n- Explain the second section more simply",
+  'aiPanel.greeting': "Hi! I've read through **{{noteName}}**. What can I help you with?",
+  'aiPanel.suggestSummary': "Summarize this note",
+  'aiPanel.suggestQuiz': "Write a few practice questions from it",
+  'aiPanel.suggestSimpler': "Explain the second section more simply",
   'aiPanel.scope': 'What to ask about',
   'aiPanel.thisNote': 'This note',
   'aiPanel.allNotes': 'All notes',
-  'aiPanel.folderGreeting': "I've read the notes in **{{name}}** ({{count}}). Answers say which note they come from; click its name to open it. Try asking:\n\n- Which note covers this idea?\n- Sum up the main points of all of these\n- Quiz me on these notes",
+  'aiPanel.folderGreeting': "I've read the notes in **{{name}}** ({{count}}). Answers say which note they come from; click its name to open it.",
+  'aiPanel.suggestFolderSummary': "Sum up the main points of all of these",
+  'aiPanel.suggestFolderQuiz': "Quiz me on these notes",
+  'aiPanel.suggestFolderThemes': "What themes do these notes share?",
   'aiPanel.folderLeftOut': "There was too much to read, so older notes were left out ({{count}}). You can ask about a folder inside this one instead.",
   'aiPanel.folderEmpty': 'There are no notes in **{{name}}** yet.',
   'aiPanel.folderTooLong': 'The notes in **{{name}}** are too long to read together. Ask about them one at a time instead.',
@@ -1399,6 +1450,8 @@ const en: Record<TranslationKey, string> = {
   'mindMap.zoomOut': 'Zoom out',
   'mindMap.resetView': 'Fit to screen',
   'mindMap.actualSize': 'Reset to 100%',
+  'mindMap.overview': "See it all",
+  'mindMap.readable': "Zoom in",
   'mindMap.emptyState': 'Add some content in the editor to generate a mind map.',
   'mindMap.selectNodeImage': 'Select node image',
   'mindMap.addNodeImage': 'Add image',
@@ -1451,7 +1504,6 @@ const en: Record<TranslationKey, string> = {
   'app.voiceNoteSaveError': 'The note was created, but an error occurred saving the original recording and transcript (storage may be full).',
   'app.voiceNotePartialTranscript': "Created a new note from the recording, but {{count}} segment(s) couldn't be recognized and were skipped — the content may be incomplete.",
   'app.voiceNoteErrorPrefix': 'Voice note error: {{message}}',
-  'app.voiceNoteMissingKeys': 'Add a Gemini API key in Settings to use voice notes.',
   'app.chatErrorPrefix': 'Sorry, something went wrong: {{error}}',
   'app.chatStopped': '(Stopped generating a reply)',
   'app.deleteRecordingError': 'An error occurred deleting the voice recording.',
@@ -1461,17 +1513,16 @@ const en: Record<TranslationKey, string> = {
   // --- welcome/starter note (shown for brand-new users only) ---
   'app.welcomeNote': `# Welcome to MindMapNote
 
-You can edit this note. Try the three steps below and you'll know your way around.
+Try the three steps below and you'll know your way around. On a phone, press Edit at the top right before changing anything.
 
 ## 1. Change a line, see the mind map
 - Change this line to something you want to remember
-- Press the mind map icon at the top to find it on the map
-  - On a phone, it's under "⋯" at the top right
+- Open the mind map at the top to find it on the map
 - Headings become branches, and lists hang off them
 - Change a word on the map and the note changes too
 
 ## 2. Get your keys for recording and AI
-- Click your picture at the top right and open Settings
+- Press the microphone and you'll be shown how, or click your picture and open Settings
 - Get two keys and paste them in
   - Groq turns recordings into text
   - Gemini writes notes and answers questions
@@ -1487,7 +1538,6 @@ You can edit this note. Try the three steps below and you'll know your way aroun
 > Delete this note when you're done. On a computer, press \`?\` for the shortcuts.
 `,
   'app.firstNoteName': 'My First Note',
-  'app.aiMissingKey': 'Add a Gemini API key in Settings to use the AI study partner (it\'s free to get).',
   'app.untitledNoteName': 'Untitled Note',
   'app.newFolderName': 'New Folder',
   'app.storageFullError': 'Note storage is full — the latest changes could not be saved. Export a backup, then delete notes you no longer need or empty the trash to free up space.',

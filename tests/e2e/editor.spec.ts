@@ -1,4 +1,4 @@
-import { test, expect, openApp, importNotes, savedNotes, openNote, noteRow } from './helpers';
+import { test, expect, openApp, importNotes, savedNotes, openNote, noteRow, editMode } from './helpers';
 
 test('code block language picker', async ({ page }) => {
   await openApp(page);
@@ -50,16 +50,31 @@ test('formulas render, and their library loads only when needed', async ({ page 
   await importNotes(page, { 數學: '# 數學\n\n質能 $E=mc^2$ 與\n\n$$\\frac{a}{b}$$\n' });
   await openNote(page, '數學');
   await expect(page.locator('.rich-editor-content .katex')).not.toHaveCount(0);
-  await page.locator('header button[aria-label="預覽模式"]').click();
+  await editMode(page, 'MD');
+  await page.locator('header button[aria-label="並排預覽"]').click();
   await expect(page.locator('.markdown-preview .katex').nth(1)).toBeVisible();
   await expect(page.locator('.math-pending')).toHaveCount(0);
+});
+
+test('the preview stands beside Markdown only', async ({ page }) => {
+  await openApp(page);
+  const preview = page.locator('header button[aria-label="並排預覽"]');
+  await expect(preview).toHaveCount(0);
+  await editMode(page, 'MD');
+  await preview.click();
+  await expect(page.locator('.note-scroll .markdown-preview')).toBeVisible();
+  await expect(page.locator('textarea.editor-textarea')).toBeVisible();
+  await editMode(page, 'Aa');
+  await expect(page.locator('.note-scroll .markdown-preview')).toHaveCount(0);
+  await expect(preview).toHaveCount(0);
 });
 
 test('a script inside a note never runs', async ({ page }) => {
   await openApp(page);
   await importNotes(page, { 可疑: '# 可疑\n\n<img src=x onerror="window.hacked = 1">\n\n<script>window.hacked = 1</script>\n\n[連結](javascript:window.hacked=1)\n\n結尾' });
   await openNote(page, '可疑');
-  await page.locator('header button[aria-label="預覽模式"]').click();
+  await editMode(page, 'MD');
+  await page.locator('header button[aria-label="並排預覽"]').click();
   await expect(page.locator('.note-scroll .markdown-preview')).toContainText('結尾');
   expect(await page.locator('.markdown-preview a[href^="javascript:"]').count()).toBe(0);
   expect(await page.evaluate(() => (window as unknown as { hacked?: number }).hacked)).toBeUndefined();

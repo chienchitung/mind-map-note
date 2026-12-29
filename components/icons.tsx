@@ -180,6 +180,21 @@ export const OrganizationalChartIcon: React.FC<IconProps> = ({ className }) => (
     </svg>
 );
 
+export const TreeLayoutIcon: React.FC<IconProps> = ({ className }) => (
+    <svg xmlns="http://www.w3.org/2000/svg" className={className} fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor">
+        <rect x="3" y="3" width="9" height="4" rx="1" />
+        <rect x="11" y="10" width="10" height="4" rx="1" />
+        <rect x="11" y="17" width="10" height="4" rx="1" />
+        <path strokeLinecap="round" strokeLinejoin="round" d="M6 7v10a2 2 0 002 2h3M6 10a2 2 0 002 2h3" />
+    </svg>
+);
+
+export const FullMapIcon: React.FC<IconProps> = ({ className }) => (
+    <svg xmlns="http://www.w3.org/2000/svg" className={className} fill="none" viewBox="0 0 24 24" strokeWidth={1.75} stroke="currentColor">
+        <path strokeLinecap="round" strokeLinejoin="round" d="M4 9V5a1 1 0 011-1h4M15 4h4a1 1 0 011 1v4M20 15v4a1 1 0 01-1 1h-4M9 20H5a1 1 0 01-1-1v-4" />
+    </svg>
+);
+
 export const MindMapLayoutIcon: React.FC<IconProps> = ({ className }) => (
     <svg xmlns="http://www.w3.org/2000/svg" className={className} fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor">
         <rect x="10" y="10" width="4" height="4" rx="1" />

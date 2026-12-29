@@ -46,7 +46,7 @@
 ## 快速開始
 
 1. 打開 [mindmapnote.vercel.app](https://mindmapnote.vercel.app)，用 Google 或 Email 註冊，就能寫筆記、看心智圖。
-2. 想用 AI 和錄音，到設定填入你自己的金鑰，兩個都有免費額度：
+2. 想用 AI 和錄音，要填入你自己的金鑰，第一次按麥克風時會帶你設定，兩個都有免費額度：
    - [Gemini](https://aistudio.google.com/apikey)：整理筆記、回答問題。
    - [Groq](https://console.groq.com/keys)：把錄音轉成文字。
 3. 按麥克風開始錄音，停止後就會自動產生筆記。

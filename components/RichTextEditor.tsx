@@ -79,6 +79,7 @@ interface RichTextEditorProps {
   // Phones: no toolbar on top; one row above the keyboard while typing.
   compact?: boolean;
   isEditing?: boolean;
+  selectsTitle?: boolean;
   // Set by the outline view to jump to a specific heading/list-item — see
   // findBlockOrdinal in utils/markdownParser.ts for what this index means.
   scrollToBlockOrdinal?: number | null;
@@ -576,7 +577,7 @@ const rewriteBase64ImagesInNode = (node: ProseMirrorNode, onImagePasted: (dataUr
   return node.copy(Fragment.from(mappedChildren));
 };
 
-const RichTextEditor = forwardRef<RichTextEditorHandle, RichTextEditorProps>(({ value, noteId, onChange, onImagePasted, images, toolbarExtras, compact = false, isEditing = false, scrollToBlockOrdinal, onScrollComplete }, ref) => {
+const RichTextEditor = forwardRef<RichTextEditorHandle, RichTextEditorProps>(({ value, noteId, onChange, onImagePasted, images, toolbarExtras, compact = false, isEditing = false, selectsTitle = false, scrollToBlockOrdinal, onScrollComplete }, ref) => {
   const { t } = useTranslation();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [isStylesOpen, setIsStylesOpen] = useState(false);
@@ -738,6 +739,12 @@ const RichTextEditor = forwardRef<RichTextEditorHandle, RichTextEditorProps>(({ 
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [value, noteId, editor]);
+
+  useEffect(() => {
+    const title = editor?.state.doc.firstChild;
+    if (!selectsTitle || !editor || title?.type.name !== 'heading') return;
+    editor.chain().setTextSelection({ from: 1, to: 1 + title.content.size }).focus().run();
+  }, [selectsTitle, editor]);
 
   // Jumps to the ordinal-th heading/list-item node in the document — see
   // findBlockOrdinal in utils/markdownParser.ts. ProseMirror's own

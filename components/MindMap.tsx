@@ -1,7 +1,7 @@
 import React, { useRef, useMemo, useEffect, useCallback, useState, forwardRef, useImperativeHandle } from 'react';
 import * as d3 from 'd3';
 import { MindMapNode, MindMapLayout, Images } from '../types';
-import { PlusIcon, MinusIcon, ResetZoomIcon, ImageIcon, XIcon } from './icons';
+import { PlusIcon, MinusIcon, ResetZoomIcon, FullMapIcon, ImageIcon, XIcon } from './icons';
 import { stripInlineMarkdown } from '../utils/markdownParser';
 import { compressImageFile } from '../utils/imageCompression';
 import { foldSlides } from '../utils/foldSlides';
@@ -19,6 +19,17 @@ const IMAGE_NODE_WIDTH = 240;
 // The button with a node's slides, next to its text.
 const SLIDES_BUTTON_WIDTH = 46;
 
+
+// The tree layout: how far each level is indented, where its line runs down
+// from the parent, and the space between lines (more before a new branch).
+const TREE_INDENT = 30;
+const TREE_LINE_INSET = 14;
+const TREE_GAP = 10;
+const TREE_BRANCH_GAP = 20;
+const TREE_CORNER = 8;
+// What's left free at the sides on a phone, on the right for the fold button.
+const TREE_MARGIN = 16;
+const TREE_MIN_NODE_WIDTH = 150;
 
 // Zoom levels the +/- buttons and shortcuts step through, as in XMind.
 const ZOOM_STEPS = [0.1, 0.25, 0.5, 0.75, 1, 1.25, 1.5, 2, 3, 4];
@@ -55,6 +66,21 @@ const ZoomControls: React.FC<{
   );
 };
 
+// Phones pinch to zoom: one button, for all of the map and back.
+const OverviewButton: React.FC<{ isOverview: boolean; onToggle: () => void }> = ({ isOverview, onToggle }) => {
+  const { t } = useTranslation();
+  return (
+    <button
+      type="button"
+      onClick={onToggle}
+      className="glass-surface-solid absolute right-4 bottom-[calc(env(safe-area-inset-bottom,0px)+1rem)] z-10 h-11 px-4 flex items-center gap-2 rounded-full border border-border-color/60 shadow-apple-md text-sm font-medium text-text-main"
+    >
+      <FullMapIcon className="w-4 h-4" />
+      {t(isOverview ? 'mindMap.readable' : 'mindMap.overview')}
+    </button>
+  );
+};
+
 interface MindMapProps {
   data: MindMapNode;
   layout: MindMapLayout;
@@ -69,6 +95,10 @@ interface MindMapProps {
   // below) — `data` itself is a fresh object on every keystroke, so keying
   // the reset off it would recenter the canvas on every single edit.
   noteId: string | null;
+  // Phones: the map opens readable rather than whole, and one tap edits.
+  compact?: boolean;
+  // Looking only: zooming, moving and folding.
+  readOnly?: boolean;
 }
 
 export interface MindMapHandle {
@@ -128,7 +158,7 @@ const getNodeStyles = (depth: number, theme: 'light' | 'dark') => {
     }
 };
 
-const MindMap = forwardRef<MindMapHandle, MindMapProps>(({ data: note, layout, onNodeUpdate, onNodeImageUpdate, selectedNodeId, setSelectedNodeId, images, theme, noteId }, ref) => {
+const MindMap = forwardRef<MindMapHandle, MindMapProps>(({ data: note, layout, onNodeUpdate, onNodeImageUpdate, selectedNodeId, setSelectedNodeId, images, theme, noteId, compact = false, readOnly = false }, ref) => {
   const { t } = useTranslation();
   const { tree: data, slidesOf } = useMemo(() => foldSlides(note), [note]);
   const [slidesOpenId, setSlidesOpenId] = useState<string | null>(null);
@@ -143,6 +173,8 @@ const MindMap = forwardRef<MindMapHandle, MindMapProps>(({ data: note, layout, o
   const [editingNodeId, setEditingNodeId] = useState<string | null>(null);
   const [collapsedNodes, setCollapsedNodes] = useState<Set<string>>(new Set());
   const inputRef = useRef<HTMLTextAreaElement>(null);
+  const [isOverview, setIsOverview] = useState(false);
+  useEffect(() => { if (readOnly) setEditingNodeId(null); }, [readOnly]);
   const [nodeSizes, setNodeSizes] = useState<Map<string, { width: number; height: number }>>(new Map());
   // One shared hidden file input for every node's "insert image" button —
   // this ref tracks which node the next selected file belongs to, set right
@@ -238,6 +270,11 @@ const MindMap = forwardRef<MindMapHandle, MindMapProps>(({ data: note, layout, o
     }
   }));
 
+  // On a phone, the deeper a line of the tree is indented, the narrower it
+  // is, so the whole width of the tree fits the screen.
+  const isNarrowTree = compact && layout === MindMapLayout.Tree;
+  const treeWidth = isNarrowTree ? dimensions.width - TREE_MARGIN * 2 : null;
+
   // Effect to pre-calculate the size of each node based on its wrapped text content.
   useEffect(() => {
     if (!data || !measurementRef.current) return;
@@ -256,6 +293,10 @@ const MindMap = forwardRef<MindMapHandle, MindMapProps>(({ data: note, layout, o
             Object.assign(measurementRef.current.style, text as Record<string, string>);
             measurementRef.current.style.padding = padding;
             measurementRef.current.innerText = stripInlineMarkdown(node.data.name);
+            const buttonWidth = slidesOf.has(node.data.id) ? SLIDES_BUTTON_WIDTH : 0;
+            const maxWidth = treeWidth === null ? MAX_NODE_WIDTH
+                : Math.max(TREE_MIN_NODE_WIDTH, Math.min(MAX_NODE_WIDTH, treeWidth - node.depth * TREE_INDENT - buttonWidth));
+            measurementRef.current.style.maxWidth = `${maxWidth}px`;
             const rect = measurementRef.current.getBoundingClientRect();
             
             const hasImage = !!node.data.imageUrl;
@@ -263,13 +304,13 @@ const MindMap = forwardRef<MindMapHandle, MindMapProps>(({ data: note, layout, o
             
             newSizes.set(node.data.id, { 
                 width: (hasImage ? Math.max(rect.width, IMAGE_NODE_WIDTH) : rect.width)
-                    + (slidesOf.has(node.data.id) ? SLIDES_BUTTON_WIDTH : 0),
+                    + buttonWidth,
                 height: rect.height + imageContribution 
             });
         }
     });
     setNodeSizes(newSizes);
-  }, [data, slidesOf, theme]);
+  }, [data, slidesOf, theme, treeWidth]);
 
 
   const { links, nodes } = useMemo(() => {
@@ -351,6 +392,20 @@ const MindMap = forwardRef<MindMapHandle, MindMapProps>(({ data: note, layout, o
         setPositions(rootNode, 0, 0);
     };
 
+    // One node a line, from the top down, indented under its parent.
+    const computeTreeLayout = (rootNode: d3.HierarchyNode<MindMapNode>) => {
+        let bottom = 0;
+        rootNode.eachBefore(node => {
+            const pointNode = node as d3.HierarchyPointNode<MindMapNode>;
+            if (node.ancestors().slice(1).some(ancestor => collapsedNodes.has(ancestor.data.id))) return;
+            const height = getNodeHeight(node);
+            const top = node.depth === 0 ? 0 : bottom + (node.depth === 1 ? TREE_BRANCH_GAP : TREE_GAP);
+            pointNode.x = top + height / 2;
+            pointNode.y = node.depth * TREE_INDENT + getNodeWidth(node) / 2;
+            bottom = top + height;
+        });
+    };
+
     if (layout === MindMapLayout.MindMap) {
         const rootNode = fullRoot.descendants().find(n => n.depth === 0)! as d3.HierarchyPointNode<MindMapNode>;
         rootNode.x = 0;
@@ -398,6 +453,8 @@ const MindMap = forwardRef<MindMapHandle, MindMapProps>(({ data: note, layout, o
         computeHorizontalLayout(fullRoot);
     } else if (layout === MindMapLayout.Organizational) {
         computeVerticalLayout(fullRoot);
+    } else if (layout === MindMapLayout.Tree) {
+        computeTreeLayout(fullRoot);
     }
     
     // Traverse the hierarchy to set visibility and animation start positions for collapsed nodes.
@@ -495,13 +552,17 @@ const MindMap = forwardRef<MindMapHandle, MindMapProps>(({ data: note, layout, o
   // Fits the whole map into the viewport, between 50% (below that text is
   // unreadable, so a huge map or a phone screen shows the centered core
   // instead) and 100%.
-  const resetView = useCallback((animate = true) => {
+  // The tree layout, and any map on a phone, starts at a size that can be
+  // read, `whole` shows all of it however small.
+  const resetView = useCallback((animate = true, whole = !compact) => {
     if (!svgRef.current || !zoomRef.current || !gRef.current || dimensions.height === 0) return;
     const FIT_PADDING = 40;
     const bbox = gRef.current.getBBox();
     let transform = d3.zoomIdentity.translate(dimensions.width / 2, dimensions.height / 2);
     if (bbox.width > 0 && bbox.height > 0) {
-        const scale = Math.max(0.5, Math.min(
+        const isTree = layout === MindMapLayout.Tree;
+        const smallest = whole ? (compact ? MIN_ZOOM : 0.5) : isTree ? 0.85 : 0.75;
+        const scale = isTree && !whole ? Math.max(smallest, Math.min(1, (dimensions.width - TREE_MARGIN * 2) / bbox.width)) : Math.max(smallest, Math.min(
             1,
             (dimensions.width - FIT_PADDING * 2) / bbox.width,
             (dimensions.height - FIT_PADDING * 2) / bbox.height,
@@ -512,11 +573,18 @@ const MindMap = forwardRef<MindMapHandle, MindMapProps>(({ data: note, layout, o
                 dimensions.height / 2 - scale * (bbox.y + bbox.height / 2),
             )
             .scale(scale);
+        // Read from the top left, where the tree begins.
+        if (isTree && (!whole || scale * bbox.height > dimensions.height)) {
+            const margin = compact ? TREE_MARGIN : FIT_PADDING;
+            const left = Math.max(margin, compact ? margin : (dimensions.width - scale * bbox.width) / 2);
+            transform = d3.zoomIdentity.translate(left - scale * bbox.x, margin - scale * bbox.y).scale(scale);
+        }
     }
+    setIsOverview(whole);
     const svg = d3.select(svgRef.current);
     if (animate) svg.transition().duration(750).call(zoomRef.current.transform, transform);
     else svg.call(zoomRef.current.transform, transform);
-  }, [dimensions.width, dimensions.height]);
+  }, [dimensions.width, dimensions.height, layout, compact]);
   
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -679,7 +747,7 @@ const MindMap = forwardRef<MindMapHandle, MindMapProps>(({ data: note, layout, o
                 break;
             }
             case 'Enter': {
-                 if (currentNode.depth > 0) { // Root cannot be edited
+                 if (currentNode.depth > 0 && !readOnly) { // Root cannot be edited
                     setEditingNodeId(selectedNodeId);
                  }
                 break;
@@ -707,7 +775,7 @@ const MindMap = forwardRef<MindMapHandle, MindMapProps>(({ data: note, layout, o
     
     container.addEventListener('keydown', handleKeyDown);
     return () => container.removeEventListener('keydown', handleKeyDown);
-  }, [selectedNodeId, setSelectedNodeId, nodeMap, collapsedNodes, editingNodeId, data, layout]);
+  }, [selectedNodeId, setSelectedNodeId, nodeMap, collapsedNodes, editingNodeId, data, layout, readOnly]);
 
   // Pasting an image (Cmd/Ctrl+V) while a node is selected but not being
   // text-edited attaches it directly to that node — mirrors the same
@@ -720,7 +788,7 @@ const MindMap = forwardRef<MindMapHandle, MindMapProps>(({ data: note, layout, o
     if (!container) return;
 
     const handlePasteImage = (e: ClipboardEvent) => {
-        if (!selectedNodeId || editingNodeId) return;
+        if (!selectedNodeId || editingNodeId || readOnly) return;
         const items = e.clipboardData?.items;
         if (!items) return;
         for (let i = 0; i < items.length; i++) {
@@ -738,7 +806,7 @@ const MindMap = forwardRef<MindMapHandle, MindMapProps>(({ data: note, layout, o
 
     container.addEventListener('paste', handlePasteImage);
     return () => container.removeEventListener('paste', handlePasteImage);
-  }, [selectedNodeId, editingNodeId, onNodeImageUpdate]);
+  }, [selectedNodeId, editingNodeId, onNodeImageUpdate, readOnly]);
 
   const handleTextClick = (event: React.MouseEvent, nodeId: string) => {
       event.stopPropagation(); 
@@ -765,12 +833,13 @@ const MindMap = forwardRef<MindMapHandle, MindMapProps>(({ data: note, layout, o
     });
   }, [setSelectedNodeId]);
 
+  const canEdit = (isRoot: boolean) => !isRoot && !readOnly;
+
   return (
-    <div ref={svgContainerRef} tabIndex={0} className="relative w-full h-full bg-secondary rounded-2xl border border-border-color overflow-hidden focus:outline-none focus:ring-2 focus:ring-accent/60">
+    <div ref={svgContainerRef} tabIndex={0} className={`relative w-full h-full bg-secondary overflow-hidden focus:outline-none ${compact ? '' : 'rounded-2xl border border-border-color focus:ring-2 focus:ring-accent/60'}`}>
       <div
         ref={measurementRef}
         className="absolute -top-[9999px] -left-[9999px] text-center"
-        style={{ maxWidth: `${MAX_NODE_WIDTH}px` }}
       ></div>
 
       <input
@@ -803,6 +872,12 @@ const MindMap = forwardRef<MindMapHandle, MindMapProps>(({ data: note, layout, o
                 const endY = targetNode.y - targetHeight / 2;
                 const dy = endY - startY;
                 d = `M${startX},${startY}C${startX},${startY + dy / 2} ${endX},${startY + dy / 2} ${endX},${endY}`;
+             } else if (layout === MindMapLayout.Tree) {
+                // Down from the parent's lower left, then across to the child.
+                const lineX = sourceNode.y - (nodeSizes.get(sourceNode.data.id)?.width || 0) / 2 + TREE_LINE_INSET;
+                const startY = sourceNode.x + (nodeSizes.get(sourceNode.data.id)?.height || 0) / 2;
+                const endX = targetNode.y - (nodeSizes.get(targetNode.data.id)?.width || 0) / 2;
+                d = `M${lineX},${startY}L${lineX},${targetNode.x - TREE_CORNER}Q${lineX},${targetNode.x} ${lineX + TREE_CORNER},${targetNode.x}L${endX},${targetNode.x}`;
              } else {
                  // Same idea, rotated: anchor to the left/right edge (whichever
                  // faces the other node) instead of the horizontal center.
@@ -864,7 +939,7 @@ const MindMap = forwardRef<MindMapHandle, MindMapProps>(({ data: note, layout, o
                      pointerEvents: isCollapsedChild ? 'none' : 'auto',
                      transition: motionFor(isCollapsedChild, 'transform'),
                  }}
-                 onClick={() => setSelectedNodeId(node.data.id)}>
+                 onClick={(e) => (compact && canEdit(isRoot) && !isEditing ? handleTextClick(e, node.data.id) : setSelectedNodeId(node.data.id))}>
 
                 <rect x={-rectWidth / 2} y={-rectHeight / 2} width={rectWidth} height={rectHeight} rx={rectRadius}
                       className="transition-all duration-200 ease-apple stroke-2" style={rectStyle} />
@@ -879,8 +954,8 @@ const MindMap = forwardRef<MindMapHandle, MindMapProps>(({ data: note, layout, o
                 ) : (
                   <foreignObject x={-rectWidth / 2} y={-rectHeight / 2} width={rectWidth} height={rectHeight}>
                     <div
-                        className={`w-full h-full flex flex-col items-center justify-center text-center select-none ${!isRoot ? 'cursor-text' : ''}`}
-                        onDoubleClick={!isRoot ? (e) => handleTextClick(e, node.data.id) : undefined}
+                        className={`w-full h-full flex flex-col items-center justify-center text-center select-none ${canEdit(isRoot) ? 'cursor-text' : ''}`}
+                        onDoubleClick={canEdit(isRoot) ? (e) => handleTextClick(e, node.data.id) : undefined}
                         style={{ ...textStyle, padding: padding, ...(slides && { paddingRight: PADDING_X / 2 + SLIDES_BUTTON_WIDTH }) }}
                     >
                         {hasImage && imageUrl && (
@@ -919,6 +994,7 @@ const MindMap = forwardRef<MindMapHandle, MindMapProps>(({ data: note, layout, o
                     onClick={(e) => handleNodeToggle(e, node.data.id)}
                     className="cursor-pointer"
                   >
+                    {compact && <circle r="20" fill="transparent" />}
                     <circle r="10" style={{ fill: 'var(--color-elevated)', stroke: 'var(--color-border-color)', filter: CARD_SHADOW }} className="stroke-1 transition-all duration-150 ease-apple group-hover:stroke-accent" />
                     <foreignObject x="-8" y="-8" width="16" height="16">
                         <div className="w-full h-full flex items-center justify-center text-text-secondary">
@@ -932,7 +1008,7 @@ const MindMap = forwardRef<MindMapHandle, MindMapProps>(({ data: note, layout, o
                   </g>
                 )}
 
-                {!isRoot && !isEditing && (
+                {canEdit(isRoot) && !isEditing && (
                   <g
                     transform={`translate(${rectWidth / 2 - 4}, ${-rectHeight / 2 + 4})`}
                     onClick={(e) => {
@@ -970,7 +1046,7 @@ const MindMap = forwardRef<MindMapHandle, MindMapProps>(({ data: note, layout, o
           onClose={closeSlides}
         />
       )}
-      <ZoomControls onZoomIn={handleZoomIn} onZoomOut={handleZoomOut} onActualSize={handleActualSize} onFit={() => resetView()} zoomLabelRef={zoomLabelRef} />
+      {compact ? <OverviewButton isOverview={isOverview} onToggle={() => resetView(true, !isOverview)} /> : <ZoomControls onZoomIn={handleZoomIn} onZoomOut={handleZoomOut} onActualSize={handleActualSize} onFit={() => resetView()} zoomLabelRef={zoomLabelRef} />}
     </div>
   );
 });

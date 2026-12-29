@@ -8,6 +8,7 @@ import Spinner from './Spinner';
 import { Images } from '../types';
 import { compressImageFile } from '../utils/imageCompression';
 import { computeTextStats } from '../utils/textStats';
+import { useNoteMeta } from '../hooks/useNoteMeta';
 import { resolveMarkdownImages } from '../utils/resolveMarkdownImages';
 import { useTranslation } from '../contexts/LanguageContext';
 import { scrollRangeIntoView } from '../utils/scrollRangeIntoView';
@@ -26,6 +27,8 @@ interface EditorProps {
   compact?: boolean;
   isEditing?: boolean;
   onEditingChange?: (isEditing: boolean) => void;
+  // A note just made: its title is selected, to be typed over.
+  selectsTitle?: boolean;
   value: string;
   noteId?: string | null;
   onChange: (value: string) => void;
@@ -73,8 +76,9 @@ const Editor = forwardRef<EditorHandle, EditorProps>(({
   compact = false,
   isEditing = false,
   onEditingChange,
+  selectsTitle = false,
 }, ref) => {
-  const { t, language } = useTranslation();
+  const { t } = useTranslation();
   const wrapperRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   // Where the caret goes once an edit made from a key handler (list
@@ -95,6 +99,13 @@ const Editor = forwardRef<EditorHandle, EditorProps>(({
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [isCopied, setIsCopied] = useState(false);
   const [isDraggingOver, setIsDraggingOver] = useState(false);
+  useEffect(() => {
+    const textarea = textareaRef.current;
+    if (!selectsTitle || !textarea) return;
+    textarea.focus();
+    textarea.setSelectionRange(textarea.value.match(/^#+\s+/)?.[0].length ?? 0, textarea.value.split('\n')[0].length);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectsTitle, mode]);
   useEffect(() => {
     if (scrollToLine !== null && textareaRef.current) {
       // Scroll to a specific line number from the outline view
@@ -617,15 +628,8 @@ const Editor = forwardRef<EditorHandle, EditorProps>(({
   );
 
   // Shown above the note's first line on phones (.rich-editor-content::before).
-  const metaLine = useMemo(() => {
-    if (!compact || updatedAt === undefined) return undefined;
-    const date = new Date(updatedAt);
-    const sameYear = date.getFullYear() === new Date().getFullYear();
-    return JSON.stringify(t('editor.meta', {
-      words: words.toLocaleString(),
-      date: date.toLocaleDateString(language === 'en' ? 'en-US' : 'zh-TW', { year: sameYear ? undefined : 'numeric', month: 'numeric', day: 'numeric' }),
-    }));
-  }, [compact, updatedAt, words, language, t]);
+  const meta = useNoteMeta(value, updatedAt);
+  const metaLine = compact && meta ? JSON.stringify(meta) : undefined;
 
   return (
     <div
@@ -711,6 +715,7 @@ const Editor = forwardRef<EditorHandle, EditorProps>(({
               toolbarExtras={tools}
               compact={compact}
               isEditing={isEditing}
+              selectsTitle={selectsTitle}
               scrollToBlockOrdinal={scrollToBlockOrdinal}
               onScrollComplete={onBlockScrollComplete}
             />

@@ -9,6 +9,7 @@ export enum MindMapLayout {
   MindMap = 'MIND_MAP',           // Two-sided horizontal from the center
   Logic = 'LOGIC',               // Standard horizontal from left to right
   Organizational = 'ORGANIZATIONAL', // Vertical from top to bottom
+  Tree = 'TREE',                 // An indented list: one node a line, like a file tree
 }
 
 export interface FileSystemNode {

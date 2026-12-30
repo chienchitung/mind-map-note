@@ -33,6 +33,8 @@ Record a class or meeting, and AI writes it up as a note with headings and key p
 - 🔁 **Transcript that plays**: click a time to hear that line again.
 - ✨ **AI Study Partner**: summaries, quizzes and answers from one note or a whole folder. Folder answers link to the notes they came from.
 - ✍️ **Rich text or Markdown**: images, math and highlighted code included.
+- ✅ **To-dos you can tick**: in the note or on the mind map, which shows how many are done. Action items from a meeting come with checkboxes.
+- 📖 **Focus reading**: hide everything but the note with one click.
 - ☁️ **Sync**: edits from two devices are merged, and signing in opens the note you last had open.
 - 📴 **Works offline**: install it on a phone or computer and keep writing without a connection.
 - 🔍 **Search everything**: find any note from a few words with `⌘K`.

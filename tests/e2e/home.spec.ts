@@ -1,4 +1,4 @@
-import { test, expect, signInForm, signUp, appReady } from './helpers';
+import { test, expect, signInForm, signUp, appReady, openApp } from './helpers';
 
 test('the home page says what this is and leads to signing in', async ({ page }) => {
   await page.goto('/');
@@ -124,4 +124,21 @@ test('the home logo returns to the top even when clicked again', async ({ page }
     await logo.click();
     await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
   }
+});
+
+test('the editor logo opens the product page without leaving the note', async ({ page }) => {
+  await openApp(page);
+  const editor = page.locator('.rich-editor-content').first();
+  await editor.click();
+  await page.keyboard.insertText('週五上線前確認');
+  const logo = page.locator('header a[href="/?view=home"]');
+  await expect(logo.locator('.wordmark')).toBeVisible();
+  const [home] = await Promise.all([page.waitForEvent('popup'), logo.locator('.logo-tile').click()]);
+  await expect(home.locator('.home h1')).toBeVisible();
+  await expect(home.locator('a[href="#signin"], a[href="#signup"]')).toHaveCount(0);
+  await home.locator('header a[href="#faq"]').click();
+  await home.locator('header a:text-is("開啟筆記")').click();
+  await appReady(home);
+  await home.close();
+  await expect(editor).toContainText('週五上線前確認');
 });

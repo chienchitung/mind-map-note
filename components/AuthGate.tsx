@@ -110,7 +110,13 @@ const AuthGate: React.FC = () => {
         document.body.classList.add(theme);
     }, [state.step, theme]);
 
-    if (state.step === 'app') return <App signedInUser={state.user} busyRef={appBusyRef} />;
+    if (state.step === 'app') {
+        // The editor opens the product page in a separate tab. Its section links use the hash.
+        if (new URLSearchParams(window.location.search).get('view') === 'home' && view === 'home') {
+            return <HomePage signedIn />;
+        }
+        return <App signedInUser={state.user} busyRef={appBusyRef} />;
+    }
     if (isHome) return <HomePage />;
 
     const goHome = (event: React.MouseEvent) => {

@@ -231,9 +231,7 @@ const Question: React.FC<{ question: string; answer: string }> = ({ question, an
 
 const primaryButton = 'inline-flex items-center justify-center rounded-full font-medium whitespace-nowrap transition-opacity duration-150 ease-apple hover:opacity-90';
 
-// What someone who isn't signed in sees first. Its links to #signin and
-// #signup are followed in AuthGate.
-const HomePage: React.FC = () => {
+const HomePage: React.FC<{ signedIn?: boolean }> = ({ signedIn = false }) => {
     const { t, language, setLanguageChoice } = useTranslation();
     // The browser's own bars take the page's colour while it shows.
     useEffect(() => {
@@ -289,7 +287,7 @@ const HomePage: React.FC = () => {
                     >
                         {language === 'zh' ? 'EN' : '中文'}
                     </button>
-                    <a href="#signin" className={`${primaryButton} h-11 md:h-9 px-4 sm:px-5 text-sm bg-accent text-white`}>{t('cloud.signIn')}</a>
+                    <a href={signedIn ? '/' : '#signin'} className={`${primaryButton} h-11 md:h-9 px-4 sm:px-5 text-sm bg-accent text-white`}>{t(signedIn ? 'home.openNotes' : 'cloud.signIn')}</a>
                 </div>
             </header>
 
@@ -301,8 +299,8 @@ const HomePage: React.FC = () => {
                         <span className="block md:inline">{t('home.title2')}</span>
                     </h1>
                     <p className="mt-4 sm:mt-5 mx-auto max-w-[42rem] text-base sm:text-xl text-text-secondary leading-relaxed [text-wrap:pretty]"><Phrases text={t('home.intro')} /></p>
-                    <a href="#signup" className={`${primaryButton} mt-6 sm:mt-8 h-12 px-7 text-base bg-accent text-white`}>{t('home.start')}</a>
-                    <p className="mt-4 mb-8 sm:mb-10 text-sm text-text-secondary leading-relaxed [text-wrap:balance]">{t('home.startNote')}</p>
+                    <a href={signedIn ? '/' : '#signup'} className={`${primaryButton} mt-6 sm:mt-8 h-12 px-7 text-base bg-accent text-white`}>{t(signedIn ? 'home.openNotes' : 'home.start')}</a>
+                    <p className="mt-4 mb-8 sm:mb-10 text-sm text-text-secondary leading-relaxed [text-wrap:balance]">{t(signedIn ? 'home.keysNote' : 'home.startNote')}</p>
                     <SignalToMap />
                     <RecordingToMap />
                 </section>
@@ -382,7 +380,7 @@ const HomePage: React.FC = () => {
                 <section className="home-width pb-16 sm:pb-24">
                     <div className="home-fold rounded-[1.25rem] md:rounded-[2rem] px-6 sm:px-14 py-14 sm:py-20 flex flex-col items-center text-center gap-7">
                         <h2 className="home-h2 !text-white">{t('home.endTitle')}</h2>
-                        <a href="#signup" className={`${primaryButton} h-12 px-7 text-base bg-white text-[#0058b9]`}>{t('home.start')}</a>
+                        <a href={signedIn ? '/' : '#signup'} className={`${primaryButton} h-12 px-7 text-base bg-white text-[#0058b9]`}>{t(signedIn ? 'home.openNotes' : 'home.start')}</a>
                     </div>
                 </section>
             </main>
@@ -397,7 +395,7 @@ const HomePage: React.FC = () => {
                         <p className="text-sm font-semibold">{t('home.footerProduct')}</p>
                         <a href="#features" className={footerLink}>{t('home.navFeatures')}</a>
                         <a href="#faq" className={footerLink}>{t('home.navFaq')}</a>
-                        <a href="#signin" className={footerLink}>{t('cloud.signIn')}</a>
+                        <a href={signedIn ? '/' : '#signin'} className={footerLink}>{t(signedIn ? 'home.openNotes' : 'cloud.signIn')}</a>
                     </nav>
                     <nav className="sm:col-span-3 flex flex-col items-start gap-3" aria-label={t('home.footerAbout')}>
                         <p className="text-sm font-semibold">{t('home.footerAbout')}</p>

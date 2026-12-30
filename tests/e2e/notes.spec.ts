@@ -181,7 +181,7 @@ test('outline and mind map show plain text, and an untouched edit keeps the Mark
   const content = '# 標題\n\n- \\[9/19\\] 說書的**發展**歷程\n- 其他';
   await importNotes(page, { 大綱: content });
   await openNote(page, '大綱');
-  await page.locator('button:text-is("大綱")').click();
+  await page.getByRole('button', { name: '大綱', exact: true }).click();
   await expect(page.locator('.outline-view').getByText('[9/19] 說書的發展歷程', { exact: true })).toBeVisible();
   await page.keyboard.press('Control+3');
   const node = page.locator('foreignObject, .node').getByText('[9/19] 說書的發展歷程', { exact: true }).first();

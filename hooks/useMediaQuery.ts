@@ -25,3 +25,5 @@ const useMediaQuery = (query: string): boolean => {
 // overlay drawers instead of persistent side-by-side panels, a condensed
 // header, and a single-pane preview.
 export const useIsMobile = (): boolean => useMediaQuery('(max-width: 767px)');
+
+export const useNarrowWorkspace = (): boolean => useMediaQuery('(max-width: 1049px)');

@@ -131,7 +131,7 @@ test('editor logo restores the note and file list in place', async ({ page, cont
   const editor = page.locator('.rich-editor-content').first();
   await editor.click();
   await page.keyboard.insertText('週五上線前確認');
-  await page.locator('aside button:text-is("大綱")').click();
+  await page.locator('main button[aria-label="大綱"]').click();
   await page.locator('header button[aria-label="心智圖模式"]').click();
   const logo = page.getByRole('button', { name: '回到筆記畫面' });
   await logo.locator('.logo-tile').click();

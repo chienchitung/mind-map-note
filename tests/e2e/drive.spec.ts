@@ -32,7 +32,7 @@ const addRecording = async (page: Page, noteId = 'note1') => {
   await appReady(page);
 };
 const prompt = (page: Page) => page.locator('[aria-labelledby="drive-title"]');
-const openRecordings = (page: Page) => page.locator('button:text-is("錄音")').click();
+const openRecordings = (page: Page) => page.locator('aside button:text-is("錄音紀錄")').click();
 const state = (page: Page) => page.locator('[data-drive-status]');
 const setup = async (browser: Browser) => {
   const cloud = new FakeCloud();

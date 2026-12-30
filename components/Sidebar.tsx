@@ -12,7 +12,13 @@ import { DEFAULT_FILE_SORT, defaultDirectionFor, type FileSort, type FileSortDir
 import type { StoredVoiceRecording, VoiceRecordingSummary } from '../services/voiceRecordingStorage';
 import { useTranslation } from '../contexts/LanguageContext';
 
+import Icon from './WorkspaceIcon';
+
 interface SidebarProps {
+  recent: string[];
+  favorites: string[];
+  onSearch: () => void;
+  onSettings: () => void;
   activeTab: SidebarTab;
   setActiveTab: (tab: SidebarTab) => void;
   tree: FileSystemTree;
@@ -40,13 +46,14 @@ interface SidebarProps {
   onClearVoiceRecordings: () => void;
 }
 
-export type SidebarTab = 'files' | 'outline' | 'recordings' | 'trash';
+export type SidebarTab = 'files' | 'recent' | 'favorites' | 'outline' | 'recordings' | 'trash';
 
 // Combines the file explorer and the current note's outline behind a single
 // tab switcher instead of two separately-collapsible panels — one set of
 // open/close controls to learn, and the outline is now available in every
 // view mode (previously only shown alongside the editor).
 const Sidebar: React.FC<SidebarProps> = ({
+  recent, favorites, onSearch, onSettings,
   activeTab,
   setActiveTab,
   tree,
@@ -148,22 +155,36 @@ const Sidebar: React.FC<SidebarProps> = ({
   const isMobile = useIsMobile();
   const toolButton = 'p-1.5 max-md:w-11 max-md:h-11 max-md:flex-shrink-0 max-md:flex max-md:items-center max-md:justify-center rounded-full transition-all duration-150 ease-apple active:scale-90';
   const toolIcon = 'w-4 h-4 max-md:w-5 max-md:h-5';
+  const collection = (activeTab === 'favorites' ? favorites : recent).filter(id => tree[id]?.type === 'file' && !tree[id].deletedAt);
+  const nav = (tab: SidebarTab, icon: React.ComponentProps<typeof Icon>['name'], label: string) => (
+    <button type="button" aria-pressed={activeTab === tab} className="workspace-nav" onClick={() => setActiveTab(tab)}>
+      <Icon name={icon} />{label}
+    </button>
+  );
   const tabClass = (tab: SidebarTab) =>
     `flex-auto min-w-0 truncate px-2 max-md:px-1 py-1.5 max-md:min-h-[40px] text-sm max-[359px]:text-xs font-medium rounded-full transition-all duration-150 ease-apple ${
       activeTab === tab ? 'bg-accent text-white shadow-apple-xs' : 'text-text-secondary hover:text-text-main'
     }`;
 
   return (
-    <div className="h-full bg-primary flex flex-col">
+    <div className="h-full bg-primary flex flex-col workspace-side">
       <div className="flex flex-col gap-1 px-3 pt-3 pb-2 flex-shrink-0">
-        <div className="flex rounded-full bg-secondary p-1 min-w-0">
+        {!isMobile ? <nav className="workspace-navigation">
+          <button type="button" onClick={onSearch} className="workspace-nav search-notes"><Icon name="search" />{t('header.searchNotes')}<kbd className="ml-auto text-xs">{navigator.platform.includes('Mac') ? '⌘' : 'Ctrl '}K</kbd></button>
+          {nav('files', 'files', t('workspace.all'))}
+          {nav('recent', 'history', t('workspace.recent'))}
+          {nav('favorites', 'star', t('workspace.favorites'))}
+          {nav('recordings', 'audio-lines', t('workspace.recordings'))}
+          {activeTab === 'outline' && <div className="workspace-nav text-accent"><Icon name="list-tree" />{t('sidebar.tabOutline')}</div>}
+        </nav> : <div className="flex rounded-full bg-secondary p-1 min-w-0">
           <button onClick={() => setActiveTab('files')} className={tabClass('files')}>{t('sidebar.tabFiles')}</button>
           <button onClick={() => setActiveTab('outline')} className={tabClass('outline')}>{t('sidebar.tabOutline')}</button>
           <button onClick={() => setActiveTab('recordings')} className={tabClass('recordings')}>{t('sidebar.tabRecordings')}</button>
           <button onClick={() => setActiveTab('trash')} className={tabClass('trash')}>{t('sidebar.tabTrash')}</button>
-        </div>
+        </div>}
         {activeTab === 'files' && (
           <div className="flex items-center justify-end gap-0.5 max-md:mt-1.5">
+            {!isMobile && <span className="text-xs pl-2 mr-auto text-text-secondary truncate">{t('workspace.folders')}</span>}
             {isMobile && (
               <button onClick={() => onCreateNode('file', 'root')} className="flex-1 min-w-0 h-11 mr-1.5 px-3 flex items-center justify-center gap-2 rounded-full bg-accent text-white text-[15px] font-semibold active:opacity-80">
                 <PlusIcon className="w-5 h-5 flex-shrink-0" />
@@ -254,6 +275,13 @@ const Sidebar: React.FC<SidebarProps> = ({
             onAutoRenameHandled={clearJustCreatedNodeId}
             sort={fileSort}
           />
+        ) : activeTab === 'favorites' || activeTab === 'recent' ? (
+          <div className="h-full overflow-auto px-3">
+            {!collection.length && <p className="text-sm text-text-secondary p-3">{t(activeTab === 'favorites' ? 'workspace.emptyStars' : 'workspace.empty')}</p>}
+            {collection.map(id => <button type="button" key={id} className="workspace-nav" aria-pressed={id === activeNoteId} onClick={() => onSelectNote(id)}>
+              <Icon name="file-text" /><span className="truncate">{tree[id].name}</span>
+            </button>)}
+          </div>
         ) : activeTab === 'recordings' ? (
           <VoiceRecordingsPanel
             voiceRecordingsBytes={voiceRecordingsBytes}
@@ -278,6 +306,10 @@ const Sidebar: React.FC<SidebarProps> = ({
           <div className="p-6 text-sm text-text-secondary text-center">{t('sidebar.selectOrCreateNote')}</div>
         )}
       </div>
+      {!isMobile && <div className="workspace-bottom mx-3 py-2 border-t border-border-color/60">
+        {nav('trash', 'trash-2', t('sidebar.tabTrash'))}
+        <button type="button" className="workspace-nav" onClick={onSettings}><Icon name="settings" />{t('header.settings')}</button>
+      </div>}
     </div>
   );
 };

@@ -439,7 +439,7 @@ const Node: React.FC<{
     <div>
       <div
         data-node-row={node.id}
-        className={`flex items-center rounded-lg ${isMobile ? 'min-h-12 pr-0' : 'py-1.5 pr-1.5'} group select-none transition-colors duration-150 ease-apple border-t-2 border-b-2 border-transparent ${isActive ? 'bg-accent text-white' : isSelected ? 'bg-accent/15 text-text-main' : 'hover:bg-secondary'} ${isActive && isSelected ? 'ring-2 ring-accent/40 ring-offset-1 ring-offset-primary' : ''} ${dropIndicator === 'inside' ? 'bg-green-500/20 ring-2 ring-green-500' : ''} ${dropIndicator === 'before' ? 'border-t-accent' : ''} ${dropIndicator === 'after' ? 'border-b-accent' : ''}`}
+        className={`flex items-center rounded-lg ${isMobile ? 'min-h-12 pr-0' : 'py-1.5 pr-1.5'} group select-none transition-colors duration-150 ease-apple border-t-2 border-b-2 border-transparent ${isActive ? 'bg-accent/10 text-accent font-medium' : isSelected ? 'bg-accent/15 text-text-main' : 'hover:bg-secondary'} ${isActive && isSelected ? 'ring-2 ring-accent/40 ring-offset-1 ring-offset-primary' : ''} ${dropIndicator === 'inside' ? 'bg-green-500/20 ring-2 ring-green-500' : ''} ${dropIndicator === 'before' ? 'border-t-accent' : ''} ${dropIndicator === 'after' ? 'border-b-accent' : ''}`}
         style={{ paddingLeft: `${level * (isMobile ? 10 : 16) + 6}px` }}
         onClick={handleClick}
         onContextMenu={(e) => onContextMenu(e, node.id)}
@@ -500,7 +500,7 @@ const Node: React.FC<{
           <span className={`flex-grow min-w-0 cursor-pointer ${isMobile ? 'line-clamp-2 break-words text-[15px] leading-[1.3]' : 'truncate text-[13px]'} ${isActive ? '' : closedContents?.hasActive ? 'text-accent font-medium' : 'text-text-main/90'}`}>{node.name}</span>
         )}
         {shownTime !== undefined && !isHovering && !isRenaming && (
-          <span className={`flex-shrink-0 ml-2 text-[11px] tabular-nums ${isActive ? 'text-white/75' : 'text-text-secondary/70'}`}>
+          <span className={`flex-shrink-0 ml-2 text-[11px] tabular-nums ${isActive ? 'text-accent' : 'text-text-secondary/70'}`}>
             {formatShortDate(shownTime, locale)}
           </span>
         )}
@@ -519,7 +519,7 @@ const Node: React.FC<{
           <button
             type="button"
             onClick={(e) => { e.stopPropagation(); onContextMenu(e, node.id); }}
-            className={`w-11 h-11 flex-shrink-0 flex items-center justify-center rounded-lg ${isActive ? 'text-white/80' : 'text-text-secondary'}`}
+            className={`w-11 h-11 flex-shrink-0 flex items-center justify-center rounded-lg ${isActive ? 'text-accent' : 'text-text-secondary'}`}
             aria-haspopup="dialog"
             aria-label={t('fileExplorer.moreActions', { name: node.name })}
           >
@@ -760,7 +760,7 @@ const FileExplorer: React.FC<FileExplorerProps> = (props) => {
 
   return (
     <FileExplorerContext.Provider value={contextValue}>
-      <div className="relative h-full bg-primary text-text-secondary text-sm flex flex-col">
+      <div className="relative h-full bg-primary md:bg-transparent text-text-secondary text-sm flex flex-col">
         <div ref={listRef} onMouseDown={handleListMouseDown} onDragOver={handleListDragOver} className={`relative flex-grow overflow-y-auto px-2.5 pt-2 space-y-0.5 ${selectedIds.size > 0 ? 'pb-14' : 'pb-2'}`}>
           {marquee && (
             <div

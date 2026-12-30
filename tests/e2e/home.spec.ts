@@ -90,8 +90,8 @@ test('the home page looks the same whatever the theme, and leaves the sign-in fo
 test('shows the same words as they were said and as the note has them', async ({ page }) => {
   await page.goto('/');
   await expect(page.getByRole('heading', { name: '會議逐字稿' })).toBeVisible();
-  await expect(page.locator('s').first()).toHaveText('好，那個，');
-  await expect(page.getByText('寄報價單：小華，週三前')).toBeVisible();
+  await expect(page.locator('s').first()).toHaveText('好，那我們來確認一下，');
+  await expect(page.getByText('確認設計稿：Kevin，週三前')).toBeVisible();
 });
 
 test('each kind of day shows its own note', async ({ page }) => {
@@ -112,4 +112,16 @@ test('answers open and close', async ({ page }) => {
   await expect(answer).toBeVisible();
   await question.click();
   await expect(answer).toBeHidden();
+});
+
+test('the home logo returns to the top even when clicked again', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('/#faq');
+  const logo = page.locator('header a[aria-label="MindMapNote"]');
+  for (const section of ['#faq', '#features']) {
+    await page.locator(section).scrollIntoViewIfNeeded();
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
+    await logo.click();
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
+  }
 });

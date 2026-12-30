@@ -35,7 +35,7 @@ const Node: React.FC<{ x: number; y: number; width: number; height: number; size
 const SignalToMap: React.FC = () => {
     const { t } = useTranslation();
     const branches = [t('home.signalBranch1'), t('home.signalBranch2'), t('home.signalBranch3')];
-    const lines = [['00:19', t('home.signalLine1')], ['00:31', t('home.showLine1')], ['00:38', t('home.showLine2')]];
+    const lines = [['00:19', t('home.signalLine1')], ['00:31', t('home.showLine1')], ['00:38', t('home.signalCopy')]];
     const root = t('home.showNote1');
     const stages: [number, string][] = [[190, t('home.demoRecord')], [560, t('home.signalTranscript')], [835, t('home.demoNote')], [1105, t('home.demoMap')]];
     return (

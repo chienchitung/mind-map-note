@@ -40,7 +40,9 @@ for (const language of ['zh', 'en'] as const) {
 
   for (const theme of ['light', 'dark'] as const) {
     test.describe(`${language} ${theme}`, () => {
-      test.use({ colorScheme: theme, deviceScaleFactor: 2, viewport: { width: 1120, height: 700 } });
+      test.use({ colorScheme: theme, deviceScaleFactor: 2, viewport: { width: 1440, height: 900 } });
+
+      test.setTimeout(150_000);
 
       // Signs up in Chinese, which is what the test helpers read, then
       // loads the sample and changes the language.
@@ -77,6 +79,7 @@ for (const language of ['zh', 'en'] as const) {
         await save(page, `${name}-2-${language}-${theme}`);
         answer();
         await expect(page.locator('.chat-bubble').last()).toContainText(sample.answer.split('\n')[0], { timeout: 15_000 });
+        await expect(page.locator('.reply-task button')).toHaveText(['00:52', '01:06']);
         await save(page, `${name}-${language}-${theme}`);
       };
       const record = async (page: Page, name: string) => {
@@ -91,9 +94,11 @@ for (const language of ['zh', 'en'] as const) {
         await save(page, `${name}-${language}-${theme}`);
         await page.reload();
       };
-      const playRecording = async (page: Page, name: string) => {
+      const attachRecording = async (page: Page) => {
         await addRecording(page, 'note1', sample.transcript, wav(108));
         await page.locator('[aria-labelledby="drive-title"] button', { hasText: t('drive.browserOnly') }).click();
+      };
+      const playRecording = async (page: Page, name: string) => {
         await page.locator(`.recording-bar button:text-is("${t('noteRecording.transcript')}")`).click();
         for (const [time, picture] of [['00:19', `${name}-1`], ['00:31', `${name}-2`], ['00:38', name]]) {
           await page.locator(`[data-transcript] button:text-is("${time}")`).click();
@@ -105,21 +110,24 @@ for (const language of ['zh', 'en'] as const) {
       test('on a computer', async ({ page }) => {
         await prepare(page);
         const view = (key: TranslationKey) => page.locator(`header button[aria-label="${t(key)}"], header button[title="${t(key)}"]`).first().click();
-        await page.locator(`header button[aria-label="${t('header.toggleSidebar')}"]`).click();
         await page.locator(`header button[aria-label="${t('header.voiceNote')}"]`).click();
         await page.locator(`button[aria-label="${t('voiceNote.startRecording')}"]`).click();
         await record(page, 'record');
         await expect(page.locator('.rich-editor-content h1')).toBeVisible();
+        await attachRecording(page);
         await save(page, `write-${language}-${theme}`);
+        await view('header.toggleSidebar');
+        await view('header.previewMode');
+        await expect(page.locator('.mindmap-pane svg').first()).toBeVisible();
+        await page.waitForTimeout(850);
+        await save(page, `split-${language}-${theme}`);
         await view('header.mindMapMode');
         await save(page, `map-${language}-${theme}`);
         await view('header.editorMode');
+        await view('header.toggleSidebar');
         await page.locator(`header button[aria-label="${t('header.aiPartner')}"]`).click();
         await ask(page, 'ai');
         await page.locator(`header button[aria-label="${t('header.aiPartner')}"]`).click();
-        await page.locator(`header button[aria-label="${t('header.toggleSidebar')}"]`).click();
-        // Room for every tab of the side bar in English.
-        await page.setViewportSize({ width: 1280, height: 800 });
         await playRecording(page, 'voice');
       });
 
@@ -127,7 +135,6 @@ for (const language of ['zh', 'en'] as const) {
         test.use({ viewport: { width: 430, height: 932 }, hasTouch: true, isMobile: true, deviceScaleFactor: 3 });
         test('note and recording', async ({ page }) => {
           await prepare(page);
-          await save(page, `phone-${language}-${theme}`);
           await page.locator(`header button[aria-label="${t('voiceNote.quickRecord')}"]`).tap();
           await record(page, 'phone-record');
           await expect(page.locator('[data-note-reader] h1')).toBeVisible();
@@ -136,11 +143,14 @@ for (const language of ['zh', 'en'] as const) {
             await page.locator('header [role=menu] button', { hasText: t(key) }).first().tap();
           };
           const tab = (key: TranslationKey) => page.locator(`[role=tab]:text-is("${t(key)}")`).tap();
+          await attachRecording(page);
+          await save(page, `phone-${language}-${theme}`);
           await tab('header.viewMindMap');
           await save(page, `phone-map-${language}-${theme}`);
           await tab('noteRecording.note');
           await more('header.aiPartner');
           await ask(page, 'phone-ai');
+          await page.locator('.workspace-ai button[aria-label="' + t('common.close') + '"]').click();
           await playRecording(page, 'phone-voice');
         });
       });

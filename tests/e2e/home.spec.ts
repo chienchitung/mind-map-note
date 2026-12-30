@@ -28,12 +28,12 @@ test('someone signed in goes straight to their notes', async ({ page }) => {
   await expect(page.locator('.home')).toHaveCount(0);
 });
 
-test('the example goes from recording to mind map, and stays where the reader puts it', async ({ page }) => {
+test('the example goes from recording to AI tasks, and stays where the reader puts it', async ({ page }) => {
   await page.goto('/');
-  const demo = page.locator('[role=group][aria-label="從錄音到心智圖"]');
+  const demo = page.locator('[role=group][aria-label="從錄音到 AI 待辦"]');
   // It starts once it is on screen, below the opening picture.
   await demo.evaluate(element => element.scrollIntoView({ block: 'start' }));
-  for (const step of ['錄音', '筆記', '心智圖']) await expect(demo.locator('[aria-pressed=true]')).toHaveText(step);
+  for (const step of ['錄音', '逐字稿', '筆記', '並排心智圖', 'AI 待辦']) await expect(demo.locator('[aria-pressed=true]')).toHaveText(step, { useInnerText: true });
   await demo.locator('button:text-is("筆記")').click();
   await page.waitForTimeout(4500);
   await expect(demo.locator('[aria-pressed=true]')).toHaveText('筆記');

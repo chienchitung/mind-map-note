@@ -87,7 +87,7 @@ export const samples: Record<'zh' | 'en', Sample> = {
 [00:31] The new home page goes live on Friday.
 [00:38] Emma, please finish the copy by Tuesday.
 [00:52] Kevin, review the design by Wednesday.
-[01:06] Ryan, finish mobile testing by Thursday.
+[01:06] Ryan, please test on phones by Thursday.
 [01:15] More than one price plan? Let's not decide that today.
 [01:24] And after launch, who answers support?
 [01:33] We'll come back to both of those next time.

@@ -67,8 +67,8 @@ const Shot: React.FC<{ name: string; alt: string; phone?: boolean }> = ({ name, 
         <img
             src={`/landing/${name}-${language}-light.webp`}
             alt={alt}
-            width={phone ? 1290 : 2240}
-            height={phone ? 2796 : 1400}
+            width={phone ? 1290 : 2880}
+            height={phone ? 2796 : 1800}
             loading="lazy"
             decoding="async"
             className="block w-full h-auto"
@@ -133,50 +133,54 @@ const MovingWave: React.FC = () => (
     </svg>
 );
 
-const DEMO_VIEWS = ['record', 'note', 'map'] as const;
+const DEMO_VIEWS = ['record', 'voice', 'note', 'map', 'ai'] as const;
 type DemoView = typeof DEMO_VIEWS[number];
-const DEMO_TIMES = [2600, 4200, 5200] as const;
-// What the app is for, in three pictures: a recording, the note written from
-// it, and the note unfolding into its mind map. Covers in the app's own
-// background colours slide off the last two (.home-cover-*).
+const DEMO_TIMES = [2600, 3000, 3600, 4400, 4800] as const;
+
 const RecordingToMap: React.FC = () => {
     const { t } = useTranslation();
     const ref = useRef<HTMLDivElement>(null);
     const [picked, setPicked] = useState<DemoView | null>(null);
     const step = useSequence(ref, DEMO_TIMES, picked !== null);
     const view = picked ?? DEMO_VIEWS[step];
-    const labels: Record<DemoView, string> = { record: t('home.demoRecord'), note: t('home.demoNote'), map: t('home.demoMap') };
-    const layer = (id: DemoView) => `transition-opacity duration-300 ease-apple ${DEMO_VIEWS.indexOf(view) >= DEMO_VIEWS.indexOf(id) ? '' : 'opacity-0'}`;
-    const pictures = (phone: boolean) => (
-        <>
-            <div aria-hidden={view !== 'record'}><Shot name={phone ? 'phone-record' : 'record'} alt={t('home.altRecord')} phone={phone} /><MovingWave /></div>
-            <div className={`absolute inset-0 overflow-hidden ${layer('note')}`} aria-hidden={view !== 'note'}>
-                <Shot name={phone ? 'phone' : 'write'} alt={t('home.altWrite')} phone={phone} />
-                <span className="home-cover home-cover-note" />
-            </div>
-            <div className={`absolute inset-0 ${layer('map')}`} aria-hidden={view !== 'map'}>
-                <Shot name={phone ? 'phone-map' : 'map'} alt={t('home.altMap')} phone={phone} />
-                <span className="home-cover home-cover-left" />
-                <span className="home-cover home-cover-right" />
-            </div>
-        </>
-    );
+    const labels: Record<DemoView, string> = {
+        record: t('home.demoRecord'), voice: t('home.signalTranscript'), note: t('home.demoNote'),
+        map: t('home.demoMap'), ai: t('home.demoTasks'),
+    };
+    const pictures = (phone: boolean) => {
+        const shots: Record<DemoView, [string, TranslationKey]> = {
+            record: ['record', 'home.altRecord'],
+            voice: ['voice', 'home.altVoice'],
+            note: [phone ? '' : 'write', 'home.altWrite'],
+            map: phone ? ['map', 'home.altMap'] : ['split', 'home.altSplit'],
+            ai: ['ai', 'home.altAi'],
+        };
+        return DEMO_VIEWS.map(id => {
+            const [name, alt] = shots[id];
+            const file = phone ? (name ? `phone-${name}` : 'phone') : name;
+            return (
+                <div key={id} aria-hidden={id !== view} data-stage={id}
+                    className={`demo-layer ${id === 'record' ? 'relative' : 'absolute inset-0'}`}>
+                    <Shot name={file} alt={t(alt)} phone={phone} />
+                    {id === 'record' && <MovingWave />}
+                </div>
+            );
+        });
+    };
     return (
         <div ref={ref} data-view={view} className="home-demo home-sky rounded-[1.25rem] md:rounded-[2rem] px-3 pt-4 pb-3 sm:px-8 sm:pt-6 sm:pb-8 lg:px-14 lg:pb-14">
-            <div className="relative grid grid-cols-3 w-fit mx-auto mb-4 sm:mb-6 p-1 rounded-full bg-white/70" role="group" aria-label={t('home.demoLabel')}>
-                <span
-                    className="absolute inset-y-1 left-1 w-[calc((100%-0.5rem)/3)] rounded-full bg-accent transition-transform duration-300 ease-apple motion-reduce:transition-none"
-                    style={{ transform: `translateX(${DEMO_VIEWS.indexOf(view) * 100}%)` }}
-                />
+            <div className="demo-steps" role="group" aria-label={t('home.demoLabel')}>
                 {DEMO_VIEWS.map(id => (
                     <button
                         key={id}
                         type="button"
                         aria-pressed={view === id}
                         onClick={() => setPicked(id)}
-                        className={`relative px-3 max-[359px]:px-1.5 sm:px-5 h-11 md:h-9 rounded-full text-sm max-[359px]:text-[13px] whitespace-nowrap font-medium transition-colors duration-300 ease-apple ${view === id ? 'text-white' : 'text-text-main hover:bg-white/60'}`}
                     >
-                        {labels[id]}
+                        {id === 'map' ? <>
+                            <span className="hidden sm:inline">{t('home.demoSplit')}</span>
+                            <span className="sm:hidden">{labels.map}</span>
+                        </> : labels[id]}
                     </button>
                 ))}
             </div>

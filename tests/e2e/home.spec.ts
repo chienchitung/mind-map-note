@@ -2,18 +2,18 @@ import { test, expect, signInForm, signUp, appReady } from './helpers';
 
 test('the home page says what this is and leads to signing in', async ({ page }) => {
   await page.goto('/');
-  await expect(page.locator('h1')).toContainText('整理成筆記和心智圖');
+  await expect(page.locator('h1')).toContainText('兩種方式複習');
   await expect(signInForm(page)).toHaveCount(0);
 
   await page.locator('header a[href="#signin"]').click();
   await expect(signInForm(page).locator('button[type=submit]')).toHaveText('登入');
   await page.goBack();
-  await expect(page.locator('h1')).toContainText('整理成筆記和心智圖');
+  await expect(page.locator('h1')).toContainText('兩種方式複習');
 
   await page.locator('main a:text-is("免費註冊")').first().click();
   await expect(signInForm(page).locator('button[type=submit]')).toHaveText('註冊');
   await page.locator('a:text-is("回到首頁")').click();
-  await expect(page.locator('h1')).toContainText('整理成筆記和心智圖');
+  await expect(page.locator('h1')).toContainText('兩種方式複習');
   expect(new URL(page.url()).hash).toBe('');
 });
 
@@ -89,7 +89,7 @@ test('the home page looks the same whatever the theme, and leaves the sign-in fo
 
 test('shows the same words as they were said and as the note has them', async ({ page }) => {
   await page.goto('/');
-  await expect(page.getByRole('heading', { name: '會議上講的' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: '會議逐字稿' })).toBeVisible();
   await expect(page.locator('s').first()).toHaveText('好，那個，');
   await expect(page.getByText('寄報價單：小華，週三前')).toBeVisible();
 });

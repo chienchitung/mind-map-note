@@ -125,20 +125,14 @@ html:has(.home) { background: #ffffff; color-scheme: light; }
 body:has(.home) { background: #ffffff; }
 .home :is(.text-accent, .hover\:text-accent:hover) { color: #0b62d6; }
 .home-hero { position: relative; isolation: isolate; }
-/* Graph paper behind the opening picture only: the headline stands on white. */
+/* Fade the opening illustration into the white page at both edges. */
 .home-hero::before {
   content: '';
   position: absolute;
   z-index: -1;
-  inset: 0 calc(50% - 50vw) auto;
-  height: 56rem;
-  background:
-    radial-gradient(34rem 18rem at 24% 34rem, rgb(120 214 255 / 0.38), transparent 70%),
-    radial-gradient(38rem 20rem at 76% 34rem, rgb(110 168 255 / 0.34), transparent 70%),
-    linear-gradient(rgb(26 114 230 / 0.09) 1px, transparent 1px) 50% 0 / 48px 48px,
-    linear-gradient(90deg, rgb(26 114 230 / 0.09) 1px, transparent 1px) 50% 0 / 48px 48px;
-  -webkit-mask-image: linear-gradient(transparent 14rem, #000 32rem, #000 42rem, transparent);
-  mask-image: linear-gradient(transparent 14rem, #000 32rem, #000 42rem, transparent);
+  pointer-events: none;
+  inset: 0 calc(50% - 50vw);
+  background: linear-gradient(#fff 10%, #eef6ff 58%, #fff 100%);
 }
 /* Daylight behind the pictures. */
 .home-sky, .home-panel {

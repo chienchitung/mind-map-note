@@ -56,10 +56,10 @@ MindMapNote 目前免費。
 
 ### 口語變成重點
 
-老師講的一段話，和整理出來的筆記。
+會議上講的一段話，和整理出來的筆記。
 
 <p align="center">
-  <img src="docs/images/compare-zh.webp" alt="左邊是劃掉贅字的口語內容，右邊是整理成兩個重點的筆記" width="720">
+  <img src="docs/images/compare-zh.webp" alt="左邊是劃掉贅字的口語內容，右邊是整理成三件待辦的筆記" width="720">
 </p>
 
 ### 當成筆記寫
@@ -69,7 +69,7 @@ MindMapNote 目前免費。
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="public/landing/write-zh-dark.webp">
-    <img src="public/landing/write-zh-light.webp" alt="筆記編輯畫面，有標題和列點" width="720">
+    <img src="public/landing/write-zh-light.webp" alt="筆記編輯畫面，有標題、列點和待辦" width="720">
   </picture>
 </p>
 
@@ -80,7 +80,7 @@ MindMapNote 目前免費。
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="public/landing/map-zh-dark.webp">
-    <img src="public/landing/map-zh-light.webp" alt="一篇課程筆記的心智圖" width="720">
+    <img src="public/landing/map-zh-light.webp" alt="一篇會議筆記的心智圖" width="720">
   </picture>
 </p>
 
@@ -102,7 +102,7 @@ MindMapNote 目前免費。
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="public/landing/ai-zh-dark.webp">
-    <img src="public/landing/ai-zh-light.webp" alt="筆記旁的 AI 學習夥伴，依照筆記出了兩題" width="720">
+    <img src="public/landing/ai-zh-light.webp" alt="筆記旁的 AI 學習夥伴，依照筆記列出還沒完成的待辦" width="720">
   </picture>
 </p>
 

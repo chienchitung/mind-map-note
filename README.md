@@ -56,10 +56,10 @@ MindMapNote is free for now.
 
 ### From rambling to readable
 
-A minute of a lecture as it was said, and the note made from it.
+A minute of a meeting as it was said, and the note made from it.
 
 <p align="center">
-  <img src="docs/images/compare-en.webp" alt="A rambling passage with the filler words crossed out, next to a short note with two key points" width="720">
+  <img src="docs/images/compare-en.webp" alt="A rambling passage with the filler words crossed out, next to a short list of three to-dos" width="720">
 </p>
 
 ### Write it as a note
@@ -69,7 +69,7 @@ Format with buttons as in a word processor, or switch to Markdown.
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="public/landing/write-en-dark.webp">
-    <img src="public/landing/write-en-light.webp" alt="The note editor, with headings and bullet points" width="720">
+    <img src="public/landing/write-en-light.webp" alt="The note editor, with headings, bullet points and to-dos" width="720">
   </picture>
 </p>
 
@@ -80,7 +80,7 @@ Headings and lists become branches. Change one side and the other follows.
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="public/landing/map-en-dark.webp">
-    <img src="public/landing/map-en-light.webp" alt="A lecture note shown as a mind map" width="720">
+    <img src="public/landing/map-en-light.webp" alt="A meeting note shown as a mind map" width="720">
   </picture>
 </p>
 
@@ -102,7 +102,7 @@ Get quizzed before an exam, or list the action items after a meeting.
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="public/landing/ai-en-dark.webp">
-    <img src="public/landing/ai-en-light.webp" alt="The AI Study Partner beside a note, asking two quiz questions" width="720">
+    <img src="public/landing/ai-en-light.webp" alt="The AI Study Partner beside a note, listing the to-dos still open" width="720">
   </picture>
 </p>
 

@@ -9,13 +9,17 @@ const OUT = path.resolve(import.meta.dirname, '../../docs/images');
 
 for (const [language, locale] of [['zh', 'zh-TW'], ['en', 'en-US']] as const) {
   test.describe(language, () => {
-    test.use({ locale, deviceScaleFactor: 2, viewport: { width: 1280, height: 1330 } });
+    test.use({ locale, deviceScaleFactor: 2, viewport: { width: 1280, height: 1650 } });
     test('home page for the README', async ({ page }) => {
       await page.goto('/');
-      // The last of recording, note and mind map.
-      await page.locator('.home-demo button').last().click();
-      await page.waitForTimeout(2500);
-      await saveWebp(page, await page.screenshot(), path.join(OUT, `home-${language}.webp`));
+      // Highlight the desktop split view.
+      await page.locator('.demo-steps button').nth(3).click();
+      await page.evaluate(() => window.scrollTo(0, 0));
+      await page.locator('.home-demo .hidden.sm\\:block [data-stage="map"] img').evaluate((img: HTMLImageElement) => img.decode());
+      await page.waitForTimeout(1200);
+      const height = await page.locator('.home-demo').evaluate(el => Math.ceil(el.getBoundingClientRect().bottom) + 32);
+      const clip = { x: 0, y: 0, width: 1280, height };
+      await saveWebp(page, await page.screenshot({ clip, animations: "disabled" }), path.join(OUT, `home-${language}.webp`));
 
       // Clear outside its rounded corners, for GitHub's dark theme.
       await page.addStyleTag({ content: 'header { display: none !important; } html, body, .home, .home > main, .home > main > section { background: transparent !important; }' });

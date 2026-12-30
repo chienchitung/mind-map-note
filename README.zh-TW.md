@@ -21,7 +21,7 @@
 </p>
 
 <p align="center">
-  <a href="https://mindmapnote.vercel.app"><img src="docs/images/home-zh.webp" alt="首頁畫面：聲音變成逐字稿、筆記，再變成心智圖" width="100%"></a>
+  <a href="https://mindmapnote.vercel.app"><img src="docs/images/home-zh.webp" alt="首頁畫面：從錄音、逐字稿、筆記、並排心智圖到 AI 待辦" width="100%"></a>
 </p>
 
 上課、開會錄下來，AI 幫你寫成有標題、有重點的筆記。同一篇筆記也是一張心智圖，沒聽懂的地方，點逐字稿就能從那一句重聽。你也可以自己從頭寫，筆記會跟著帳號同步到每台裝置。
@@ -31,7 +31,7 @@
 - 🎙️ **錄音變筆記**：直接在瀏覽器錄音，或匯入音檔、影片，每個最大 500 MB。
 - 🗺️ **一份內容，兩種看法**：標題和列點會即時變成心智圖，改其中一邊，另一邊就跟著改。有心智圖、邏輯圖、組織圖、樹狀圖四種版面。
 - 🔁 **逐字稿可以重聽**：點時間，就從那一句開始播放。
-- ✨ **AI 學習夥伴**：針對一篇筆記或整個資料夾摘要、出題、答疑，問資料夾時會附上出自哪一篇。
+- ✨ **AI 助手**：針對一篇筆記或整個資料夾摘要、出題、答疑，問資料夾時會附上出自哪一篇。
 - ✍️ **格式化編輯或 Markdown**：支援圖片、數學公式和程式碼上色。
 - ✅ **待辦可以打勾**：在筆記或心智圖上都能勾，心智圖會顯示完成幾項；會議整理出來的待辦會自動附上勾選框。
 - 📖 **沉浸閱讀**：一鍵收起其他介面，只留下筆記。
@@ -73,6 +73,17 @@ MindMapNote 目前免費。
   </picture>
 </p>
 
+### 並排查看筆記與心智圖
+
+在電腦上，一邊編輯筆記，一邊從心智圖看整場會議的脈絡。
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="public/landing/split-zh-dark.webp">
+    <img src="public/landing/split-zh-light.webp" alt="會議筆記與心智圖並排顯示" width="720">
+  </picture>
+</p>
+
 ### 換成心智圖看
 
 標題和列點會變成分支，改其中一邊，另一邊就跟著改。
@@ -97,12 +108,12 @@ MindMapNote 目前免費。
 
 ### 針對筆記發問
 
-考試前叫它出題考你，開完會叫它列出待辦。
+考試前叫它出題考你，開完會叫它列出待辦。當待辦能對應到逐字稿中的唯一一句話時，點選時間就能重聽當時的討論。
 
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="public/landing/ai-zh-dark.webp">
-    <img src="public/landing/ai-zh-light.webp" alt="筆記旁的 AI 學習夥伴，依照筆記列出還沒完成的待辦" width="720">
+    <img src="public/landing/ai-zh-light.webp" alt="筆記旁的 AI 助手，依照筆記列出還沒完成的待辦" width="720">
   </picture>
 </p>
 
@@ -121,7 +132,7 @@ MindMapNote 目前免費。
   </picture>
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="public/landing/phone-ai-zh-dark.webp">
-    <img src="public/landing/phone-ai-zh-light.webp" alt="手機上的 AI 學習夥伴" width="220">
+    <img src="public/landing/phone-ai-zh-light.webp" alt="手機上的 AI 助手" width="220">
   </picture>
 </p>
 

@@ -21,7 +21,7 @@
 </p>
 
 <p align="center">
-  <a href="https://mindmapnote.vercel.app"><img src="docs/images/home-en.webp" alt="The home page: sound turns into a transcript, a note and a mind map" width="100%"></a>
+  <a href="https://mindmapnote.vercel.app"><img src="docs/images/home-en.webp" alt="The home page: from recording to transcript, notes, split view and AI tasks" width="100%"></a>
 </p>
 
 Record a class or meeting, and AI writes it up as a note with headings and key points. The same note is also a mind map, and clicking a line of the transcript plays the recording from there. You can write notes from scratch too, and they follow your account to every device.
@@ -31,7 +31,7 @@ Record a class or meeting, and AI writes it up as a note with headings and key p
 - 🎙️ **Recordings to notes**: record in the browser, or import audio and video up to 500 MB each.
 - 🗺️ **One note, two views**: headings and lists become a mind map as you type. Edit either one and the other follows. Choose from four layouts: mind map, logic chart, org chart and tree.
 - 🔁 **Transcript that plays**: click a time to hear that line again.
-- ✨ **AI Study Partner**: summaries, quizzes and answers from one note or a whole folder. Folder answers link to the notes they came from.
+- ✨ **AI assistant**: summaries, quizzes and answers from one note or a whole folder. Folder answers link to the notes they came from.
 - ✍️ **Rich text or Markdown**: images, math and highlighted code included.
 - ✅ **To-dos you can tick**: in the note or on the mind map, which shows how many are done. Action items from a meeting come with checkboxes.
 - 📖 **Focus reading**: hide everything but the note with one click.
@@ -73,6 +73,17 @@ Format with buttons as in a word processor, or switch to Markdown.
   </picture>
 </p>
 
+### Keep the note and map side by side
+
+On a computer, edit the note while following its structure in the map.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="public/landing/split-en-dark.webp">
+    <img src="public/landing/split-en-light.webp" alt="Meeting note and mind map side by side" width="720">
+  </picture>
+</p>
+
 ### See it as a mind map
 
 Headings and lists become branches. Change one side and the other follows.
@@ -97,12 +108,12 @@ The transcript highlights what is being played and scrolls along.
 
 ### Ask about what you wrote
 
-Get quizzed before an exam, or list the action items after a meeting.
+Get quizzed before an exam, or list the action items after a meeting. When a task matches a unique line in the transcript, select its timestamp to replay that part of the recording.
 
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="public/landing/ai-en-dark.webp">
-    <img src="public/landing/ai-en-light.webp" alt="The AI Study Partner beside a note, listing the to-dos still open" width="720">
+    <img src="public/landing/ai-en-light.webp" alt="The AI assistant beside a note, listing the to-dos still open" width="720">
   </picture>
 </p>
 
@@ -121,7 +132,7 @@ Notes open for reading, so a stray tap can't change them; press Edit to write. T
   </picture>
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="public/landing/phone-ai-en-dark.webp">
-    <img src="public/landing/phone-ai-en-light.webp" alt="The AI Study Partner on a phone" width="220">
+    <img src="public/landing/phone-ai-en-light.webp" alt="The AI assistant on a phone" width="220">
   </picture>
 </p>
 

@@ -126,19 +126,19 @@ test('the home logo returns to the top even when clicked again', async ({ page }
   }
 });
 
-test('the editor logo opens the product page without leaving the note', async ({ page }) => {
+test('editor logo restores the note and file list in place', async ({ page, context }) => {
   await openApp(page);
   const editor = page.locator('.rich-editor-content').first();
   await editor.click();
   await page.keyboard.insertText('週五上線前確認');
-  const logo = page.locator('header a[href="/?view=home"]');
-  await expect(logo.locator('.wordmark')).toBeVisible();
-  const [home] = await Promise.all([page.waitForEvent('popup'), logo.locator('.logo-tile').click()]);
-  await expect(home.locator('.home h1')).toBeVisible();
-  await expect(home.locator('a[href="#signin"], a[href="#signup"]')).toHaveCount(0);
-  await home.locator('header a[href="#faq"]').click();
-  await home.locator('header a:text-is("開啟筆記")').click();
-  await appReady(home);
-  await home.close();
+  await page.locator('aside button:text-is("大綱")').click();
+  await page.locator('header button[aria-label="心智圖模式"]').click();
+  const logo = page.getByRole('button', { name: '回到筆記畫面' });
+  await logo.locator('.logo-tile').click();
   await expect(editor).toContainText('週五上線前確認');
+  await expect(page.locator('header button[aria-label="編輯模式"]')).toHaveAttribute('aria-pressed', 'true');
+  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('mind-map-sidebar-tab')!))).toBe('files');
+  await logo.locator('.wordmark').click();
+  await expect(page.locator('.home')).toHaveCount(0);
+  expect(context.pages()).toHaveLength(1);
 });

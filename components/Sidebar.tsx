@@ -13,6 +13,8 @@ import type { StoredVoiceRecording, VoiceRecordingSummary } from '../services/vo
 import { useTranslation } from '../contexts/LanguageContext';
 
 interface SidebarProps {
+  activeTab: SidebarTab;
+  setActiveTab: (tab: SidebarTab) => void;
   tree: FileSystemTree;
   activeNoteId: string | null;
   onSelectNote: (noteId: string) => void;
@@ -38,13 +40,15 @@ interface SidebarProps {
   onClearVoiceRecordings: () => void;
 }
 
-type SidebarTab = 'files' | 'outline' | 'recordings' | 'trash';
+export type SidebarTab = 'files' | 'outline' | 'recordings' | 'trash';
 
 // Combines the file explorer and the current note's outline behind a single
 // tab switcher instead of two separately-collapsible panels — one set of
 // open/close controls to learn, and the outline is now available in every
 // view mode (previously only shown alongside the editor).
 const Sidebar: React.FC<SidebarProps> = ({
+  activeTab,
+  setActiveTab,
   tree,
   activeNoteId,
   onSelectNote,
@@ -70,7 +74,6 @@ const Sidebar: React.FC<SidebarProps> = ({
   onClearVoiceRecordings,
 }) => {
   const { t } = useTranslation();
-  const [activeTab, setActiveTab] = useLocalStorage<SidebarTab>('mind-map-sidebar-tab', 'files');
   // Folders are collapsed until opened; the open ones are remembered.
   const [expandedFolderIds, setExpandedFolderIds] = useLocalStorage<string[]>('mind-map-expanded-folders', []);
   const expandedFolderIdSet = useMemo(() => new Set(expandedFolderIds), [expandedFolderIds]);

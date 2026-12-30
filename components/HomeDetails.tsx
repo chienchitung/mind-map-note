@@ -27,13 +27,13 @@ const Done: React.FC = () => <CheckIcon className="w-4 h-4 text-accent [stroke-w
 const PLAYED = [3, 6, 4, 8, 5, 9, 6, 3, 7, 10, 6, 4, 8, 5, 2, 6, 9, 7, 4, 8, 5, 3, 7, 10, 8, 5, 3, 6, 4, 7, 9, 5, 3, 6, 8, 4, 6, 3, 5, 2];
 const Listen: React.FC = () => {
     const { t } = useTranslation();
-    const lines: [string, TranslationKey][] = [['00:19', 'home.signalLine1'], ['00:31', 'home.showLine1'], ['00:38', 'home.showLine2'], ['00:52', 'home.showLine3']];
+    const lines: [string, TranslationKey][] = [['00:19', 'home.signalLine1'], ['00:31', 'home.showLine1'], ['00:38', 'home.showLine2'], ['00:52', 'home.showLine3'], ['01:06', 'home.showLine4']];
     return (
         <div className={`${surface} p-2 sm:p-3 text-[15px]`}>
             {lines.map(([time, words], index) => (
-                <div key={time} className={`flex items-center gap-2 sm:gap-4 h-11 px-2 sm:px-3 rounded-lg ${index === 2 ? 'bg-accent/10' : 'text-text-secondary'}`}>
+                <div key={time} className={`flex items-center gap-2 sm:gap-4 min-h-11 py-1 px-2 sm:px-3 rounded-lg ${index === 2 ? 'bg-accent/10' : 'text-text-secondary'}`}>
                     <span className={`w-11 flex-shrink-0 font-mono text-[13px] tabular-nums ${index === 2 ? 'text-accent' : ''}`}>{time}</span>
-                    <span className="min-w-0 truncate">{t(words)}</span>
+                    <span className="min-w-0">{t(words)}</span>
                 </div>
             ))}
             <div className="flex items-center gap-4 mt-2 px-3 pt-3 pb-2 border-t border-border-color">

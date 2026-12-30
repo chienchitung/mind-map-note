@@ -23,9 +23,9 @@ export const samples: Record<'zh' | 'en', Sample> = {
 
 ## 待辦事項
 
-- [x] 首頁文案：小安，週二前
-- [ ] 寄報價單：小華，週三前
-- [ ] 測試手機版：阿哲，週四前
+- [x] 完成首頁文案：Emma，週二前
+- [ ] 確認設計稿：Kevin，週三前
+- [ ] 測試手機版：Ryan，週四前
 
 ## 還沒解決的問題
 
@@ -39,10 +39,10 @@ export const samples: Record<'zh' | 'en', Sample> = {
     transcript: `[00:04] 好，人到齊了，我們先看新版首頁。
 [00:11] 手機版差不多好了，電腦版還要再調。
 [00:19] 那就先上手機版。
-[00:31] 上線日期訂在週五。
-[00:38] 首頁文案，小安週二前給我。
-[00:52] 報價單，小華週三前寄出。
-[01:06] 手機版請阿哲週四前測完。
+[00:31] 新版首頁預計週五正式上線。
+[00:38] Emma，麻煩你週二前完成首頁文案。
+[00:52] Kevin，設計稿週三前再確認一下。
+[01:06] Ryan 週四前完成手機版測試。
 [01:15] 價格方案要不要分級，今天先不決定。
 [01:24] 還有上線以後，客服要由誰來回？
 [01:33] 這兩件事下次再討論。
@@ -50,8 +50,8 @@ export const samples: Record<'zh' | 'en', Sample> = {
     question: '還有哪些事沒做完？',
     answer: `還有兩件待辦沒完成：
 
-1. **寄報價單**：小華，週三前
-2. **測試手機版**：阿哲，週四前
+1. **確認設計稿**：Kevin，週三前
+2. **測試手機版**：Ryan，週四前
 
 首頁文案已經完成。另外，價格方案和客服分工還沒有定案。`,
   },
@@ -68,9 +68,9 @@ export const samples: Record<'zh' | 'en', Sample> = {
 
 ## To do
 
-- [x] Home page copy: Ann, by Tuesday
-- [ ] Send the quote: Ben, by Wednesday
-- [ ] Test on phones: Leo, by Thursday
+- [x] Home page copy: Emma, by Tuesday
+- [ ] Review the design: Kevin, by Wednesday
+- [ ] Test on phones: Ryan, by Thursday
 
 ## Still open
 
@@ -84,10 +84,10 @@ export const samples: Record<'zh' | 'en', Sample> = {
     transcript: `[00:04] Right, everyone's here. Let's start with the new home page.
 [00:11] The phone version is nearly there. The computer one needs more work.
 [00:19] So we launch on phones first.
-[00:31] It goes live on Friday.
-[00:38] Ann, the copy by Tuesday, please.
-[00:52] Ben sends the quote by Wednesday.
-[01:06] Leo, please finish testing on phones by Thursday.
+[00:31] The new home page goes live on Friday.
+[00:38] Emma, please finish the copy by Tuesday.
+[00:52] Kevin, review the design by Wednesday.
+[01:06] Ryan, finish mobile testing by Thursday.
 [01:15] More than one price plan? Let's not decide that today.
 [01:24] And after launch, who answers support?
 [01:33] We'll come back to both of those next time.
@@ -95,8 +95,8 @@ export const samples: Record<'zh' | 'en', Sample> = {
     question: "What's still left to do?",
     answer: `Two things are still to do:
 
-1. **Send the quote**: Ben, by Wednesday
-2. **Test on phones**: Leo, by Thursday
+1. **Review the design**: Kevin, by Wednesday
+2. **Test on phones**: Ryan, by Thursday
 
 The home page copy is done. Price plans and support are still undecided.`,
   },

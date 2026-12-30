@@ -270,11 +270,11 @@ const HomePage: React.FC = () => {
     ];
     const footerLink = 'py-1.5 -my-1.5 text-sm text-text-secondary hover:text-text-main';
     return (
-        <div className="home light min-h-screen bg-primary text-text-main font-sans">
-            <a href="#top" className="sr-only focus:not-sr-only focus:fixed focus:z-40 focus:top-3 focus:left-3 focus:px-4 focus:py-2 focus:rounded-full focus:bg-accent focus:text-white">{t('home.skip')}</a>
+        <div id="top" className="home light min-h-screen bg-primary text-text-main font-sans">
+            <a href="#home-content" className="sr-only focus:not-sr-only focus:fixed focus:z-40 focus:top-3 focus:left-3 focus:px-4 focus:py-2 focus:rounded-full focus:bg-accent focus:text-white">{t('home.skip')}</a>
             <header className="glass-surface sticky top-0 z-30 border-b border-border-color/60">
                 <div className="home-width h-16 flex items-center gap-1 sm:gap-6">
-                    <a href="#top" className="mr-auto" aria-label="MindMapNote"><Wordmark /></a>
+                    <a href="#top" className="mr-auto rounded-lg transition-opacity hover:opacity-80 focus-visible:outline-2 focus-visible:outline-accent" aria-label="MindMapNote"><Wordmark /></a>
                     <nav className="hidden md:flex items-center gap-6 text-sm text-text-secondary" aria-label={t('home.navLabel')}>
                         <a href="#features" className="hover:text-text-main">{t('home.navFeatures')}</a>
                         <a href="#compare" className="hover:text-text-main">{t('home.navCompare')}</a>
@@ -293,7 +293,7 @@ const HomePage: React.FC = () => {
                 </div>
             </header>
 
-            <main id="top" tabIndex={-1} className="outline-none">
+            <main id="home-content" tabIndex={-1} className="outline-none">
                 <section className="home-hero home-width pt-12 sm:pt-20 text-center">
                     {/* Two lines on a phone, one from 768px: never wherever it happens to break. */}
                     <h1 className="home-h1">

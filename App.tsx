@@ -1,3 +1,5 @@
+import WorkspaceIcon from './components/WorkspaceIcon';
+import { transcriptLines, type TranscriptLine } from './utils/transcriptFile';
 import React, { useState, useMemo, useEffect, useRef, useCallback, Suspense, lazy } from 'react';
 import { flushSync } from 'react-dom';
 import { ViewMode, MindMapLayout, FileSystemTree, NotesContent, Images } from './types';
@@ -8,7 +10,7 @@ import { useHistory } from './hooks/useHistory';
 import { useFileSystem } from './hooks/useFileSystem';
 import useLocalStorage from './hooks/useLocalStorage';
 import { useTheme, type ThemeChoice } from './hooks/useTheme';
-import { useIsMobile } from './hooks/useMediaQuery';
+import { useIsMobile, useNarrowWorkspace } from './hooks/useMediaQuery';
 import { useBackToClose } from './hooks/useBackToClose';
 import { EDITING_SCROLLER, FOCUS_SCROLLER, READING_SCROLLER, goToNotePlace, notePlace } from './utils/notePlace';
 import KeyGuide, { type KeyPurpose } from './components/KeyGuide';
@@ -78,7 +80,7 @@ const FocusReader = lazy(() => import('./components/FocusReader'));
 const MindMap = lazy(() => import('./components/MindMap'));
 
 const AI_PANEL_WIDTH_KEY = 'mindmap-ai-panel-width';
-const AI_PANEL_DEFAULT_WIDTH = 480;
+const AI_PANEL_DEFAULT_WIDTH = 380;
 const AI_PANEL_MIN_WIDTH = 360;
 // Leaves the editor at least this much room beside the panel.
 const clampAIPanelWidth = (width: number) =>
@@ -290,9 +292,8 @@ const App: React.FC<{ signedInUser: CloudUser; busyRef: React.RefObject<boolean>
   const isMobile = useIsMobile();
   const [chosenViewMode, setViewMode] = useLocalStorage<ViewMode>('mind-map-view-mode', ViewMode.Editor);
   const [editorMode, setEditorMode] = useLocalStorage<EditMode>('mind-map-editor-mode', 'rich');
-  // The preview stands beside the Markdown source; the standard editor
-  // already shows the note as it will look, and a phone has no room.
-  const hasPreview = !isMobile && editorMode === 'plain';
+  // Split shows a rendered preview for Markdown and a map for formatted notes.
+  const hasPreview = !isMobile;
   const viewMode = chosenViewMode === ViewMode.Preview && !hasPreview ? ViewMode.Editor : chosenViewMode;
   // A phone and a computer each keep their own layout: the tree is the one
   // that fits a narrow screen at a readable size.
@@ -458,22 +459,26 @@ const App: React.FC<{ signedInUser: CloudUser; busyRef: React.RefObject<boolean>
   const [sidebarTab, setSidebarTab] = useLocalStorage<SidebarTab>('mind-map-sidebar-tab', 'files');
   const [isSidebarOpenDesktop, setIsSidebarOpenDesktop] = useLocalStorage<boolean>('mind-map-sidebar-open', true);
   const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
-  const isSidebarVisible = isMobile ? isMobileSidebarOpen : isSidebarOpenDesktop;
+  const [isAIPanelOpen, setIsAIPanelOpen] = useState(false);
+  const narrow = useNarrowWorkspace();
+  const isSidebarVisible = isMobile ? isMobileSidebarOpen : isSidebarOpenDesktop && !(narrow && isAIPanelOpen);
   const toggleSidebar = useCallback(() => {
     if (isMobile) {
       // Puts the keyboard away.
       (document.activeElement as HTMLElement | null)?.blur();
       setIsMobileSidebarOpen(prev => !prev);
     }
-    else setIsSidebarOpenDesktop(prev => !prev);
-  }, [isMobile, setIsSidebarOpenDesktop]);
+    else if (narrow && isAIPanelOpen) {
+      setIsAIPanelOpen(false);
+      setIsSidebarOpenDesktop(true);
+    } else setIsSidebarOpenDesktop(prev => !prev);
+  }, [isMobile, narrow, isAIPanelOpen, setIsSidebarOpenDesktop]);
   const closeSidebar = useCallback(() => {
     if (isMobile) setIsMobileSidebarOpen(false);
     else setIsSidebarOpenDesktop(false);
   }, [isMobile, setIsSidebarOpenDesktop]);
 
-  // State for the new AI Panel
-  const [isAIPanelOpen, setIsAIPanelOpen] = useState(false);
+  // AI conversations are kept per note or folder.
   const [chatSession, setChatSession] = useState<ChatSession | null>(null);
   const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
   // The folder the AI is asked about, instead of the open note. Stays while
@@ -1445,8 +1450,55 @@ const App: React.FC<{ signedInUser: CloudUser; busyRef: React.RefObject<boolean>
     chatAbortControllerRef.current?.abort();
   };
 
+  const [recent, setRecent] = useLocalStorage<string[]>('mind-map-recent-' + signedInUser.id, []);
+  const [favorites, setFavorites] = useLocalStorage<string[]>('mind-map-stars-' + signedInUser.id, []);
+  useEffect(() => {
+    if (activeNoteId && recent[0] !== activeNoteId) {
+      setRecent(ids => [activeNoteId, ...ids.filter(id => id !== activeNoteId)].slice(0, 25));
+    }
+  }, [activeNoteId, recent, setRecent]);
+  const note = activeNoteId ? tree[activeNoteId] : undefined;
+  const starred = !!note && favorites.includes(note.id);
+  const recording = voiceRecordingsStorage.recordings?.find(item => item.noteId === activeNoteId);
+  const [source, setSource] = useState<{ key: string; lines: TranscriptLine[] } | null>(null);
+  const sourceKey = recording ? recording.noteId + ':' + recording.createdAt : '';
+  const [jump, setJump] = useState<{ key: string; seconds: number } | null>(null);
+  useEffect(() => {
+    if (!isAIPanelOpen || !recording || chatFolder || sourceKey === source?.key) return;
+    let current = true;
+    voiceRecordingsStorage.getRecording(recording.noteId).then(stored => {
+      if (current && stored) setSource({ key: sourceKey, lines: transcriptLines(stored.timestampedTranscript || stored.transcript) });
+    }).catch(() => { /* A reply can still be read without its recording. */ });
+    return () => { current = false; };
+  }, [isAIPanelOpen, sourceKey, chatFolder, source?.key, recording]);
+  const mapPanel = (
+            <div className="mindmap-pane p-4 md:p-6 lg:p-8 h-full w-full">
+              {mindMapData ? (
+                <Suspense fallback={<div className="h-full flex items-center justify-center"><Spinner className="w-6 h-6 text-accent" /></div>}>
+                  <MindMap
+                      ref={mindMapRef}
+                      data={mindMapData}
+                      layout={mindMapLayout}
+                      onNodeUpdate={handleNodeUpdate}
+                      onNodeImageUpdate={handleNodeImageUpdate}
+                      onTaskToggle={handleNodeTaskToggle}
+                      selectedNodeId={selectedNodeId}
+                      setSelectedNodeId={setSelectedNodeId}
+                      images={images}
+                      theme={theme}
+                      noteId={activeNoteId}
+                      compact={isMobile}
+                      readOnly={isPhoneReading}
+                  />
+                </Suspense>
+              ) : <div className="text-center text-text-secondary text-sm">{t('mindMap.emptyState')}</div>}
+            </div>
+  );
+
   const sidebarElement = (
     <Sidebar
+      recent={recent} favorites={favorites}
+      onSearch={() => setIsSearchOpen(true)} onSettings={() => setIsSettingsOpen(true)}
       activeTab={sidebarTab}
       setActiveTab={setSidebarTab}
       tree={tree}
@@ -1513,6 +1565,13 @@ const App: React.FC<{ signedInUser: CloudUser; busyRef: React.RefObject<boolean>
   const aiPanelElement = (
     <Suspense fallback={<div className="h-full flex items-center justify-center"><Spinner className="w-6 h-6 text-accent" /></div>}>
       <AIPanel
+        lines={source?.key === sourceKey && !chatFolder && recording && (recording.hasAudio || driveAudio.isSaved(recording)) ? source.lines : []}
+        onJump={seconds => {
+          if (isMobile) { setIsAIPanelOpen(false); setEditingNoteId(null); }
+          setViewMode(ViewMode.Editor);
+          setIsTranscriptOpen(true);
+          setJump({ key: sourceKey, seconds });
+        }}
         onToggleCollapse={() => setIsAIPanelOpen(false)}
         isFullScreen={isMobile}
         onNewConversation={handleNewConversation}
@@ -1614,6 +1673,7 @@ const App: React.FC<{ signedInUser: CloudUser; busyRef: React.RefObject<boolean>
     <div className="print:hidden flex flex-col h-full relative" inert={isFocusReading}>
       {isMobile ? mobileHeader : (
       <Header
+        sidebarVisible={isSidebarVisible}
         onReturnToNotes={() => {
           setViewMode(ViewMode.Editor);
           setIsTranscriptOpen(false);
@@ -1623,7 +1683,7 @@ const App: React.FC<{ signedInUser: CloudUser; busyRef: React.RefObject<boolean>
           requestAnimationFrame(() => document.querySelector(EDITING_SCROLLER)?.scrollTo(0, 0));
         }}
         viewMode={viewMode}
-        onViewChange={setViewMode}
+        onViewChange={mode => { setIsTranscriptOpen(false); setViewMode(mode); }}
         hasPreview={hasPreview}
         mindMapLayout={mindMapLayout}
         onLayoutChange={setMindMapLayout}
@@ -1674,16 +1734,35 @@ const App: React.FC<{ signedInUser: CloudUser; busyRef: React.RefObject<boolean>
             </aside>
           </>
         ) : (
-          <aside className={`h-full flex-shrink-0 transition-all duration-300 ease-in-out ${isSidebarVisible ? 'w-1/4 max-w-xs border-r border-border-color/60' : 'w-0'}`}>
+          <aside inert={!isSidebarVisible} className={`h-full flex-shrink-0 transition-all duration-300 ease-in-out ${isSidebarVisible ? 'w-[min(25vw,252px)] border-r border-border-color/60' : 'w-0'}`}>
             <div className="h-full overflow-hidden">
               {sidebarElement}
             </div>
           </aside>
         )}
 
-        <main className="flex-grow flex overflow-hidden" onScrollCapture={handleNoteScroll}>
+        <main className="workspace-main min-w-0 flex-grow flex flex-col overflow-hidden"  onScrollCapture={handleNoteScroll}>
           <NoteRecording
-            recording={activeNoteId ? voiceRecordingsStorage.recordings?.find(recording => recording.noteId === activeNoteId) : undefined}
+            recording={recording}
+            jump={jump}
+            meta={!isMobile && note && (
+              <div className="note-info">
+                <WorkspaceIcon name="folder" size={16} />
+                <span className="truncate">{note.parentId && note.parentId !== 'root' ? tree[note.parentId]?.name : t('workspace.all')}</span>
+                <WorkspaceIcon name="chevron-right" size={14} />
+                <span className="truncate">{note.name}</span>
+                <div className="ml-auto" />
+                {note.createdAt && <span className="meta-date"><WorkspaceIcon name="calendar-days" size={15} />{new Date(note.createdAt).toLocaleDateString(language === 'zh' ? 'zh-TW' : 'en-US', { month: 'short', day: 'numeric' })}</span>}
+                {cloudSync.status === 'synced' && <span className="meta-sync" title={t('cloud.statusSynced')}><WorkspaceIcon name="cloud-check" size={16} />{t('workspace.synced')}</span>}
+                <button type="button" title={t('sidebar.tabOutline')} aria-label={t('sidebar.tabOutline')} onClick={() => { setSidebarTab('outline'); setIsSidebarOpenDesktop(true); if (narrow) setIsAIPanelOpen(false); }}>
+                  <WorkspaceIcon name="list-tree" size={17} /><span className="meta-outline">{t('sidebar.tabOutline')}</span>
+                </button>
+                <button type="button" title={t(starred ? 'workspace.unstar' : 'workspace.star')} aria-label={t(starred ? 'workspace.unstar' : 'workspace.star')} aria-pressed={starred}
+                  onClick={() => setFavorites(ids => starred ? ids.filter(id => id !== note.id) : [note.id, ...ids])}>
+                  <WorkspaceIcon name="star" filled={starred} />
+                </button>
+              </div>
+            )}
             driveAudio={driveAudio}
             onGetVoiceRecording={voiceRecordingsStorage.getRecording}
             isTranscriptOpen={isTranscriptOpen}
@@ -1739,7 +1818,10 @@ const App: React.FC<{ signedInUser: CloudUser; busyRef: React.RefObject<boolean>
                         />
                     </div>
                 </div>
-              {viewMode === ViewMode.Preview && (
+              {viewMode === ViewMode.Preview && editorMode === 'rich' && (
+                <div className="w-1/2 min-w-0 border-l border-border-color">{mapPanel}</div>
+              )}
+              {viewMode === ViewMode.Preview && editorMode === 'plain' && (
                   <div className="note-scroll flex-grow h-full overflow-y-auto w-1/2 border-l border-border-color/60">
                     <Suspense fallback={<div className="h-full flex items-center justify-center"><Spinner className="w-6 h-6 text-accent" /></div>}>
                       <div className="note-column">
@@ -1756,27 +1838,7 @@ const App: React.FC<{ signedInUser: CloudUser; busyRef: React.RefObject<boolean>
               )}
             </div>
           ) : (
-            <div className="mindmap-pane p-4 md:p-6 lg:p-8 h-full w-full">
-              {mindMapData ? (
-                <Suspense fallback={<div className="h-full flex items-center justify-center"><Spinner className="w-6 h-6 text-accent" /></div>}>
-                  <MindMap
-                      ref={mindMapRef}
-                      data={mindMapData}
-                      layout={mindMapLayout}
-                      onNodeUpdate={handleNodeUpdate}
-                      onNodeImageUpdate={handleNodeImageUpdate}
-                      onTaskToggle={handleNodeTaskToggle}
-                      selectedNodeId={selectedNodeId}
-                      setSelectedNodeId={setSelectedNodeId}
-                      images={images}
-                      theme={theme}
-                      noteId={activeNoteId}
-                      compact={isMobile}
-                      readOnly={isPhoneReading}
-                  />
-                </Suspense>
-              ) : <div className="text-center text-text-secondary text-sm">{t('mindMap.emptyState')}</div>}
-            </div>
+            mapPanel
           )}
           </NoteRecording>
         </main>
@@ -1789,7 +1851,7 @@ const App: React.FC<{ signedInUser: CloudUser; busyRef: React.RefObject<boolean>
             </aside>
           )
         ) : (
-          <aside
+          <aside inert={!isAIPanelOpen}
             className={`relative h-full flex-shrink-0 ${isResizingAIPanel ? '' : 'transition-[width] duration-300 ease-in-out'} ${isAIPanelOpen ? 'border-l border-border-color/60' : ''}`}
             style={{ width: isAIPanelOpen ? clampAIPanelWidth(aiPanelWidth) : 0 }}
           >

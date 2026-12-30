@@ -36,6 +36,7 @@ interface HeaderProps {
   cloudUser: CloudUser;
   onSignOut: () => void;
   onReturnToNotes: () => void;
+  sidebarVisible: boolean;
   onToggleSidebar: () => void;
   onFocusRead: () => void;
 }
@@ -69,6 +70,7 @@ const Header: React.FC<HeaderProps> = ({
   onSignOut,
   onFocusRead,
   onReturnToNotes,
+  sidebarVisible,
   onToggleSidebar,
 }) => {
   const { t } = useTranslation();
@@ -126,7 +128,7 @@ const Header: React.FC<HeaderProps> = ({
 
   return (
     <>
-    <header ref={headerRef} className="glass-surface flex items-center justify-between px-3 md:px-5 py-3 md:py-3.5 border-b border-border-color/70 flex-wrap gap-3 md:gap-4 flex-shrink-0 z-30 relative">
+    <header ref={headerRef} className="workspace-header glass-surface flex items-center justify-between px-3 md:px-5 py-3 md:py-3.5 border-b border-border-color/70 flex-wrap gap-3 md:gap-4 flex-shrink-0 z-30 relative">
       <div className="flex items-center gap-2 md:gap-4 flex-grow min-w-0">
         <button onClick={onToggleSidebar} className={`${iconButtonClass} ${enabledClass} flex-shrink-0`} title={t('header.sidebar')} aria-label={t('header.toggleSidebar')}>
           <MenuIcon className="w-5 h-5" />
@@ -140,18 +142,18 @@ const Header: React.FC<HeaderProps> = ({
               <span className="text-text-main">MindMap</span><span className="text-accent">Note</span>
             </span>
         </button>
-          <button
+          {!sidebarVisible && <button
             onClick={onOpenSearch}
-            className="flex items-center gap-2 w-full max-w-sm bg-secondary hover:bg-border-color/50 border border-transparent dark:border-border-color px-3 py-1.5 rounded-full text-sm text-text-secondary transition-colors duration-150 ease-apple"
+            className="workspace-search flex items-center gap-2 w-full max-w-sm bg-secondary hover:bg-border-color/50 border border-transparent dark:border-border-color px-3 py-1.5 rounded-full text-sm text-text-secondary transition-colors duration-150 ease-apple"
             aria-label={t('search.ariaLabel')}
           >
             <SearchIcon className="w-4 h-4 flex-shrink-0" />
             <span className="flex-grow text-left truncate">{t('search.trigger')}</span>
             <kbd className="text-[11px] font-sans text-text-secondary/80">⌘K</kbd>
-          </button>
+          </button>}
       </div>
       <div className="flex items-center gap-2 md:gap-3 flex-shrink-0">
-        <div className="flex rounded-full bg-secondary p-1">
+        <div className="workspace-views flex rounded-full bg-secondary p-1">
           <button
             onClick={() => handleViewChange(ViewMode.Editor)}
             title={`${t('header.editorMode')} (⌘1)`}
@@ -161,7 +163,7 @@ const Header: React.FC<HeaderProps> = ({
               viewMode === ViewMode.Editor ? 'bg-accent text-white shadow-apple-xs' : 'text-text-secondary hover:text-text-main'
             }`}
           >
-            <EditorIcon className="w-5 h-5" />
+            <EditorIcon className="w-5 h-5" /><span className="workspace-label">{t('header.viewNote')}</span>
           </button>
           {hasPreview && (
           <button
@@ -173,7 +175,7 @@ const Header: React.FC<HeaderProps> = ({
               viewMode === ViewMode.Preview ? 'bg-accent text-white shadow-apple-xs' : 'text-text-secondary hover:text-text-main'
             }`}
           >
-            <PreviewIcon className="w-5 h-5" />
+            <PreviewIcon className="w-5 h-5" /><span className="workspace-label">{t('workspace.split')}</span>
           </button>
           )}
           <button
@@ -185,7 +187,7 @@ const Header: React.FC<HeaderProps> = ({
               viewMode === ViewMode.MindMap ? 'bg-accent text-white shadow-apple-xs' : 'text-text-secondary hover:text-text-main'
             }`}
           >
-            <MindMapIcon className="w-5 h-5" />
+            <MindMapIcon className="w-5 h-5" /><span className="workspace-label">{t('header.viewMindMap')}</span>
           </button>
         </div>
 
@@ -242,7 +244,7 @@ const Header: React.FC<HeaderProps> = ({
             title={t('header.voiceNote')}
             aria-label={t('header.voiceNote')}
           >
-            <MicIcon className="w-5 h-5" />
+            <MicIcon className="w-5 h-5" /><span className="workspace-label">{t('workspace.record')}</span>
           </button>
 
         <button
@@ -254,10 +256,10 @@ const Header: React.FC<HeaderProps> = ({
               : 'bg-secondary text-text-secondary'
           } ${activeNoteId && !isAILoading ? 'hover:bg-border-color/60' : 'cursor-not-allowed opacity-50'}`}
           title={t('header.aiPartner')}
-          aria-label={t('header.aiPartner')}
+          data-assistant aria-label={t('header.aiPartner')}
           aria-pressed={isAIPanelOpen}
         >
-          {isAILoading ? <Spinner className="w-5 h-5" /> : <ChatbotIcon className="w-5 h-5" />}
+          {isAILoading ? <Spinner className="w-5 h-5" /> : <ChatbotIcon className="w-5 h-5" />}<span className="workspace-label">{t('workspace.assistant')}</span>
         </button>
 
           <div className="flex items-center gap-1">

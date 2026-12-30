@@ -1,3 +1,6 @@
+import { TaskReply } from './TaskReply';
+import Icon from './WorkspaceIcon';
+import type { TranscriptLine } from '../utils/transcriptFile';
 import React, { useState, useRef, useEffect, useLayoutEffect } from 'react';
 import { ChevronDoubleRightIcon, XIcon, ChatbotIcon, RestartIcon, CopyIcon, CheckIcon, InsertIcon } from './icons';
 import MarkdownPreview from './MarkdownPreview';
@@ -15,6 +18,8 @@ export interface ChatMessage {
 }
 
 interface AIPanelProps {
+  lines: TranscriptLine[];
+  onJump: (seconds: number) => void;
   onToggleCollapse: () => void;
   /** Phones: covers the note, so there is no note beside it to go back to. */
   isFullScreen?: boolean;
@@ -70,7 +75,7 @@ const ReplyActions: React.FC<{ text: string; onInsert: (text: string) => void }>
 };
 
 
-const AIPanel: React.FC<AIPanelProps> = ({ onToggleCollapse, isFullScreen = false, onNewConversation, messages, onSendMessage, onStopGenerating, isLoading, isStreaming, onInsertReply, images, folderName, isAskingFolder, onAskFolder, onAskNote, sourceName, onOpenSource }) => {
+const AIPanel: React.FC<AIPanelProps> = ({ lines, onJump, onToggleCollapse, isFullScreen = false, onNewConversation, messages, onSendMessage, onStopGenerating, isLoading, isStreaming, onInsertReply, images, folderName, isAskingFolder, onAskFolder, onAskNote, sourceName, onOpenSource }) => {
   const { t } = useTranslation();
   const [input, setInput] = useState('');
   const messagesEndRef = useRef<HTMLDivElement>(null);
@@ -181,13 +186,13 @@ const AIPanel: React.FC<AIPanelProps> = ({ onToggleCollapse, isFullScreen = fals
   };
 
   return (
-    <div className="h-full bg-secondary flex flex-col">
+    <div className="workspace-ai h-full bg-secondary flex flex-col">
       <div
         className={`flex items-center justify-between ${isFullScreen ? 'pl-4 pr-2 py-1' : 'p-4'} border-b border-border-color/70 flex-shrink-0`}
       >
         <div className="flex items-center gap-2.5">
             <ChatbotIcon className="w-5 h-5 text-accent" />
-            <h2 className="text-[15px] font-semibold text-text-main tracking-tight">{t('aiPanel.title')}</h2>
+            <h2 className="text-[15px] font-semibold text-text-main tracking-tight">{t('workspace.assistant')}</h2>
         </div>
         <div className="flex items-center gap-1">
           <button
@@ -224,7 +229,13 @@ const AIPanel: React.FC<AIPanelProps> = ({ onToggleCollapse, isFullScreen = fals
                   </div>
                 )}
                 <div className={`chat-bubble min-w-0 px-4 py-2.5 rounded-2xl ${msg.role === 'user' ? 'max-w-[85%] bg-accent text-white rounded-br-md' : 'flex-1 bg-elevated text-text-main rounded-bl-md shadow-apple-xs'}`}>
+                  {msg.role === 'model' && !msg.noActions && !isStreamingThis && !isAskingFolder ? (
+                    <TaskReply text={msg.text} lines={lines} onJump={onJump}>
+                      <MarkdownPreview markdown={msg.text} images={images} />
+                    </TaskReply>
+                  ) : (
                   <MarkdownPreview markdown={msg.role === 'model' ? linkCitations(msg.text, sourceName) : msg.text} images={images} />
+                  )}
                 </div>
               </div>
               {msg.suggestions && index === messages.length - 1 && !isLoading && (
@@ -263,6 +274,11 @@ const AIPanel: React.FC<AIPanelProps> = ({ onToggleCollapse, isFullScreen = fals
       </div>
 
       <div className="p-4 bg-secondary border-t border-border-color/70 flex-shrink-0">
+        {!isLoading && <div className="ai-quick">
+          <button type="button" onClick={() => onSendMessage(t('workspace.summaryPrompt'))}><Icon name="align-left" size={14} />{t('workspace.summary')}</button>
+          <button type="button" onClick={() => onSendMessage(t('workspace.taskPrompt'))}><Icon name="list-checks" size={14} />{t('workspace.tasks')}</button>
+          <button type="button" onClick={() => onSendMessage(t('workspace.pendingPrompt'))}><Icon name="messages-square" size={14} />{t('workspace.pending')}</button>
+        </div>}
         <form
           onSubmit={handleSubmit}
           className="relative bg-elevated rounded-[26px] shadow-apple-xs border border-transparent focus-within:border-accent focus-within:ring-2 focus-within:ring-accent/30 transition-colors duration-150 ease-apple"

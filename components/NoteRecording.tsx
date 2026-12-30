@@ -4,10 +4,13 @@ import type { StoredVoiceRecording, VoiceRecordingSummary } from '../services/vo
 import { loadRecordingAudio } from '../utils/recordingAudio';
 import { formatTimestamp, transcriptLines, type TranscriptLine } from '../utils/transcriptFile';
 import { useTranslation } from '../contexts/LanguageContext';
+import Icon from './WorkspaceIcon';
 import AudioPlayer from './AudioPlayer';
 import { CheckIcon, CopyIcon } from './icons';
 
 interface NoteRecordingProps {
+  meta?: React.ReactNode;
+  jump?: { key: string; seconds: number } | null;
   // Undefined for a note that wasn't made from a recording.
   recording: VoiceRecordingSummary | undefined;
   driveAudio: DriveAudioControls;
@@ -27,7 +30,7 @@ interface NoteRecordingProps {
 // Around a note made from a recording: a switch to its transcript, and the
 // recording itself.
 const NoteRecording: React.FC<NoteRecordingProps> = ({
-  recording, driveAudio, onGetVoiceRecording, isTranscriptOpen, onTranscriptOpenChange, isMindMap, isPhone, phoneBar, isBarHidden, children,
+  meta, jump, recording, driveAudio, onGetVoiceRecording, isTranscriptOpen, onTranscriptOpenChange, isMindMap, isPhone, phoneBar, isBarHidden, children,
 }) => {
   const { t } = useTranslation();
   const hasAudio = Boolean(recording && (recording.hasAudio || driveAudio.isSaved(recording)));
@@ -64,6 +67,10 @@ const NoteRecording: React.FC<NoteRecordingProps> = ({
     if (blob) setUrl(URL.createObjectURL(blob));
   };
 
+  useEffect(() => {
+    if (jump && jump.key === key && hasAudio) void play(jump.seconds);
+  }, [jump]);
+
   // The buttons reach a little beyond what's drawn, for a thumb.
   const tab = (isActive: boolean) => `px-3.5 h-7 max-md:h-9 max-md:px-3 max-md:relative max-md:before:absolute max-md:before:-inset-y-1.5 max-md:before:inset-x-0 text-[13px] max-md:text-sm font-medium whitespace-nowrap rounded-full transition-colors duration-150 ease-apple ${
     isActive ? `bg-elevated shadow-apple-xs ${isPhone ? 'text-accent' : 'text-text-main'}` : 'text-text-secondary hover:text-text-main'
@@ -71,6 +78,7 @@ const NoteRecording: React.FC<NoteRecordingProps> = ({
 
   return (
     <div className={`h-full w-full flex flex-col ${isBarShown ? 'has-recording-bar' : ''}`}>
+      {meta}
       {isBarShown && (
         <div className={`recording-bar flex-shrink-0 flex items-center justify-between gap-1 md:gap-3 px-2.5 md:px-3 h-12 md:h-11 bg-primary border-b border-border-color/70 ${isBarHidden ? 'is-hidden' : ''}`} inert={isBarHidden}>
           <div className="flex p-0.5 rounded-full bg-secondary" role="tablist" aria-label={t(isPhone ? 'header.views' : 'noteRecording.tabs')}>
@@ -88,7 +96,7 @@ const NoteRecording: React.FC<NoteRecordingProps> = ({
               aria-label={isPhone ? t('noteRecording.play') : undefined}
               className="flex-shrink-0 inline-flex items-center justify-center gap-1.5 px-3 h-8 max-md:h-11 max-md:min-w-[40px] rounded-full text-[13px] font-medium text-accent hover:bg-secondary disabled:opacity-50"
             >
-              <span aria-hidden="true" className="text-[11px]">▶</span>
+              <Icon name="circle-play" size={16} />
               {!isPlayShort && <span className="max-[359px]:hidden">{audioState === 'loading' ? t('common.loading') : t('noteRecording.play')}</span>}
             </button>
           )}

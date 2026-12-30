@@ -89,18 +89,18 @@ test('the home page looks the same whatever the theme, and leaves the sign-in fo
 
 test('shows the same words as they were said and as the note has them', async ({ page }) => {
   await page.goto('/');
-  await expect(page.getByRole('heading', { name: '老師講的' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: '會議上講的' })).toBeVisible();
   await expect(page.locator('s').first()).toHaveText('好，那個，');
-  await expect(page.getByText('把白天學的內容整理成長期記憶')).toBeVisible();
+  await expect(page.getByText('寄報價單：小華，週三前')).toBeVisible();
 });
 
 test('each kind of day shows its own note', async ({ page }) => {
   await page.goto('/');
   const uses = page.locator('[role=group][aria-label="使用情境"]');
-  await expect(page.getByText('心理學第三週.m4a')).toBeVisible();
+  await expect(page.getByText('職涯講座.m4a', { exact: true }).last()).toBeVisible();
   await uses.locator('button:text-is("開會")').click();
   await expect(page.getByText('週一產品會議.mp4')).toBeVisible();
-  await expect(page.getByText('心理學第三週.m4a')).toHaveCount(0);
+  await expect(page.getByText('職涯講座.m4a', { exact: true })).toHaveCount(1);
 });
 
 test('answers open and close', async ({ page }) => {

@@ -12,94 +12,92 @@ export interface Sample {
 export const samples: Record<'zh' | 'en', Sample> = {
   zh: {
     locale: 'zh-TW',
-    folders: { 課程筆記: ['睡眠與記憶', '認知心理學導論', '統計學期中整理'], 讀書心得: ['原子習慣', '快思慢想'], 會議: ['週會 12 月第三週', '產品訪談整理'] },
-    name: '睡眠與記憶',
-    note: `# 睡眠與記憶
+    folders: { 會議: ['週一產品會議', '客戶訪談整理', '年度計畫討論'], 課程筆記: ['面試怎麼準備', '統計學期中整理'], 讀書心得: ['原子習慣', '快思慢想'] },
+    name: '週一產品會議',
+    note: `# 週一產品會議
 
-## 睡覺時大腦在做什麼
+## 這週決定的事
 
-- 把白天學的內容整理成長期記憶
-- 清掉清醒時累積的代謝廢物
+- 新版首頁**週五上線**
+- 先上手機版，電腦版下週再上
 
-## 睡眠的階段
+## 待辦事項
 
-- **深睡期**：多在前半夜，鞏固事實和知識
-- **快速動眼期**：多在後半夜，和情緒、技巧有關
+- [x] 首頁文案：小安，週二前
+- [ ] 寄報價單：小華，週三前
+- [ ] 測試手機版：阿哲，週四前
 
-## 考前怎麼安排
+## 還沒解決的問題
 
-- 睡前複習最難的章節
-- 不要熬夜，熬夜會讓隔天更難記住新內容
-- 午睡 20 分鐘就有幫助
+- 價格方案要不要分級
+- 上線後客服由誰回
 
-## 下週報告
+## 下次會議
 
-- 找兩篇睡眠剝奪的研究
-- 整理成五分鐘簡報
+- 下週一早上十點，看上線後的數據
 `,
-    transcript: `[00:04] 好，我們今天來談睡眠跟記憶的關係。
-[00:11] 很多人覺得睡覺就是休息，其實大腦這個時候很忙。
-[00:19] 它會把你白天學的內容重新整理一次，變成長期記憶。
-[00:31] 睡眠大致可以分成幾個階段，今天先講兩個。
-[00:38] 第一個是深睡期，多半出現在前半夜，跟事實、知識的記憶有關。
-[00:52] 第二個是快速動眼期，後半夜比較多，跟情緒還有技巧有關。
-[01:06] 所以考前熬夜，等於把這兩段都縮短了。
-[01:15] 我會建議大家睡前先複習最難的章節，然後就去睡。
-[01:24] 如果下午很累，午睡二十分鐘就有幫助。
-[01:33] 下週的報告，請大家找兩篇睡眠剝奪的研究。
-[01:41] 整理成五分鐘的簡報，每一組都要上台。`,
-    question: '幫我出兩題，看我有沒有讀懂',
-    answer: `好，根據這篇筆記：
+    transcript: `[00:04] 好，人到齊了，我們先看新版首頁。
+[00:11] 手機版差不多好了，電腦版還要再調。
+[00:19] 那就先上手機版。
+[00:31] 上線日期訂在週五。
+[00:38] 首頁文案，小安週二前給我。
+[00:52] 報價單，小華週三前寄出。
+[01:06] 手機版請阿哲週四前測完。
+[01:15] 價格方案要不要分級，今天先不決定。
+[01:24] 還有上線以後，客服要由誰來回？
+[01:33] 這兩件事下次再討論。
+[01:41] 那就下週一早上十點，一起看上線後的數據。`,
+    question: '還有哪些事沒做完？',
+    answer: `還有兩件待辦沒完成：
 
-1. 深睡期和快速動眼期，各自和哪一類記憶有關？
-2. 為什麼考前熬夜反而會讓成績變差？
+1. **寄報價單**：小華，週三前
+2. **測試手機版**：阿哲，週四前
 
-先試著回答，我再幫你對照筆記。`,
+首頁文案已經完成。另外，價格方案和客服分工還沒有定案。`,
   },
   en: {
     locale: 'en-US',
-    folders: { Lectures: ['Sleep and memory', 'Intro to cognition', 'Statistics midterm'], Books: ['Atomic Habits', 'Thinking, Fast and Slow'], Meetings: ['Weekly, third of December', 'Customer interviews'] },
-    name: 'Sleep and memory',
-    note: `# Sleep and memory
+    folders: { Meetings: ['Monday product meeting', 'Customer interviews', 'Plans for the year'], Lectures: ['Preparing for interviews', 'Statistics midterm'], Books: ['Atomic Habits', 'Thinking, Fast and Slow'] },
+    name: 'Monday product meeting',
+    note: `# Monday product meeting
 
-## The brain at night
+## Decided this week
 
-- Turns the day's learning into long-term memory
-- Clears waste that builds up while awake
+- The new home page goes live **on Friday**
+- Phones first, computers next week
 
-## Stages of sleep
+## To do
 
-- **Deep sleep**: mostly early in the night, keeps facts and knowledge
-- **REM sleep**: mostly late in the night, tied to emotion and skills
+- [x] Home page copy: Ann, by Tuesday
+- [ ] Send the quote: Ben, by Wednesday
+- [ ] Test on phones: Leo, by Thursday
 
-## Before an exam
+## Still open
 
-- Review the hardest chapter before bed
-- Don't stay up: it makes new material harder to learn
-- A 20-minute nap helps
+- Whether to have more than one price plan
+- Who answers support after launch
 
-## Next week's talk
+## Next meeting
 
-- Find two studies on sleep loss
-- Turn them into a five-minute talk
+- Monday at 10, to look at the first numbers
 `,
-    transcript: `[00:04] Right, today is about sleep and memory.
-[00:11] People think of sleep as rest, but the brain is busy.
-[00:19] It goes back over what you learned and turns it into long-term memory.
-[00:31] Sleep comes in stages. We'll look at two of them today.
-[00:38] The first is deep sleep, mostly early in the night. It helps you keep facts.
-[00:52] The second is REM sleep, later in the night. That one is tied to emotion and skills.
-[01:06] So when you stay up before an exam, you cut both of them short.
-[01:15] Review the hardest chapter before bed, then go to sleep.
-[01:24] If you're tired in the afternoon, a twenty-minute nap helps.
-[01:33] For next week, please find two studies on sleep loss.
-[01:41] Turn them into a five-minute talk. Every group will present.`,
-    question: 'Give me two questions to check I understood this',
-    answer: `Here are two, based on this note:
+    transcript: `[00:04] Right, everyone's here. Let's start with the new home page.
+[00:11] The phone version is nearly there. The computer one needs more work.
+[00:19] So we launch on phones first.
+[00:31] It goes live on Friday.
+[00:38] Ann, the copy by Tuesday, please.
+[00:52] Ben sends the quote by Wednesday.
+[01:06] Leo, please finish testing on phones by Thursday.
+[01:15] More than one price plan? Let's not decide that today.
+[01:24] And after launch, who answers support?
+[01:33] We'll come back to both of those next time.
+[01:41] So, Monday at ten, and we'll look at the first numbers together.`,
+    question: "What's still left to do?",
+    answer: `Two things are still to do:
 
-1. Which kind of memory goes with deep sleep, and which with REM sleep?
-2. Why does staying up before an exam work against you?
+1. **Send the quote**: Ben, by Wednesday
+2. **Test on phones**: Leo, by Thursday
 
-Have a go, and I'll check your answers against the note.`,
+The home page copy is done. Price plans and support are still undecided.`,
   },
 };

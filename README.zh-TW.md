@@ -33,6 +33,8 @@
 - 🔁 **逐字稿可以重聽**：點時間，就從那一句開始播放。
 - ✨ **AI 學習夥伴**：針對一篇筆記或整個資料夾摘要、出題、答疑，問資料夾時會附上出自哪一篇。
 - ✍️ **格式化編輯或 Markdown**：支援圖片、數學公式和程式碼上色。
+- ✅ **待辦可以打勾**：在筆記或心智圖上都能勾，心智圖會顯示完成幾項；會議整理出來的待辦會自動附上勾選框。
+- 📖 **沉浸閱讀**：一鍵收起其他介面，只留下筆記。
 - ☁️ **跨裝置同步**：兩台裝置同時改會自動合併，登入後直接打開上次看的筆記。
 - 📴 **離線可用**：可以安裝到手機或電腦，沒有網路也能繼續寫。
 - 🔍 **全文搜尋**：按 `⌘K`，只記得幾個字也找得到。
@@ -54,10 +56,10 @@ MindMapNote 目前免費。
 
 ### 口語變成重點
 
-老師講的一段話，和整理出來的筆記。
+會議上講的一段話，和整理出來的筆記。
 
 <p align="center">
-  <img src="docs/images/compare-zh.webp" alt="左邊是劃掉贅字的口語內容，右邊是整理成兩個重點的筆記" width="720">
+  <img src="docs/images/compare-zh.webp" alt="左邊是劃掉贅字的口語內容，右邊是整理成三件待辦的筆記" width="720">
 </p>
 
 ### 當成筆記寫
@@ -67,7 +69,7 @@ MindMapNote 目前免費。
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="public/landing/write-zh-dark.webp">
-    <img src="public/landing/write-zh-light.webp" alt="筆記編輯畫面，有標題和列點" width="720">
+    <img src="public/landing/write-zh-light.webp" alt="筆記編輯畫面，有標題、列點和待辦" width="720">
   </picture>
 </p>
 
@@ -78,7 +80,7 @@ MindMapNote 目前免費。
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="public/landing/map-zh-dark.webp">
-    <img src="public/landing/map-zh-light.webp" alt="一篇課程筆記的心智圖" width="720">
+    <img src="public/landing/map-zh-light.webp" alt="一篇會議筆記的心智圖" width="720">
   </picture>
 </p>
 
@@ -100,7 +102,7 @@ MindMapNote 目前免費。
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="public/landing/ai-zh-dark.webp">
-    <img src="public/landing/ai-zh-light.webp" alt="筆記旁的 AI 學習夥伴，依照筆記出了兩題" width="720">
+    <img src="public/landing/ai-zh-light.webp" alt="筆記旁的 AI 學習夥伴，依照筆記列出還沒完成的待辦" width="720">
   </picture>
 </p>
 

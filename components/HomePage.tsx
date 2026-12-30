@@ -307,6 +307,11 @@ const HomePage: React.FC = () => {
                     <RecordingToMap />
                 </section>
 
+                <section className="home-width pt-24 sm:pt-32">
+                    <h2 className="home-h2 text-center mb-8 sm:mb-10">{t('home.usesTitle')}</h2>
+                    <HomeUses />
+                </section>
+
                 <section className="home-width pt-20 sm:pt-28 text-center">
                     <h2 className="home-h2"><Phrases text={t('home.whyTitle')} twoTone /></h2>
                     <p className="mt-4 mx-auto max-w-[40rem] text-base sm:text-lg text-text-secondary leading-relaxed [text-wrap:balance]">{t('home.whyBody')}</p>
@@ -317,17 +322,6 @@ const HomePage: React.FC = () => {
                     <Feature title={t('home.voiceTitle')} body={t('home.voiceBody')} details={VOICE_DETAILS}>
                         <Screens names={['voice-1', 'voice-2', 'voice']} alt={t('home.altVoice')} />
                     </Feature>
-                    <Feature title={t('home.aiTitle')} body={t('home.aiBody')} details={AI_DETAILS}>
-                        <Screens names={['ai-1', 'ai-2', 'ai']} alt={t('home.altAi')} />
-                    </Feature>
-                    <Feature title={t('home.syncTitle')} body={t('home.syncBody')} details={SYNC_DETAILS}>
-                        <TwoDevices />
-                    </Feature>
-                </section>
-
-                <section className="home-width pt-24 sm:pt-32">
-                    <h2 className="home-h2 text-center mb-8 sm:mb-10">{t('home.usesTitle')}</h2>
-                    <HomeUses />
                 </section>
 
                 <section id="compare" className="home-width scroll-mt-16 pt-24 sm:pt-32">
@@ -344,6 +338,15 @@ const HomePage: React.FC = () => {
                             </div>
                         ))}
                     </div>
+                </section>
+
+                <section className="home-width pt-24 sm:pt-32 flex flex-col gap-24 sm:gap-32">
+                    <Feature title={t('home.aiTitle')} body={t('home.aiBody')} details={AI_DETAILS}>
+                        <Screens names={['ai-1', 'ai-2', 'ai']} alt={t('home.altAi')} />
+                    </Feature>
+                    <Feature title={t('home.syncTitle')} body={t('home.syncBody')} details={SYNC_DETAILS}>
+                        <TwoDevices />
+                    </Feature>
                 </section>
 
                 <section className="home-width pt-24 sm:pt-32">

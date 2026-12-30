@@ -322,25 +322,21 @@ const HomePage: React.FC = () => {
                     <Feature title={t('home.voiceTitle')} body={t('home.voiceBody')} details={VOICE_DETAILS}>
                         <Screens names={['voice-1', 'voice-2', 'voice']} alt={t('home.altVoice')} />
                     </Feature>
-                </section>
-
-                <section id="compare" className="home-width scroll-mt-16 pt-24 sm:pt-32">
-                    <h2 className="home-h2 text-center">{t('home.vsTitle')}</h2>
-                    <div className="mt-10 border-t border-border-color">
-                        {others.map(([title, them, here]) => (
-                            <div key={title} className="grid md:grid-cols-12 gap-x-10 gap-y-3 py-7 border-b border-border-color leading-relaxed">
-                                <h3 className="md:col-span-4 text-base sm:text-lg font-semibold">{t(title)}</h3>
-                                <p className="md:col-span-4 text-[15px] sm:text-base text-text-secondary">{t(them)}</p>
-                                <p className="md:col-span-4 text-[15px] sm:text-base">
-                                    <span className="wordmark block mb-1 text-[13px] text-accent">MindMapNote</span>
-                                    {t(here)}
-                                </p>
-                            </div>
-                        ))}
-                    </div>
-                </section>
-
-                <section className="home-width pt-24 sm:pt-32 flex flex-col gap-24 sm:gap-32">
+                    <section id="compare" className="scroll-mt-16">
+                        <h2 className="home-h2 text-center">{t('home.vsTitle')}</h2>
+                        <div className="mt-10 border-t border-border-color">
+                            {others.map(([title, them, here]) => (
+                                <div key={title} className="grid md:grid-cols-12 gap-x-10 gap-y-3 py-7 border-b border-border-color leading-relaxed">
+                                    <h3 className="md:col-span-4 text-base sm:text-lg font-semibold">{t(title)}</h3>
+                                    <p className="md:col-span-4 text-[15px] sm:text-base text-text-secondary">{t(them)}</p>
+                                    <p className="md:col-span-4 text-[15px] sm:text-base">
+                                        <span className="wordmark block mb-1 text-[13px] text-accent">MindMapNote</span>
+                                        {t(here)}
+                                    </p>
+                                </div>
+                            ))}
+                        </div>
+                    </section>
                     <Feature title={t('home.aiTitle')} body={t('home.aiBody')} details={AI_DETAILS}>
                         <Screens names={['ai-1', 'ai-2', 'ai']} alt={t('home.altAi')} />
                     </Feature>

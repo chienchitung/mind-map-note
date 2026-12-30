@@ -23,7 +23,7 @@ import type { MindMapHandle } from './components/MindMap';
 import HelpModal from './components/HelpModal';
 import VersionHistoryModal from './components/VersionHistoryModal';
 import { saveNoteVersion } from './services/noteVersionStorage';
-import Sidebar from './components/Sidebar';
+import Sidebar, { type SidebarTab } from './components/Sidebar';
 import type { ChatMessage } from './components/AIPanel';
 import SettingsModal from './components/SettingsModal';
 import DrivePromptModal from './components/DrivePromptModal';
@@ -455,6 +455,7 @@ const App: React.FC<{ signedInUser: CloudUser; busyRef: React.RefObject<boolean>
     last.top = top;
   };
 
+  const [sidebarTab, setSidebarTab] = useLocalStorage<SidebarTab>('mind-map-sidebar-tab', 'files');
   const [isSidebarOpenDesktop, setIsSidebarOpenDesktop] = useLocalStorage<boolean>('mind-map-sidebar-open', true);
   const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
   const isSidebarVisible = isMobile ? isMobileSidebarOpen : isSidebarOpenDesktop;
@@ -1446,6 +1447,8 @@ const App: React.FC<{ signedInUser: CloudUser; busyRef: React.RefObject<boolean>
 
   const sidebarElement = (
     <Sidebar
+      activeTab={sidebarTab}
+      setActiveTab={setSidebarTab}
       tree={tree}
       activeNoteId={activeNoteId}
       onSelectNote={handleSelectNote}
@@ -1611,6 +1614,14 @@ const App: React.FC<{ signedInUser: CloudUser; busyRef: React.RefObject<boolean>
     <div className="print:hidden flex flex-col h-full relative" inert={isFocusReading}>
       {isMobile ? mobileHeader : (
       <Header
+        onReturnToNotes={() => {
+          setViewMode(ViewMode.Editor);
+          setIsTranscriptOpen(false);
+          setIsAIPanelOpen(false);
+          setIsSidebarOpenDesktop(true);
+          setSidebarTab('files');
+          requestAnimationFrame(() => document.querySelector(EDITING_SCROLLER)?.scrollTo(0, 0));
+        }}
         viewMode={viewMode}
         onViewChange={setViewMode}
         hasPreview={hasPreview}

@@ -35,6 +35,7 @@ interface HeaderProps {
   cloudStatus: CloudStatus;
   cloudUser: CloudUser;
   onSignOut: () => void;
+  onReturnToNotes: () => void;
   onToggleSidebar: () => void;
   onFocusRead: () => void;
 }
@@ -67,6 +68,7 @@ const Header: React.FC<HeaderProps> = ({
   cloudUser,
   onSignOut,
   onFocusRead,
+  onReturnToNotes,
   onToggleSidebar,
 }) => {
   const { t } = useTranslation();
@@ -129,16 +131,15 @@ const Header: React.FC<HeaderProps> = ({
         <button onClick={onToggleSidebar} className={`${iconButtonClass} ${enabledClass} flex-shrink-0`} title={t('header.sidebar')} aria-label={t('header.toggleSidebar')}>
           <MenuIcon className="w-5 h-5" />
         </button>
-        <a href="/?view=home" target="_blank" rel="noopener noreferrer"
-           aria-label={t('header.openHome')} title={t('header.openHome')}
-           className="flex items-center gap-2.5 flex-shrink-0 rounded-lg transition-opacity hover:opacity-80 focus-visible:outline-2 focus-visible:outline-accent">
-            <div className="w-7 h-7 logo-tile flex-shrink-0">
+        <button type="button" onClick={onReturnToNotes} title={t('header.returnToNotes')} aria-label={t('header.returnToNotes')}
+          className="flex items-center gap-2.5 flex-shrink-0 rounded-lg transition-opacity hover:opacity-80 focus-visible:outline-2 focus-visible:outline-accent">
+            <span className="w-7 h-7 logo-tile flex-shrink-0">
               <LogoIcon className="w-full h-full" />
-            </div>
-            <h1 className="wordmark hidden md:block text-[15px] md:text-base whitespace-nowrap tracking-tight leading-none">
+            </span>
+            <span className="wordmark hidden md:block text-[15px] md:text-base whitespace-nowrap tracking-tight leading-none">
               <span className="text-text-main">MindMap</span><span className="text-accent">Note</span>
-            </h1>
-        </a>
+            </span>
+        </button>
           <button
             onClick={onOpenSearch}
             className="flex items-center gap-2 w-full max-w-sm bg-secondary hover:bg-border-color/50 border border-transparent dark:border-border-color px-3 py-1.5 rounded-full text-sm text-text-secondary transition-colors duration-150 ease-apple"
